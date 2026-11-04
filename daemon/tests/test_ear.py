@@ -1,0 +1,270 @@
+"""The always-listen VAD loop, driven by a scripted fake recorder.
+
+One frame is 30 ms of 16 kHz s16 mono = 480 samples = 960 bytes.
+"""
+
+import os
+import wave
+from array import array
+
+import omikomorebi.voice.ear as ear
+
+USER_CONFIG = (
+    '[hotkey]\nkey = "SCROLLLOCK"\n\n'
+    "[audio]\nlanguage = \"xx\"\n\n"
+    '[whisper]\nmodel = "tiny"\nlanguage = "en"\ntranslate = false\n'
+)
+
+
+def user_config_dir(tmp_path, text=USER_CONFIG):
+    xdg = tmp_path / "xdg"
+    (xdg / "voxtype").mkdir(parents=True)
+    if text is not None:
+        (xdg / "voxtype" / "config.toml").write_text(text)
+    return xdg
+
+
+class FakeRun:
+    """Stands in for subprocess.run: records the command, returns canned
+    voxtype-style output (log lines mixed with the plain transcription).
+    A -c config file is snapshotted at call time — the real transcribe
+    unlinks it before returning."""
+
+    def __init__(self, stdout="hello world\n", returncode=0):
+        self.stdout = stdout
+        self.returncode = returncode
+        self.calls = []
+        self.config_files = []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append(list(command))
+        if command[:2] == ["voxtype", "-c"]:
+            with open(command[2], "r", encoding="utf-8") as handle:
+                self.config_files.append(handle.read())
+        return self
+
+
+def patch_pipeline(monkeypatch, binaries, run):
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name in binaries else None
+    )
+    monkeypatch.setattr(ear.subprocess, "run", run)
+
+FRAME_BYTES = 960
+SILENCE = b"\x00" * FRAME_BYTES
+# A realistic microphone noise floor (RMS 50). The VAD's adaptive threshold
+# tracks this, so the loud burst is heard as speech; a perfect digital zero
+# would instead poison the noise estimate on the first speech frame.
+NOISE = array("h", [50] * 480).tobytes()
+LOUD = array("h", [12000] * 480).tobytes()  # RMS 12000, far above the 280 floor
+
+
+class FakePipe:
+    def __init__(self, frames):
+        self._frames = list(frames)
+
+    def read(self, size):
+        if not self._frames:
+            return b""
+        frame = self._frames.pop(0)
+        assert len(frame) == size
+        return frame
+
+
+class FakeRecorder:
+    def __init__(self, frames):
+        self.stdout = FakePipe(frames)
+        self.terminated = False
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self, timeout=2):
+        return 0
+
+    def kill(self):
+        self.terminated = True
+
+
+def install_recorder(monkeypatch, frames, command_sink=None):
+    def fake_popen(command, **kwargs):
+        if command_sink is not None:
+            command_sink.append(command)
+        return FakeRecorder(frames)
+
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
+    )
+    monkeypatch.setattr(ear.subprocess, "Popen", fake_popen)
+
+
+def test_rms():
+    assert ear._rms(SILENCE) == 0.0
+    assert ear._rms(LOUD) == 12000.0
+
+
+def test_stream_uses_pw_record_with_source(monkeypatch):
+    commands = []
+    install_recorder(monkeypatch, [SILENCE] * 3, command_sink=commands)
+    ear.stream(lambda: True, lambda path: None, "src7")
+    assert commands == [
+        ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16",
+         "--target", "src7", "-"],
+    ]
+
+
+def test_stream_silence_yields_no_phrases(monkeypatch):
+    phrases = []
+    install_recorder(monkeypatch, [SILENCE] * 100)
+    ear.stream(lambda: True, phrases.append, "src0")
+    assert phrases == []
+
+
+def test_stream_one_phrase(monkeypatch):
+    phrases = []
+    # 30 noise + 40 loud + 40 noise: the pre-roll keeps 10 frames, the
+    # trailing quiet contributes 25, so 10 + 40 + 25 = 75 frames (~2.25 s).
+    install_recorder(monkeypatch, [NOISE] * 30 + [LOUD] * 40 + [NOISE] * 40)
+    ear.stream(lambda: True, phrases.append, "src0")
+    assert len(phrases) == 1
+    with wave.open(phrases[0]) as wav:
+        assert wav.getframerate() == 16000
+        assert wav.getnchannels() == 1
+        assert wav.getnframes() == 75 * 480
+    os.unlink(phrases[0])
+
+
+def test_stream_short_burst_is_dropped(monkeypatch):
+    phrases = []
+    # 5 loud frames + the pre-roll is only 10 + 5 = 15 speech frames,
+    # below the 17 frame minimum: it is noise, not speech.
+    install_recorder(monkeypatch, [NOISE] * 30 + [LOUD] * 5 + [NOISE] * 60)
+    ear.stream(lambda: True, phrases.append, "src0")
+    assert phrases == []
+
+
+def test_stream_stops_cleanly_when_should_run_turns_false(monkeypatch):
+    calls = {"n": 0}
+
+    def should_run():
+        calls["n"] += 1
+        return calls["n"] < 2  # true at tick 10, false at tick 20
+
+    fake_holder = {}
+
+    def fake_popen(command, **kwargs):
+        fake_holder["recorder"] = FakeRecorder([SILENCE] * 50)
+        return fake_holder["recorder"]
+
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
+    )
+    monkeypatch.setattr(ear.subprocess, "Popen", fake_popen)
+    ear.stream(should_run, lambda path: None, "")
+    assert calls["n"] == 2
+    assert fake_holder["recorder"].terminated is True
+
+
+# ------------------------------------------------------------------ transcribe
+
+
+def test_transcribe_plain_uses_voxtype_without_config_flag(monkeypatch, tmp_path):
+    wav = tmp_path / "a.wav"
+    wav.write_bytes(b"x")
+    run = FakeRun("Loading audio file:\nhello world\n")
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    assert ear.transcribe(str(wav)) == "hello world"
+    assert run.calls == [["voxtype", "transcribe", str(wav)]]
+
+
+def test_transcribe_language_passes_a_per_call_config(monkeypatch, tmp_path):
+    wav = tmp_path / "b.wav"
+    wav.write_bytes(b"x")
+    xdg = user_config_dir(tmp_path)
+    run = FakeRun("bonjour le monde\n")
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    assert ear.transcribe(str(wav), "fr") == "bonjour le monde"
+    (command,) = run.calls
+    assert command[:2] == ["voxtype", "-c"]
+    assert command[-2:] == ["transcribe", str(wav)]
+    text = run.config_files[0]
+    assert 'language = "fr"' in text
+    assert 'model = "tiny"' in text  # the user's model survives the -c copy
+    assert 'language = "xx"' in text  # other sections are not touched
+    assert 'language = "en"' not in text
+    assert not os.path.exists(command[2])  # the temp file is cleaned up
+
+
+def test_voxtype_config_replaces_the_language_line(tmp_path, monkeypatch):
+    xdg = user_config_dir(tmp_path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("de")
+    try:
+        lines = open(override).read().splitlines()
+        assert lines.count('language = "de"') == 1
+        assert 'language = "en"' not in lines
+        assert 'model = "tiny"' in lines
+        assert 'translate = false' in lines
+        assert 'language = "xx"' in lines
+    finally:
+        os.unlink(override)
+
+
+def test_voxtype_config_inserts_when_the_section_has_no_language(tmp_path, monkeypatch):
+    xdg = user_config_dir(tmp_path, '[whisper]\nmodel = "base.en"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("es")
+    try:
+        lines = open(override).read().splitlines()
+        assert lines == ["[whisper]", 'language = "es"', 'model = "base.en"']
+    finally:
+        os.unlink(override)
+
+
+def test_voxtype_config_appends_a_section_when_there_is_none(tmp_path, monkeypatch):
+    xdg = user_config_dir(tmp_path, "[hotkey]\nkey = \"SCROLLLOCK\"\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("ja")
+    try:
+        lines = open(override).read().splitlines()
+        assert lines[-3:] == ["", "[whisper]", 'language = "ja"']
+    finally:
+        os.unlink(override)
+
+
+def test_voxtype_config_is_minimal_when_the_user_has_none(tmp_path, monkeypatch):
+    xdg = user_config_dir(tmp_path, None)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("it")
+    try:
+        assert open(override).read() == '[whisper]\nlanguage = "it"\n'
+    finally:
+        os.unlink(override)
+
+
+def test_transcribe_whisper_cli_fallback_takes_the_language(monkeypatch, tmp_path):
+    wav = tmp_path / "c.wav"
+    wav.write_bytes(b"x")
+    (tmp_path / "c.txt").write_text("hallo welt\n")
+    run = FakeRun()
+    patch_pipeline(monkeypatch, {"whisper-cli"}, run)
+    assert ear.transcribe(str(wav), "de") == "hallo welt"
+    (command,) = run.calls
+    assert command == [
+        "whisper-cli", "--model", "base", "--output-txt",
+        "--output-dir", str(tmp_path), str(wav), "--language", "de",
+    ]
+
+
+def test_transcribe_whisper_cli_fallback_has_no_language_by_default(
+    monkeypatch, tmp_path
+):
+    wav = tmp_path / "d.wav"
+    wav.write_bytes(b"x")
+    (tmp_path / "d.txt").write_text("hello\n")
+    run = FakeRun()
+    patch_pipeline(monkeypatch, {"whisper-cli"}, run)
+    assert ear.transcribe(str(wav)) == "hello"
+    (command,) = run.calls
+    assert "--language" not in command

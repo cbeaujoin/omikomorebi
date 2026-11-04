@@ -1,0 +1,368 @@
+"""The ears: capture 16 kHz mono, transcribe with the machine's own voxtype.
+
+`voxtype record` drives voxtype's daemon and puts text in the clipboard — the
+wrong pipe for a conversation. Its `voxtype transcribe <file>` verb takes a
+16 kHz mono WAV and prints the text; so the companion records its own WAV and
+hands it over. No model, no settings surface, no fork of voxtype.
+
+Fallbacks when voxtype is absent: `whisper` / `whisper-cli`, then a
+`whisper_api` OpenAI-compatible endpoint from the environment. If none works,
+the caller gets a clear error and the visual companion keeps working.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import time
+import urllib.request
+import wave
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+LOG_PREFIX = (
+    "Loading audio file:", "Audio format:", "Processing", "Zero samples",
+    "Error:", "WARNING", "INFO", "DEBUG", "using local whisper",
+)
+
+# Whisper-family silence hallucinations; ignored rather than shown as speech.
+NOISE = {"", "you", "thank you", "thanks", "thank you.", "subtitles by", "."}
+
+
+def available() -> bool:
+    return shutil.which("voxtype") is not None
+
+
+def default_source() -> str:
+    """The system's default microphone, or a sensible first source.
+
+    A machine can have sources without any marked default (this one does), and
+    `pw-record` then refuses to start; take `pactl`'s answer when it has one,
+    else prefer a source named "Microphone" in `wpctl status`.
+    """
+    if shutil.which("pactl"):
+        result = subprocess.run(
+            ["pactl", "get-default-source"], capture_output=True, text=True, timeout=5
+        )
+        value = result.stdout.strip()
+        if value and value != "@DEFAULT_SOURCE@":
+            return value
+    if shutil.which("wpctl"):
+        result = subprocess.run(["wpctl", "status"], capture_output=True, text=True, timeout=5)
+        sources: list[tuple[str, str]] = []
+        inside = False
+        for line in result.stdout.splitlines():
+            if "Sources:" in line:
+                inside = True
+                continue
+            if inside and ("Filters:" in line or "Streams:" in line):
+                break
+            if inside:
+                match = re.search(r"(\d+)\.\s+(.+?)\s+\[", line)
+                if match:
+                    sources.append((match.group(1), match.group(2)))
+        for node_id, name in sources:
+            if "microphone" in name.lower():
+                return node_id
+        if sources:
+            return sources[0][0]
+    return ""
+
+
+def record(seconds: float = 4.0) -> str:
+    """Record `seconds` of 16 kHz mono audio into a temp WAV; returns its path."""
+    fd, path = tempfile.mkstemp(prefix="omikomorebi-", suffix=".wav")
+    os.close(fd)
+    if shutil.which("pw-record"):
+        command = [
+            "pw-record", "--rate", "16000", "--channels", "1",
+            "--format", "s16",
+        ]
+        source = default_source()
+        if source:
+            command += ["--target", source]
+        command.append(path)
+    elif shutil.which("arecord"):
+        command = [
+            "arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1",
+            "-d", str(max(1, int(seconds))), path,
+        ]
+    else:
+        os.unlink(path)
+        raise RuntimeError("no recorder: install pipewire (pw-record) or alsa-utils (arecord)")
+    if command[0] == "pw-record":
+        # pw-record has no duration flag; SIGINT lets it finish the WAV.
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            process.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+    else:
+        subprocess.run(command, check=False, timeout=seconds + 10)
+    return path
+
+
+def _voxtype_config_path() -> str:
+    config_home = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if not config_home:
+        config_home = os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(config_home, "voxtype", "config.toml")
+
+
+def _voxtype_config(language: str) -> str:
+    """The per-call voxtype config: the user's config with the [whisper]
+    language forced to the one the user picked. `voxtype -c` replaces the
+    user's config instead of layering on it, so it is copied first to keep
+    their model and threads. Returns a temp path the caller must unlink.
+    """
+    try:
+        with open(_voxtype_config_path(), "r", encoding="utf-8") as user:
+            lines = user.read().splitlines()
+    except OSError:
+        lines = []
+
+    def is_whisper(line: str) -> bool:
+        return line.strip().lower() == "[whisper]"
+
+    def is_language(line: str) -> bool:
+        return re.match(r"^\s*language\s*=", line) is not None
+
+    out = []
+    in_whisper = False
+    replaced = False
+    for line in lines:
+        if line.strip().startswith("["):
+            in_whisper = is_whisper(line)
+        elif in_whisper and is_language(line) and not replaced:
+            out.append('language = "%s"' % language)
+            replaced = True
+            continue
+        out.append(line)
+    if not replaced:
+        # No language line in a [whisper] section: insert one right after the
+        # header, or append a minimal section when the user has no config.
+        inserted = False
+        for index, line in enumerate(out):
+            if is_whisper(line):
+                out.insert(index + 1, 'language = "%s"' % language)
+                inserted = True
+                break
+        if not inserted:
+            if out:
+                out.append("")
+            out += ["[whisper]", 'language = "%s"' % language]
+
+    fd, override = tempfile.mkstemp(prefix="voxtype-omikomorebi-", suffix=".toml")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(out) + "\n")
+    return override
+
+
+def transcribe(path: str, language: str = "") -> str:
+    override = ""
+    try:
+        if shutil.which("voxtype"):
+            command = ["voxtype", "transcribe", path]
+            if language:
+                # voxtype has no --lang flag: the language lives in its config,
+                # and -c takes the whole config, so build a per-call one.
+                override = _voxtype_config(language)
+                command = ["voxtype", "-c", override, "transcribe", path]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+            # voxtype mixes its log lines into stdout; keep the text that is
+            # not a status line (the transcription is the last plain line).
+            lines = []
+            for raw in (result.stdout or "").splitlines():
+                line = ANSI.sub("", raw).strip()
+                if not line or line.startswith(LOG_PREFIX) or re.match(r"^\d{4}-", line):
+                    continue
+                lines.append(line)
+            text = " ".join(lines).strip()
+            return "" if text.lower() in NOISE else text
+        for binary in ("whisper", "whisper-cli"):
+            if shutil.which(binary):
+                command = [
+                    binary, "--model", "base", "--output-txt", "--output-dir",
+                    os.path.dirname(path), path,
+                ]
+                if language:
+                    command += ["--language", language]
+                result = subprocess.run(
+                    command, capture_output=True, text=True, timeout=300,
+                )
+                for name in os.listdir(os.path.dirname(path)):
+                    if name.endswith(".txt"):
+                        text = open(os.path.join(os.path.dirname(path), name)).read().strip()
+                        return "" if text.lower() in NOISE else text
+                if result.returncode != 0:
+                    raise RuntimeError("whisper failed")
+        endpoint = os.environ.get("WHISPER_API_BASE", "").rstrip("/")
+        key = os.environ.get("WHISPER_API_KEY", "")
+        if endpoint and key:
+            with open(path, "rb") as audio:
+                boundary = "----omikomorebi"
+                body = (
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+                    f"filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+                ).encode() + audio.read()
+                if language:
+                    body += (
+                        f"\r\n--{boundary}\r\nContent-Disposition: form-data; "
+                        f"name=\"language\"\r\n\r\n{language}"
+                    ).encode()
+                body += f"\r\n--{boundary}--\r\n".encode()
+            request = urllib.request.Request(
+                endpoint + "/audio/transcriptions",
+                data=body,
+                headers={
+                    "Authorization": "Bearer " + key,
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return str(json.loads(response.read()).get("text") or "").strip()
+        raise RuntimeError(
+            "nothing can hear you: install voxtype (or whisper), or set "
+            "WHISPER_API_BASE/WHISPER_API_KEY"
+        )
+    finally:
+        if override:
+            try:
+                os.unlink(override)
+            except OSError:
+                pass
+
+
+def hear(seconds: float = 4.0, language: str = "") -> str:
+    path = record(seconds)
+    try:
+        return transcribe(path, language)
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _rms(data: bytes) -> float:
+    count = len(data) // 2
+    if count <= 0:
+        return 0.0
+    samples = struct.unpack("<%dh" % count, data[: count * 2])
+    return math.sqrt(sum(sample * sample for sample in samples) / count)
+
+
+def _write_wav(path: str, frames: list[bytes]) -> None:
+    with wave.open(path, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(16000)
+        handle.writeframes(b"".join(frames))
+
+
+def stream(
+    should_run,
+    on_phrase,
+    source: str = "",
+    frame_ms: int = 30,
+    threshold_floor: float = 280.0,
+) -> None:
+    """Always-listening capture with an energy VAD.
+
+    Opens the microphone once, reads 16 kHz mono s16 frames, and calls
+    `on_phrase(wav_path)` for each speech segment. `should_run()` is polled a
+    few times a second; when it returns false the recorder is released and
+    the function returns. The heavy work (whisper) belongs in `on_phrase` on
+    another thread; this loop only does RMS arithmetic (measured ~0.4% of one
+    core on this machine).
+    """
+    if shutil.which("pw-record"):
+        command = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16"]
+        if source:
+            command += ["--target", source]
+        command.append("-")
+    elif shutil.which("arecord"):
+        command = [
+            "arecord", "-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1", "-",
+        ]
+    else:
+        raise RuntimeError("no recorder: install pipewire (pw-record) or alsa-utils (arecord)")
+
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    )
+    frame_bytes = max(2, int(16000 * frame_ms / 1000) * 2)
+    pre_roll = 10          # 300 ms kept before speech starts
+    silence_frames = 25    # 750 ms of quiet ends a phrase
+    min_speech = 17        # 510 ms shortest phrase
+    max_frames = 500       # 15 s longest phrase
+    check_every = 10       # poll should_run() every 300 ms
+    noise = 0.0
+    voiced = False
+    quiet = 0
+    pre: list[bytes] = []
+    frames: list[bytes] = []
+    tick = 0
+    try:
+        while True:
+            tick += 1
+            if tick % check_every == 0 and not should_run():
+                break
+            data = process.stdout.read(frame_bytes)
+            if not data:
+                break
+            if len(data) < frame_bytes:
+                data += b"\x00" * (frame_bytes - len(data))
+            level = _rms(data)
+            if not voiced:
+                noise = level if noise == 0.0 else noise * 0.98 + level * 0.02
+                threshold = max(threshold_floor, noise * 3.0)
+                pre.append(data)
+                if len(pre) > pre_roll:
+                    pre.pop(0)
+                if level > threshold:
+                    voiced = True
+                    quiet = 0
+                    frames = list(pre) + [data]
+                    pre = []
+                continue
+
+            frames.append(data)
+            quiet = 0 if level > threshold else quiet + 1
+            if quiet < silence_frames and len(frames) < max_frames:
+                continue
+            if len(frames) - silence_frames >= min_speech:
+                handle, path = tempfile.mkstemp(prefix="omikomorebi-", suffix=".wav")
+                os.close(handle)
+                try:
+                    _write_wav(path, frames)
+                    on_phrase(path)
+                except Exception:  # noqa: BLE001 - a phrase must not kill the ear
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+            voiced = False
+            quiet = 0
+            pre = []
+            frames = []
+    finally:
+        try:
+            process.terminate()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()

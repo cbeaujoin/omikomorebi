@@ -1,0 +1,168 @@
+"""The daemon's background loops: the world, always-listen, media.
+
+Plain functions of the daemon rather than methods: the server owns the socket
+and the shared state, these own the clocks. Each runs in its own thread,
+started by `Daemon.start()`, and degrades to a printed line when its
+subsystem (Hyprland, the mic, MPRIS) is unavailable.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+
+from . import config
+from .desktop import behavior, media, motion
+from .voice import ear
+
+
+# ---------------------------------------------------------------------- world
+
+
+def world_loop(daemon) -> None:
+    """Watch the desktop: react to windows, and let the motion policy move Omi.
+
+    The clock owns only the cadence. `behavior` answers what changed,
+    `motion` decides whether this tick moves Omi and where, and the loop does
+    the daemon-side effects (push, last known spot).
+    """
+    while True:
+        if not config.config().get("world", True):
+            time.sleep(2.0)
+            continue
+        try:
+            look = daemon.world.step()
+        except Exception as error:  # noqa: BLE001 - the world is optional
+            print(f"omikomorebi: world stopped ({error})", flush=True)
+            return
+        settings = config.config()
+        now = time.time()
+        behavior.react(daemon, look, now)
+        move = motion.decide(daemon, look, settings, now)
+        if move is not None:
+            spot, reason = move
+            daemon.push(f"move {spot[0]} {spot[1]}")
+            daemon.last_move = spot
+            print(f"omikomorebi: {reason} {spot[0]},{spot[1]}", flush=True)
+        time.sleep(2.0)
+
+
+# ---------------------------------------------------------------- always-listen
+
+
+def always_allowed(daemon) -> bool:
+    settings = config.config()
+    listen_cfg = settings.get("listen") or {}
+    # Effective, not baseline: sleep and music hold the ear shut too.
+    muted = daemon.effective_muted().get("listen", False)
+    return (
+        bool(listen_cfg.get("always"))
+        and not muted
+        and not daemon._always_busy
+        and daemon.state == "idle"
+    )
+
+
+def always_loop(daemon) -> None:
+    """Capture continuously while "Always listen" is on and Omi is idle."""
+    while True:
+        if not always_allowed(daemon):
+            time.sleep(0.6)
+            continue
+        settings = config.config()
+        listen_cfg = settings.get("listen") or {}
+        source = str(listen_cfg.get("source") or "")
+        if not source:
+            source = ear.default_source()
+        try:
+            ear.stream(
+                lambda: always_allowed(daemon),
+                lambda path: on_phrase(daemon, path),
+                source,
+            )
+        except Exception as error:  # noqa: BLE001 - the ear is optional
+            print(f"omikomorebi: always-listen stopped ({error})", flush=True)
+            time.sleep(2.0)
+        time.sleep(0.3)
+
+
+def on_phrase(daemon, path: str) -> None:
+    if not always_allowed(daemon):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return
+    daemon._always_busy = True
+    language = str((config.config().get("listen") or {}).get("language") or "")
+
+    def run() -> None:
+        text = ""
+        try:
+            text = ear.transcribe(path, language)
+        except Exception as error:  # noqa: BLE001 - voice is optional
+            print(f"omikomorebi: always-listen transcribe failed ({error})", flush=True)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        try:
+            if text and text.lower().strip() not in ear.NOISE:
+                daemon.ask(text)
+        finally:
+            daemon._always_busy = False
+
+    threading.Thread(target=run, name="always-transcribe", daemon=True).start()
+
+
+# ------------------------------------------------------------------------ media
+
+
+def media_loop(daemon) -> None:
+    """Watch MPRIS + fullscreen: music gets a face, video/fullscreen vanish."""
+    while True:
+        try:
+            apply_media(daemon, media.status())
+        except Exception as error:  # noqa: BLE001 - media is optional
+            print(f"omikomorebi: media check failed ({error})", flush=True)
+        time.sleep(3.0)
+
+
+def apply_media(daemon, info: dict) -> None:
+    kind = str(info.get("kind") or "none")
+    fullscreen = bool(info.get("fullscreen"))
+    settings = config.config()
+    media_cfg = settings.get("media") or {}
+
+    vanish = bool(media_cfg.get("hide_video", True)) and (
+        fullscreen or kind == "video"
+    )
+    if vanish != daemon.vanish:
+        daemon.vanish = vanish
+        daemon.push("vanish " + ("1" if vanish else "0"))
+        print(
+            "omikomorebi: " + ("hiding for fullscreen/video" if vanish else "visible again"),
+            flush=True,
+        )
+
+    if kind != daemon.media:
+        daemon.media = kind
+        daemon.push("media " + kind)
+        print("omikomorebi: media " + kind, flush=True)
+
+    if kind == "music":
+        # While music plays, the configured mutes hold. Re-engaged every
+        # tick with the current settings, so a toggle mid-playback applies:
+        # turning one off drops that key, turning the last one off releases
+        # the holder (an empty engage), and the baseline speaks again. When
+        # it stops, the holder releases either way. Sleep composes by key.
+        keys = []
+        if media_cfg.get("mute_voice"):
+            keys.append("voice")
+        if media_cfg.get("mute_listen"):
+            keys.append("listen")
+        daemon.mutes.engage("media", keys)
+    else:
+        daemon.mutes.release("media")

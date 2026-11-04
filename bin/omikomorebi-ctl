@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""omikomorebi-ctl: the one CLI everything else talks to.
+
+    omikomorebi-ctl ask "what is the time?"
+    omikomorebi-ctl say "put the kettle on"
+    omikomorebi-ctl status | cancel | reset | backend
+    omikomorebi-ctl set idle        (force a state, for debugging)
+    omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
+    omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
+
+Every command is one JSON line to the bridge daemon and one JSON line back.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parents[1]
+PLUGIN_ID = "io.github.cbeaujoin.omikomorebi"
+
+
+def socket_path() -> str:
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omikomorebi.sock")
+
+
+def call(payload: dict) -> dict:
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        client.connect(socket_path())
+    except OSError:
+        raise SystemExit(
+            "omikomorebi: daemon unreachable — start it with "
+            "`systemctl --user start omikomorebi`"
+        )
+    try:
+        client.sendall((json.dumps(payload) + "\n").encode())
+        line = client.makefile("r", encoding="utf-8").readline()
+    finally:
+        client.close()
+    if not line:
+        raise SystemExit("omikomorebi: the daemon closed the connection")
+    return json.loads(line)
+
+
+def loopback(prompt: str) -> int:
+    sys.path.insert(0, str(PLUGIN / "daemon"))
+    from omikomorebi.chat.brain import Brain
+    from omikomorebi.schema import normalize
+
+    try:
+        answer = Brain().ask(prompt)
+    except Exception as error:  # noqa: BLE001
+        raise SystemExit(f"omikomorebi: {error}")
+    print(json.dumps(normalize(answer), indent=2))
+    return 0
+
+
+def show(reply: dict) -> int:
+    if not reply.get("ok"):
+        print("omikomorebi: " + str(reply.get("error") or "failed"), file=sys.stderr)
+        return 1
+    if "state" in reply:
+        line = reply["state"]
+        if reply.get("bubble"):
+            line += " — " + reply["bubble"]
+        print(line)
+        if reply.get("position"):
+            print("at " + str(reply["position"][0]) + "," + str(reply["position"][1]))
+    elif "bubble" in reply:
+        print(reply["bubble"])
+        if reply.get("mood"):
+            print(f"(mood: {reply['mood']})")
+    elif "backend" in reply:
+        print(reply["backend"] or "(none resolved)")
+    elif "tts" in reply:
+        print("voice: " + str(reply["tts"]))
+    elif "world" in reply:
+        print("world: " + ("on" if reply["world"] else "off"))
+    elif "muted" in reply:
+        muted = reply["muted"]
+        print("muted — listening: " + ("on" if muted.get("listen") else "off") +
+              ", voice: " + ("on" if muted.get("voice") else "off"))
+    elif "size" in reply:
+        print("size: " + str(reply["size"]))
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    args = [a for a in argv if a != "--headless"]
+    is_loopback = "--loopback" in args
+    args = [a for a in args if a != "--loopback"]
+    if not args:
+        args = ["help"]
+    cmd, rest = args[0], args[1:]
+
+    if cmd in ("help", "-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    if cmd == "ask":
+        prompt = " ".join(rest).strip()
+        if not prompt:
+            raise SystemExit("usage: omikomorebi-ctl ask <text>")
+        return loopback(prompt) if is_loopback else show(call({"cmd": "ask", "text": prompt}))
+    if cmd == "listen":
+        seconds = float(rest[0]) if rest else 4.0
+        reply = call({"cmd": "listen", "seconds": seconds})
+        if reply.get("heard"):
+            print("heard: " + reply["heard"], file=sys.stderr)
+        return show(reply)
+    if cmd == "say":
+        text = " ".join(rest).strip()
+        if not text:
+            raise SystemExit("usage: omikomorebi-ctl say <text>")
+        return show(call({"cmd": "say", "text": text}))
+    if cmd == "set":
+        return show(call({"cmd": "set", "state": " ".join(rest).strip()}))
+    if cmd == "settings":
+        subprocess.run(
+            ["omarchy-shell", "shell", "summon", PLUGIN_ID, '{"settings":true}'],
+            check=False,
+        )
+        return 0
+    if cmd in ("show", "summon"):
+        subprocess.run(["omarchy-shell", "shell", "summon", PLUGIN_ID], check=False)
+        return 0
+    if cmd == "hide":
+        subprocess.run(["omarchy-shell", "shell", "hide", PLUGIN_ID], check=False)
+        return 0
+    if cmd == "toggle":
+        subprocess.run(["omarchy-shell", "shell", "toggle", PLUGIN_ID], check=False)
+        return 0
+    if cmd == "config":
+        reply = call({"cmd": "config"})
+        if reply.get("ok"):
+            print(json.dumps(reply.get("config") or {}, indent=2))
+            return 0
+        return show(reply)
+    if cmd == "mute":
+        target = (rest[0] if rest else "status").strip()
+        if target == "status":
+            return show(call({"cmd": "status"}))
+        if target == "listen":
+            return show(call({"cmd": "mute", "listen": True}))
+        if target == "unlisten":
+            return show(call({"cmd": "mute", "listen": False}))
+        if target == "voice":
+            return show(call({"cmd": "mute", "voice": True}))
+        if target == "unvoice":
+            return show(call({"cmd": "mute", "voice": False}))
+        if target == "all":
+            return show(call({"cmd": "mute", "listen": True, "voice": True}))
+        if target == "none":
+            return show(call({"cmd": "mute", "listen": False, "voice": False}))
+        raise SystemExit("usage: omikomorebi-ctl mute listen|unlisten|voice|unvoice|all|none")
+    if cmd == "size":
+        if not rest or not rest[0].isdigit():
+            raise SystemExit("usage: omikomorebi-ctl size <pixels>")
+        return show(call({"cmd": "size", "size": int(rest[0])}))
+    if cmd == "forge" or cmd == "forget":
+        return show(call({"cmd": "forget"}))
+    if cmd == "world":
+        enabled = (rest[0] if rest else "status").strip()
+        if enabled == "status":
+            return show(call({"cmd": "status"}))
+        return show(call({"cmd": "world", "enabled": enabled in ("on", "true", "1")}))
+    if cmd == "tts":
+        provider = (rest[0] if rest else "status").strip()
+        if provider == "on":
+            provider = "piper"
+        if provider == "status":
+            return show(call({"cmd": "status"}))
+        if provider == "test":
+            return show(call({"cmd": "tts test"}))
+        return show(call({"cmd": "tts", "provider": provider}))
+    if cmd in ("status", "cancel", "reset", "backend"):
+        return show(call({"cmd": cmd}))
+    raise SystemExit(f"omikomorebi: unknown command {cmd!r} (try `omikomorebi-ctl help`)")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

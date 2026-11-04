@@ -1,0 +1,97 @@
+# omikomorebi — the development environment (mise)
+#
+# The tools the dev loop needs, and the tasks that run it:
+#
+#   mise trust        # once, on a fresh checkout
+#   mise run setup    # build the dev venv from daemon/requirements.in
+#   mise run          # list the tasks
+#
+# The daemon itself is stdlib-only and runs under the system python3 in
+# production (see systemd/omikomorebi.service); the venv holds the dev
+# toolchain, and the [tools] below are what mise installs for it.
+
+[tools]
+# Develop against the same minor version the daemon runs under in
+# production (the system python3), so the tests exercise what ships.
+python = "3.14"
+node = "26.8.1"
+uv = "0.12"
+
+[vars]
+# The dev venv lives OUTSIDE the plugin root: `omarchy plugin validate`
+# (the gate) rejects symlinks anywhere in a plugin folder, and a venv is
+# nothing but symlinks.
+venv = "~/.venvs/omikomorebi"
+
+[tasks.default]
+description = "List the tasks"
+run = "mise tasks"
+
+[tasks.setup]
+description = "Create the dev venv (outside the plugin root) and install daemon/requirements.in into it"
+alias = ["deps"]
+run = '''
+set -e
+# --python pins the venv to the mise-managed 3.14: a bare `uv venv` would
+# silently pick whatever uv has on its own (a 3.13 managed by uv), not the
+# interpreter mise puts on PATH.
+[ -d {{vars.venv}} ] || uv venv --python 3.14 {{vars.venv}}
+uv pip install --python {{vars.venv}}/bin/python -r daemon/requirements.in
+'''
+
+[tasks.test]
+description = "Run the daemon test suite (sandboxed: no live config touched)"
+depends = ["setup"]
+run = "uv run --python {{vars.venv}}/bin/python pytest daemon/tests -q"
+
+[tasks.gate]
+description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
+run = '''
+set -e
+# Qt 6's qmllint, not whatever `qmllint` happens to be first on PATH (on
+# this box that is a qmllint 1.0 stub, which exits 255 with no output on
+# any file carrying `pragma ComponentBehavior`).
+omarchy plugin validate .
+QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
+  -I /usr/lib/qt6/qml \
+  Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/omi/*.qml \
+  qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+'''
+
+[tasks.kit]
+description = "Regenerate the QML kit data from vendor/omi-kit/omi.json"
+run = "node tools/build-kit.js"
+
+[tasks.check-kit]
+description = "Check the shipped player against the kit's conformance data"
+run = "node tools/check-kit.js"
+
+[tasks.check]
+description = "Everything: the test suite, the marketplace gate, and the kit check"
+depends = ["test", "gate", "check-kit"]
+run = "echo all green"
+
+[tasks.install]
+description = "Install/refresh this folder into the user plugin dir, restart the daemon and the shell"
+run = '''
+set -e
+rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv ./ \
+  "$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/"
+cp systemd/omikomorebi.service "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user restart omikomorebi
+omarchy-restart-shell
+'''
+
+[tasks.log]
+description = "What quickshell says about the plugin while it is running"
+run = 'qs log -p "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" --tail 100'
+
+[tasks.rescan]
+description = "Re-read the plugin registry in a running quickshell (manifest/panel changes; QML edits need 'mise run install')"
+run = "omarchy-shell shell rescanPlugins"
+
+[tasks.ctl]
+description = "Drive the companion: mise run ctl status | ask \"…\" | toggle | cancel | reset"
+run = "bin/omikomorebi-ctl"

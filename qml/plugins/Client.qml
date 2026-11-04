@@ -1,0 +1,282 @@
+pragma ComponentBehavior: Bound
+
+// The socket to the bridge daemon, and the avatar verbs it pushes.
+//
+// The panel draws everything itself; this is one local socket and a handful
+// of properties. The daemon speaks NDJSON, one verb per line:
+//
+//   state <name>        the shared vocabulary (idle, listening, …)
+//   mood <name>         a kit reaction (success, wink, shy, …)
+//   move <x> <y>        where Omi should sit, in screen pixels
+//   tick                a clock nudge (the avatar keeps its own time)
+//   tts:play {json}     audio playing: {file, envelope:[…]}
+//   bubble:<text>       what the companion says on screen
+//   starthidden <0|1>   the boot answer: stay hidden when the shell starts?
+//
+// Reconnection recreates the Socket rather than re-setting `connected`: a
+// failed connect leaves a dead QLocalSocket, and asking it to connect again is
+// a no-op (the pattern omavoice and quickshell.spotify both use).
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Item {
+  id: root
+
+  property bool wanted: false
+  readonly property bool connected: socketLoader.item ? socketLoader.item.connected === true : false
+
+  property string socketPath: Quickshell.env("XDG_RUNTIME_DIR") + "/omikomorebi.sock"
+
+  // Pushed state. `offline` until the daemon says otherwise.
+  property string omiState: "offline"
+  property string mood: ""
+  property string bubble: ""
+
+  // Settings the daemon pushes (or answers with): Omi's size, the two
+  // mutes, and the whole config for the settings card.
+  property int omiSize: 240
+  property bool mutedListen: false
+  property bool mutedVoice: false
+  property string ink: "theme"
+  property var settings: ({})
+
+  // Ambient state pushed by the daemon: music gets a face, video/fullscreen
+  // makes Omi step aside, and the motion style picks the physics preset.
+  property string media: "none"
+  property bool vanish: false
+  property string motion: "calm"
+  property bool motionOn: true
+  property bool alwaysListening: false
+  property string musicMode: "party"
+
+  // Startup visibility: the daemon replays config.start_hidden on hello, so
+  // the overlay waits for that one line before deciding to show Omi (it shows
+  // anyway when the daemon does not answer — visible is the default).
+  property bool startHidden: false
+  property bool startupKnown: false
+
+  // The agent list Omarchy knows, as described by a config reply; the
+  // settings card renders it (nothing here decides which agent is used).
+  property var agents: []
+
+  // The agent chat: the active opencode session's transcript, plus whatever
+  // the daemon last had to say about reaching it.
+  property var chat: ({})
+  property string chatNotice: ""
+  property string chatSignature: ""
+
+  // Whether this connection has announced itself. `hello` is deferred: the
+  // Socket's connection signal fires while the Loader has not handed out
+  // `.item` yet, so sending from the handler writes into nothing.
+  property bool registered: false
+
+  signal moved(real x, real y)
+  signal bubbleReceived(string text)
+  signal ttsPlay(string file, var envelope, real duration)
+  signal chatUpdated(var payload)
+
+  function send(line) {
+    const socket = socketLoader.item
+    if (!socket || !socket.connected) return false
+    socket.write(line + "\n")
+    socket.flush()
+    return true
+  }
+
+  function say(text) { return send("bubble:" + text) }
+
+  // Settings card helpers: the daemon answers JSON on this same connection.
+  function requestConfig() { return send(JSON.stringify({cmd: "config"})) }
+  function setConfig(patch) { return send(JSON.stringify({cmd: "config set", patch: patch})) }
+  function setMuted(listen, voice) {
+    const payload = {cmd: "mute"}
+    if (listen !== undefined) payload.listen = listen
+    if (voice !== undefined) payload.voice = voice
+    return send(JSON.stringify(payload))
+  }
+  function setSize(size) { return send(JSON.stringify({cmd: "size", size: size})) }
+  function testVoice() { return send(JSON.stringify({cmd: "tts test"})) }
+  function place(x, y) {
+    return send(JSON.stringify({cmd: "place", x: Math.round(x), y: Math.round(y)}))
+  }
+  function chatHistory(limit, full) {
+    return send(JSON.stringify({
+      cmd: "chat", action: "history", limit: limit || 30, full: full === true
+    }))
+  }
+  function chatSend(text) {
+    return send(JSON.stringify({cmd: "chat", action: "send", text: text}))
+  }
+  function chatReset() { return send(JSON.stringify({cmd: "chat", action: "reset"})) }
+
+  function handleLine(raw) {
+    const line = String(raw || "").trim()
+    if (line === "" || line === "tick") return
+    if (line.indexOf("state ") === 0) { root.omiState = line.substring(6).trim(); return }
+    if (line.indexOf("mood ") === 0) { root.mood = line.substring(5).trim(); return }
+    if (line.indexOf("bubble:") === 0) {
+      root.bubble = line.substring(7)
+      root.bubbleReceived(root.bubble)
+      return
+    }
+    if (line.indexOf("move ") === 0) {
+      const parts = line.split(/\s+/)
+      const x = Number(parts[1]), y = Number(parts[2])
+      if (isFinite(x) && isFinite(y)) root.moved(x, y)
+      return
+    }
+    if (line.indexOf("size ") === 0) {
+      const value = Number(line.substring(5))
+      if (isFinite(value) && value > 0) root.omiSize = Math.round(value)
+      return
+    }
+    if (line.indexOf("mute listen ") === 0) {
+      root.mutedListen = line.substring(12).trim() === "1"
+      return
+    }
+    if (line.indexOf("mute voice ") === 0) {
+      root.mutedVoice = line.substring(11).trim() === "1"
+      return
+    }
+    if (line.indexOf("ink ") === 0) {
+      root.ink = line.substring(4).trim() || "theme"
+      return
+    }
+    if (line.indexOf("media ") === 0) {
+      root.media = line.substring(6).trim() || "none"
+      return
+    }
+    if (line.indexOf("vanish ") === 0) {
+      root.vanish = line.substring(7).trim() === "1"
+      return
+    }
+    if (line.indexOf("always ") === 0) {
+      root.alwaysListening = line.substring(7).trim() === "1"
+      return
+    }
+    if (line.indexOf("motionon ") === 0) {
+      root.motionOn = line.substring(9).trim() === "1"
+      return
+    }
+    if (line.indexOf("motion ") === 0) {
+      root.motion = line.substring(7).trim() || "calm"
+      return
+    }
+    if (line.indexOf("musicmode ") === 0) {
+      root.musicMode = line.substring(10).trim() || "party"
+      return
+    }
+    if (line.indexOf("starthidden ") === 0) {
+      root.startHidden = line.substring(12).trim() === "1"
+      root.startupKnown = true
+      return
+    }
+    if (line.charAt(0) === "{") {
+      try {
+        const reply = JSON.parse(line)
+        if (reply && reply.chat === true) {
+          if (reply.messages !== undefined) {
+            const msgs = reply.messages || []
+            const last = msgs.length ? msgs[msgs.length - 1] : null
+            const sig = String(msgs.length) + ":" + (reply.busy === true) + ":"
+              + (last ? String(last.role || "") + ":" + String(last.text || "").length + ":"
+                      + String(last.text || "").slice(0, 24) : "")
+            root.chatNotice = reply.ok ? "" : String(reply.error || "")
+            if (sig !== root.chatSignature) {
+              root.chatSignature = sig
+              root.chat = reply
+              root.chatUpdated(reply)
+            }
+          } else if (!reply.ok) {
+            root.chatNotice = String(reply.error || "chat failed")
+          }
+          return
+        }
+        if (reply && reply.ok) {
+          if (reply.config) {
+            root.settings = reply.config
+            if (reply.config.ink) root.ink = String(reply.config.ink)
+          }
+          if (reply.agents) root.agents = reply.agents
+          // Mute state arrives only as `mute ...` pushes (the effective
+          // values: baseline OR any hold); no reply sets it here.
+          if (reply.size) root.omiSize = Math.round(reply.size)
+        }
+      } catch (e) { /* a pushed verb that looked like JSON: ignore */ }
+      return
+    }
+    if (line.indexOf("tts:play") === 0) {
+      const body = line.substring(8).trim()
+      if (body === "") return
+      try {
+        const payload = JSON.parse(body)
+        root.ttsPlay(String(payload.file || ""), payload.envelope || [],
+                     Number(payload.duration) || 0)
+      } catch (e) {
+        console.warn("omikomorebi: bad tts:play line: " + body)
+      }
+    }
+  }
+
+  Component {
+    id: socketComponent
+
+    Socket {
+      path: root.socketPath
+      connected: true
+      parser: SplitParser {
+        splitMarker: "\n"
+        onRead: function (line) { root.handleLine(line) }
+      }
+      onConnectionStateChanged: {
+        if (connected) {
+          root.reconnectAttempt = 0
+          if (!root.registered) {
+            root.registered = true
+            Qt.callLater(function () {
+              root.send("hello")
+              // The overlay needs the config (and the onboarding flag) before
+              // it can decide whether to open the first-run wizard.
+              root.send(JSON.stringify({cmd: "config"}))
+            })
+          }
+        } else {
+          root.registered = false
+          if (root.wanted) root.omiState = "offline"
+        }
+      }
+    }
+  }
+
+  property int reconnectAttempt: 0
+
+  Loader {
+    id: socketLoader
+    active: false
+    sourceComponent: socketComponent
+  }
+
+  Timer {
+    id: reconnectTimer
+    interval: Math.min(2000, 200 + root.reconnectAttempt * 250)
+    repeat: true
+    triggeredOnStart: true
+    running: root.wanted && !root.connected
+    onTriggered: {
+      root.reconnectAttempt = Math.min(8, root.reconnectAttempt + 1)
+      socketLoader.active = false
+      socketLoader.active = true
+    }
+  }
+
+  onWantedChanged: {
+    if (!wanted) {
+      socketLoader.active = false
+      root.registered = false
+      root.omiState = "offline"
+      root.bubble = ""
+    }
+  }
+}

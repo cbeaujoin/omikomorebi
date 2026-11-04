@@ -1,0 +1,845 @@
+pragma ComponentBehavior: Bound
+
+// Omikomorebi — the desktop companion overlay.
+//
+// The product entry point. The Omarchy host injects `shell` and `manifest`,
+// calls open(payload) when the companion is summoned, close() when it is
+// hidden, and reads `opened` back. Omi is drawn right here in QML — no
+// renderer process: the panel is a transparent overlay-layer surface, the
+// avatar fills its bottom box, and the bridge daemon drives it over one local
+// socket.
+//
+// Gestures on Omi (the surface's input region is Omi's own box, so the
+// desktop stays click-through everywhere else):
+//   left-drag        move (the gooey grab: the body stretches toward the drag)
+//   ctrl+left-drag   precise move (no stretch)
+//   right-drag       resize (snaps on release)
+//   wheel            resize one step
+//   right-click      menu
+//   middle-click     mute listening
+//   left-click       poke
+//
+// The window is one full-screen transparent layer surface and Omi is an item
+// inside it, not the surface itself. That is what makes dragging 1:1: a
+// Wayland client never learns the pointer's screen position, only its position
+// relative to its own surface. When the surface moved under the pointer, each
+// motion event's delta had already been eaten by that movement (Omi crawled
+// at half speed and stuttered). With the surface pinned to the screen, mouse
+// coordinates are screen coordinates, so Omi follows the pointer exactly.
+
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs.Commons
+import "qml/plugins"
+import "qml/plugins/omi"
+import "qml/plugins/cards"
+import "qml/plugins/PanelLayout.js" as PanelLayout
+
+Item {
+  id: root
+
+  // Injected by the shell host on load.
+  property var shell: null
+  property var manifest: null
+
+  // The host reads this back; without it `toggle` desyncs after the first open.
+  property bool opened: false
+  property bool settingsOpen: false
+  property bool menuOpen: false
+  property bool chatOpen: false
+  property bool aboutOpen: false
+  property bool setupOpen: false
+  // The first-run wizard is offered once per run (and only until onboarded).
+  property bool setupShown: false
+
+  // Startup visibility. On load the overlay connects once to ask the daemon
+  // for config.start_hidden (replayed as `starthidden 1` on hello), then
+  // shows Omi unless the user asked him to stay hidden. A daemon that does
+  // not answer within the grace period means "show": visible is the default.
+  property bool booting: true
+
+  Timer {
+    id: bootTimer
+    interval: 2500
+    running: root.booting
+    onTriggered: root.finishBoot()
+  }
+
+  function finishBoot() {
+    if (!root.booting) return
+    root.booting = false
+    if (!client.startHidden) root.open({})
+  }
+
+  // Where Omi's own box sits on screen, in global pixels. Driven by the
+  // daemon's `move <x> <y>` verb, spring-eased in between. While the user
+  // drags Omi the spring is off: the pointer leads, the body follows.
+  property real omiX: 1100
+  property real omiY: 520
+  property bool grabbed: false
+  // Motion personalities: the spring that carries Omi between perches, the
+  // gooey stretch under a drag, and the squash on landing.
+  readonly property var motionProfiles: ({
+    "calm": {
+      spring: 2.2, damping: 0.26,
+      goo: 0.014, gooMax: 0.20,
+      squashX: 0.93, squashY: 1.09,
+      stretchSpring: 1.3, stretchDamping: 0.22
+    },
+    "bouncy": {
+      spring: 4.2, damping: 0.17,
+      goo: 0.022, gooMax: 0.28,
+      squashX: 0.84, squashY: 1.20,
+      stretchSpring: 1.5, stretchDamping: 0.18
+    },
+    "jelly": {
+      spring: 2.4, damping: 0.10,
+      goo: 0.034, gooMax: 0.42,
+      squashX: 0.78, squashY: 1.28,
+      stretchSpring: 1.1, stretchDamping: 0.08
+    },
+    "rolling": {
+      spring: 3.0, damping: 0.22,
+      goo: 0.018, gooMax: 0.24,
+      squashX: 0.88, squashY: 1.14,
+      stretchSpring: 1.4, stretchDamping: 0.20
+    }
+  })
+  readonly property var motion: motionProfiles[String(client.motion || "calm")] || motionProfiles.calm
+
+  // A demo of the current motion personality: stretch like a drag, launch to
+  // one side with the style's spring, and settle back. The daemon's moves are
+  // ignored while it runs.
+  property bool demoActive: false
+  property real demoX: 0
+  property real demoY: 0
+
+  function demoMotion() {
+    if (root.demoActive) return
+    root.demoActive = true
+    root.demoX = root.omiX
+    root.demoY = root.omiY
+    if (!root.grabbed) omi.grabMove(90, 18)
+    demoReleaseTimer.restart()
+    demoOutTimer.restart()
+    demoEndTimer.restart()
+  }
+
+  Timer {
+    id: demoReleaseTimer
+    interval: 160
+    onTriggered: omi.grabRelease()
+  }
+  Timer {
+    id: demoOutTimer
+    interval: 220
+    onTriggered: {
+      const room = root.demoX + 240 + root.omiSize <= root.screenW - 8
+      const target = Math.max(8, Math.min(root.screenW - root.omiSize - 8,
+        root.demoX + (room ? 240 : -240)))
+      if (client.motion === "rolling") omi.roll(target - root.omiX)
+      root.omiX = target
+      omi.squash()
+      demoBackTimer.restart()
+    }
+  }
+  Timer {
+    id: demoBackTimer
+    interval: 900
+    onTriggered: root.omiX = root.demoX
+  }
+  Timer {
+    id: demoEndTimer
+    interval: 2200
+    onTriggered: {
+      root.omiX = root.demoX
+      root.omiY = root.demoY
+      root.demoActive = false
+    }
+  }
+
+  Behavior on omiX { enabled: !root.grabbed && client.motionOn; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
+  Behavior on omiY { enabled: !root.grabbed && client.motionOn; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
+
+  // Omi's box, resizable (right-drag or the wheel).
+  property int omiSize: 240
+
+  property bool earContact: false
+  property bool thinking: false
+  property string bubbleText: ""
+
+  // The bubble fades after a reading pause scaled to the reply's length. It
+  // stays while Omi is speaking, then fades once the audio is done. A new
+  // line (even the same text) resets the clock and fades back in.
+  property real bubbleOpacity: 0
+  readonly property int bubbleReadMs:
+    Math.min(15000, 2200 + root.bubbleText.length * 55)
+  readonly property bool bubbleShown:
+    root.bubbleOpacity > 0.01 && root.bubbleText !== ""
+
+  function showBubble() {
+    bubbleTimer.stop()
+    if (root.bubbleText === "" || root.chatOpen) {
+      root.bubbleOpacity = 0
+      return
+    }
+    bubbleTimer.interval = root.bubbleReadMs
+    root.bubbleOpacity = 1
+    bubbleTimer.restart()
+  }
+
+  Timer {
+    id: bubbleTimer
+    interval: root.bubbleReadMs
+    onTriggered: {
+      if (client.petState === "speaking") {
+        bubbleTimer.interval = 1200
+        bubbleTimer.restart()
+      } else {
+        root.bubbleOpacity = 0
+      }
+    }
+  }
+
+  Behavior on bubbleOpacity {
+    NumberAnimation { duration: 350; easing.type: Easing.InOutQuad }
+  }
+
+  // Nested inline components resolve these through `root`, not the singleton.
+  readonly property color fg: Color.foreground
+  readonly property color bg: Color.background
+  readonly property color acc: Color.accent
+
+  readonly property color inkColor: {
+    const value = String(client.ink || "theme")
+    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : Color.accent
+  }
+
+  function maybeShowSetup() {
+    if (!root.opened || root.setupShown) return
+    var settings = client.settings || {}
+    if (settings.onboarded === undefined) return  // config not loaded yet
+    root.setupShown = true
+    if (settings.onboarded === true) return
+    root.setupOpen = true
+    root.settingsOpen = false
+    root.chatOpen = false
+    root.aboutOpen = false
+    root.menuOpen = false
+    root.bubbleText = "Hi! I'm Omi — let's set me up."
+    root.showBubble()
+  }
+
+  function finishSetup(skipped) {
+    client.setConfig({onboarded: true})
+    root.setupOpen = false
+    if (!skipped) root.openChat()
+  }
+
+  onOpenedChanged: root.maybeShowSetup()
+
+  function open(payload) {
+    var args = payload || {}
+    if (typeof args === "string") {
+      try { args = JSON.parse(args) } catch (e) { args = {} }
+    }
+    opened = true
+    if (client) client.wanted = true
+    // A previous Quit stopped the daemon to free its memory; summoning Omi
+    // brings it back (the unit is a user service, so this needs no password).
+    Quickshell.execDetached(["systemctl", "--user", "start", "omikomorebi"])
+    if (args.settings === true) {
+      setupOpen = false
+      settingsOpen = true
+      client.requestConfig()
+    } else if (args.chat === true) {
+      setupOpen = false
+      openChat()
+    } else if (args.about === true) {
+      openAbout()
+    }
+    root.maybeShowSetup()
+  }
+
+  function close() {
+    opened = false
+    settingsOpen = false
+    menuOpen = false
+    chatOpen = false
+    aboutOpen = false
+    setupOpen = false
+    root.bubbleText = ""
+    root.showBubble()  // stop the bubble clock; the next open starts clean
+  }
+
+  function openChat() {
+    menuOpen = false
+    chatOpen = true
+    // The chat is the expanded bubble: put the line aside for the collapse.
+    bubbleTimer.stop()
+    root.bubbleOpacity = 0
+  }
+
+  function closeChat() {
+    // Closing the chat closes the conversation view; it does not resurrect a
+    // bubble. Only a new spoken reply brings the bubble back.
+    chatOpen = false
+    bubbleTimer.stop()
+    root.bubbleOpacity = 0
+  }
+
+  function openAbout() {
+    menuOpen = false
+    aboutOpen = true
+  }
+
+  function closeAbout() {
+    aboutOpen = false
+  }
+
+  function quitOmi() {
+    // Really free the resources: unmap the surface (close) and stop the
+    // daemon. open() starts it again next time Omi is summoned.
+    close()
+    Quickshell.execDetached(["systemctl", "--user", "stop", "omikomorebi"])
+  }
+
+  function toggle() {
+    if (opened) close()
+    else open({})
+  }
+
+  function updateMouthHover(px, py) {
+    if (root.grabbed) return
+    omi.hoverMouth = omi.mouthHit(px - omi.x, py - omi.y)
+  }
+
+  function applySize(px) {
+    var size = Math.max(120, Math.min(400, Math.round(px)))
+    root.omiSize = size
+    client.setSize(size)
+  }
+
+  Client {
+    id: client
+    // `booting` keeps the socket up long enough to learn start_hidden before
+    // the first open/close decision.
+    wanted: root.opened || root.booting
+
+    onBubbleReceived: function (text) {
+      root.bubbleText = text
+      root.showBubble()
+    }
+    onOmiSizeChanged: if (!root.grabbed) root.omiSize = client.omiSize
+    onOmiStateChanged: {
+      root.earContact = client.omiState === "listening"
+      root.thinking = client.omiState === "thinking" || client.omiState === "transcribing"
+    }
+    onMoved: function (x, y) {
+      if (root.grabbed || root.demoActive) return
+      if (client.motion === "rolling") omi.roll(x - root.omiX)
+      root.omiX = x
+      root.omiY = y
+      omi.squash()
+    }
+    onVanishChanged: {
+      // Fullscreen/video: every Omi surface is hidden by its own `visible`
+      // binding (Omi, menu, settings, About, chat). The open states survive,
+      // so the panels come back when the video/fullscreen ends.
+      if (client.vanish) root.menuOpen = false
+    }
+    onTtsPlay: function (file, envelope, duration) {
+      root.thinking = false
+      omi.playTts(envelope, duration)
+    }
+  }
+
+  Connections {
+    target: client
+    // The first hello carries `starthidden`; that is the boot answer.
+    function onStartupKnownChanged() { root.finishBoot() }
+    // The config arrives just after hello; it carries `onboarded`.
+    function onSettingsChanged() { root.maybeShowSetup() }
+  }
+
+  // ------------------------------------------------------------------- panel
+
+  // The fixed screen frame, shared by Omi and the bubble. Keep this off
+  // `win.screen`: the window binds its screen to this, so reading it back
+  // would be a binding loop.
+  readonly property var screenInfo:
+    Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  readonly property int screenX: screenInfo ? screenInfo.x : 0
+  readonly property int screenY: screenInfo ? screenInfo.y : 0
+  readonly property int screenW: screenInfo && screenInfo.width > 0 ? screenInfo.width : 1920
+  readonly property int screenH: screenInfo && screenInfo.height > 0 ? screenInfo.height : 1080
+
+  // Omi on screen, in the same local frame the panel margins use.
+  readonly property int omiLocalX: root.omiX - root.screenX
+  readonly property int omiLocalY: root.omiY - root.screenY
+
+  // Panel layout. Where the chat, settings, and About cards sit relative to
+  // Omi is pure math on Omi's box and the screen: it lives in
+  // qml/plugins/PanelLayout.js, and this binding feeds it the live values, so
+  // it re-evaluates as Omi moves or a panel opens or closes. The chat takes
+  // one side of Omi; the settings takes the other side when there is room,
+  // otherwise it stacks above or below the chat; About fills the remainder.
+  readonly property var panelLayout: PanelLayout.layout({
+    omiX: root.omiLocalX,
+    omiY: root.omiLocalY,
+    omiSize: root.omiSize,
+    screenW: root.screenW,
+    screenH: root.screenH,
+    chatOpen: root.chatOpen,
+    settingsOpen: root.settingsOpen
+  })
+
+  PanelWindow {
+    id: win
+    visible: root.opened && !client.vanish
+    screen: root.screenInfo
+    color: "transparent"
+
+    WlrLayershell.namespace: "omikomorebi"
+    WlrLayershell.layer: WlrLayer.Overlay
+    exclusionMode: ExclusionMode.Ignore
+
+    // Full screen, always: the surface must not move while the pointer does.
+    anchors { top: true; bottom: true; left: true; right: true }
+    margins { top: 0; bottom: 0; left: 0; right: 0 }
+
+    // Input over Omi, and over the bubble while it is shown (it is centered
+    // above him and never wider, so one column covers both). Everywhere else
+    // stays click-through.
+    mask: Region {
+      x: omi.x
+      y: root.bubbleShown ? bubble.y : omi.y
+      width: omi.width
+      height: (omi.y + omi.height) - y
+    }
+
+    OmiAvatar {
+      id: omi
+      width: root.omiSize
+      height: root.omiSize
+      x: root.omiX - root.screenX
+      y: root.omiY - root.screenY
+      ink: root.inkColor
+      status: client.omiState
+      mood: client.mood
+      muted: client.mutedListen
+      media: client.media
+      musicMode: client.musicMode
+      listeningMode: client.alwaysListening
+      ambient: root.settingsOpen ? "settings" : (root.aboutOpen ? "about" : "")
+      hovered: pointer.containsMouse && pointer.overOmi
+      gooFactor: root.motion.goo
+      gooMax: root.motion.gooMax
+      squashX: root.motion.squashX
+      squashY: root.motion.squashY
+      stretchSpring: root.motion.stretchSpring
+      stretchDamping: root.motion.stretchDamping
+    }
+
+    MouseArea {
+      id: pointer
+      anchors.fill: parent
+      hoverEnabled: true
+      acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+      cursorShape: root.grabbed ? Qt.ClosedHandCursor
+                 : resizing ? Qt.SizeFDiagCursor
+                 : overBubble ? Qt.PointingHandCursor
+                 : overOmi ? Qt.OpenHandCursor
+                 : Qt.ArrowCursor
+
+      readonly property bool overOmi:
+        mouseX >= omi.x && mouseX <= omi.x + omi.width &&
+        mouseY >= omi.y && mouseY <= omi.y + omi.height
+      readonly property bool overBubble:
+        root.bubbleShown &&
+        mouseX >= bubble.x && mouseX <= bubble.x + bubble.width &&
+        mouseY >= bubble.y && mouseY <= bubble.y + bubble.height
+
+      property int button: Qt.NoButton
+      property real lastX: 0
+      property real lastY: 0
+      property real pressX: 0
+      property real pressY: 0
+      property real travelled: 0
+      property bool precise: false
+      property bool resizing: false
+      property bool pressMouth: false
+      property bool pressGear: false
+      property bool pressBubble: false
+      property bool superHeld: false
+      property int resizeStart: 240
+
+      onPressed: function (mouse) {
+        if (!overOmi) {
+          if (mouse.button === Qt.LeftButton && overBubble) {
+            pressBubble = true
+            pressX = mouse.x
+            pressY = mouse.y
+          }
+          return
+        }
+        root.updateMouthHover(mouse.x, mouse.y)
+        button = mouse.button
+        lastX = mouse.x
+        lastY = mouse.y
+        pressX = mouse.x
+        pressY = mouse.y
+        travelled = 0
+        superHeld = (mouse.modifiers & Qt.MetaModifier) !== 0
+        if (mouse.button === Qt.LeftButton) {
+          root.grabbed = true
+          pressMouth = omi.mouthHit(mouse.x - omi.x, mouse.y - omi.y)
+          pressGear = omi.gearVisible && omi.gearHit(mouse.x - omi.x, mouse.y - omi.y)
+          precise = (mouse.modifiers & Qt.ControlModifier) !== 0
+        } else if (mouse.button === Qt.RightButton) {
+          resizeStart = root.omiSize
+          resizing = false
+        }
+      }
+
+      onPositionChanged: function (mouse) {
+        if (pressBubble) return
+        if (!pressed && !overOmi) {
+          omi.hoverMouth = false
+          return
+        }
+        root.updateMouthHover(mouse.x, mouse.y)
+        if (!pressed) return
+        var dx = mouse.x - lastX
+        var dy = mouse.y - lastY
+        if (button === Qt.LeftButton) {
+          if (dx === 0 && dy === 0) return
+          // mouse.x/y are screen coordinates (the surface is full screen and
+          // fixed), so this is the pointer's own motion: 1:1, no feedback.
+          root.omiX = Math.max(0, Math.min(root.screenW - root.omiSize, root.omiX + dx))
+          root.omiY = Math.max(0, Math.min(root.screenH - root.omiSize, root.omiY + dy))
+          if (!precise) omi.grabMove(dx, dy)
+          travelled += Math.abs(dx) + Math.abs(dy)
+        } else if (button === Qt.RightButton) {
+          const total = Math.abs(mouse.x - pressX) + Math.abs(mouse.y - pressY)
+          if (total > 6) resizing = true
+          if (resizing) {
+            const grow = Math.max(mouse.x - pressX, mouse.y - pressY)
+            root.omiSize = Math.max(120, Math.min(400, resizeStart + Math.round(grow)))
+          }
+        }
+        lastX = mouse.x
+        lastY = mouse.y
+      }
+
+      onReleased: function (mouse) {
+        if (pressBubble) {
+          const moved = Math.abs(mouse.x - pressX) + Math.abs(mouse.y - pressY)
+          pressBubble = false
+          if (moved < 6) root.openChat()
+          return
+        }
+        if (mouse.button === Qt.LeftButton) {
+          root.grabbed = false
+          omi.grabRelease()
+          if (travelled < 4 && !resizing) {
+            // SUPER+left is Hyprland's window-move bind; the compositor owns
+            // it, so a SUPER click on Omi is not a poke (or a chat).
+            if (superHeld) {
+              // nothing: the compositor gesture is not Omi's
+            } else if (pressGear) {
+              // The spinning settings wheel is the settings close button.
+              root.settingsOpen = false
+            } else if (pressMouth) {
+              omi.mouthBreath()
+              if (root.chatOpen) root.closeChat()
+              else root.openChat()
+            } else {
+              client.send("poke")
+            }
+          } else {
+            client.place(root.omiX, root.omiY)
+          }
+        } else if (mouse.button === Qt.RightButton) {
+          if (resizing) {
+            // snap to whole steps on release
+            root.applySize(Math.round(root.omiSize / 10) * 10)
+          } else {
+            root.menuOpen = !root.menuOpen
+          }
+          resizing = false
+        } else if (mouse.button === Qt.MiddleButton) {
+          // The mute rows are held by the sleep itself, so a middle-click
+          // while sleeping is a no-op, like the disabled rows.
+          if (client.omiState !== "sleeping")
+            client.setMuted(!client.mutedListen, undefined)
+        }
+        button = Qt.NoButton
+      }
+
+      onExited: {
+        omi.hoverMouth = false
+        pressBubble = false
+      }
+      onContainsMouseChanged: {
+        if (!containsMouse) omi.hoverMouth = false
+        else if (overOmi) root.updateMouthHover(mouseX, mouseY)
+      }
+
+      onCanceled: {
+        root.grabbed = false
+        resizing = false
+        pressBubble = false
+        omi.grabRelease()
+        button = Qt.NoButton
+      }
+
+      onWheel: function (wheel) {
+        if (!overOmi) return
+        var step = wheel.angleDelta.y > 0 ? 40 : -40
+        root.applySize(root.omiSize + step)
+      }
+    }
+
+    // The speech bubble: what the companion says on screen. It follows the
+    // Omi's item position (the surface no longer moves with it).
+    Rectangle {
+      id: bubble
+      visible: root.bubbleText !== ""
+      opacity: root.bubbleOpacity
+      width: Math.min(root.omiSize - 16, Math.max(64, bubbleText.implicitWidth + 28))
+      height: bubbleText.implicitHeight + 20
+      x: Math.max(8, Math.min(root.screenW - width - 8,
+             omi.x + (omi.width - width) / 2))
+      y: Math.max(8, omi.y - height - 10)
+      radius: 10
+      color: Color.background
+      border.width: 1
+      border.color: Color.accent
+
+      Text {
+        id: bubbleText
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 28, implicitWidth)
+        text: root.bubbleText
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Color.foreground
+        font.pixelSize: 12
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------- menu
+
+  function menuModel() {
+    // While Omi sleeps the two mute rows are held by the sleep itself, so they
+    // are shown but not clickable (the sleep's mutes win; see the daemon's
+    // voice/mutes.py composition).
+    const sleeping = client.omiState === "sleeping"
+    return [
+      {label: "Chat", hint: "agent", action: "chat"},
+      {label: client.mutedListen ? "Unmute listening" : "Mute listening", hint: "", action: "toggleListen", enabled: !sleeping},
+      {label: client.mutedVoice ? "Unmute voice" : "Mute voice", hint: "", action: "toggleVoice", enabled: !sleeping},
+      {label: "Settings…", hint: "", action: "settings"},
+      {label: "About", hint: "", action: "about"},
+      {label: sleeping ? "Wake up" : "Sleep", hint: "", action: "sleep"},
+      {label: "Hide", hint: "", action: "hide"},
+      {label: "Quit", hint: "free", action: "quit"}
+    ]
+  }
+
+  function menuAction(action) {
+    menuOpen = false
+    if (action === "chat") {
+      openChat()
+    } else if (action === "listen") {
+      client.send(JSON.stringify({cmd: "listen"}))
+    } else if (action === "toggleListen") {
+      client.setMuted(!client.mutedListen, undefined)
+    } else if (action === "toggleVoice") {
+      client.setMuted(undefined, !client.mutedVoice)
+    } else if (action === "settings") {
+      settingsOpen = true
+      client.requestConfig()
+    } else if (action === "about") {
+      openAbout()
+    } else if (action === "sleep") {
+      client.send(JSON.stringify({cmd: "set",
+        state: client.omiState === "sleeping" ? "idle" : "sleeping"}))
+    } else if (action === "hide") {
+      close()
+    } else if (action === "quit") {
+      quitOmi()
+    }
+  }
+
+  // The rows and their actions are decided here (the controller knows the
+  // client's state and the open/close functions); the window itself is the
+  // pure view OmiMenu.
+  OmiMenu {
+    id: menu
+    open: root.menuOpen
+    hostOpen: root.opened
+    vanished: client.vanish
+    screenInfo: root.screenInfo
+    omiX: root.omiX
+    omiY: root.omiY
+    omiSize: root.omiSize
+    model: root.menuModel()
+    foreground: root.fg
+    accent: root.acc
+    background: root.bg
+    onPicked: (action) => root.menuAction(action)
+    onDismissRequested: root.menuOpen = false
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  // Opening a panel (settings, chat, about) never wakes a sleeping Omi: the
+  // panels are faces, not turns. The settings window draws its cog on top of
+  // the sleeping face (OmiAvatar's `ambient`), the About window its
+  // mind-blown look, and closing any of them returns to the sleeping face.
+  // Only a real turn wakes him — sending a chat message (ask → thinking) or
+  // a successful listen — and the sleep's mutes ride along the whole time.
+
+  CardShell {
+    id: settings
+    namespace: "omikomorebi-settings"
+    open: root.settingsOpen
+    hostOpen: root.opened
+    vanished: client.vanish
+    marginX: root.panelLayout.settingsX
+    marginY: root.panelLayout.settingsY
+    cardW: root.panelLayout.settingsW
+    cardH: root.panelLayout.settingsH
+    onEscaped: root.settingsOpen = false
+
+    SettingsCard {
+      anchors.fill: parent
+      config: client.settings
+      agents: client.agents
+      accent: Color.accent
+      foreground: Color.foreground
+      background: Color.background
+
+      onCloseRequested: root.settingsOpen = false
+      onPatch: function (value) { client.setConfig(value) }
+      onMute: function (value) { client.setMuted(value.listen, value.voice) }
+      onSizeRequested: function (px) { root.applySize(px) }
+      onTestVoice: client.testVoice()
+      onTestListen: client.send(JSON.stringify({cmd: "listen"}))
+      onChatReset: client.chatReset()
+      onVoxtypeConfig: Quickshell.execDetached(["bash", "-lc", "omarchy-voxtype-config"])
+      onDemoMotion: root.demoMotion()
+    }
+  }
+
+  // ------------------------------------------------------------------ setup
+
+  CardShell {
+    id: setupPanel
+    namespace: "omikomorebi-setup"
+    open: root.setupOpen
+    hostOpen: root.opened
+    vanished: client.vanish
+    marginX: root.panelLayout.settingsX
+    marginY: root.panelLayout.settingsY
+    cardW: root.panelLayout.settingsW
+    cardH: root.panelLayout.settingsH
+    onEscaped: root.setupOpen = false
+
+    SetupCard {
+      anchors.fill: parent
+      config: client.settings
+      agents: client.agents
+      accent: Color.accent
+      foreground: Color.foreground
+      background: Color.background
+
+      onPatch: function (value) { client.setConfig(value) }
+      onTestVoice: client.testVoice()
+      onDemoMotion: root.demoMotion()
+      onFinish: root.finishSetup(false)
+      onSkip: root.finishSetup(true)
+    }
+  }
+
+  // ------------------------------------------------------------------- about
+
+  CardShell {
+    id: aboutPanel
+    namespace: "omikomorebi-about"
+    open: root.aboutOpen
+    hostOpen: root.opened
+    vanished: client.vanish
+    marginX: root.panelLayout.aboutX
+    marginY: root.panelLayout.aboutY
+    cardW: root.panelLayout.aboutW
+    cardH: root.panelLayout.aboutH
+    onEscaped: root.closeAbout()
+
+    AboutCard {
+      anchors.fill: parent
+      version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
+      author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
+      accent: Color.accent
+      foreground: Color.foreground
+      background: Color.background
+      onCloseRequested: root.closeAbout()
+      onPlayAnimation: function (id, times) { omi.playAnimation(id, times) }
+      onStopRequested: omi.stopPlayback()
+    }
+  }
+
+  // -------------------------------------------------------------------- chat
+
+  Timer {
+    id: chatPoll
+    // A dictated turn is sent between "transcribing" and "thinking"; poll
+    // faster during the pipeline so its user message lands in the panel as
+    // soon as it is sent, not when the reply is ready.
+    interval: (client.omiState === "listening" || client.omiState === "transcribing"
+               || client.omiState === "thinking"
+               || (client.chat && client.chat.busy === true)) ? 600 : 1200
+    repeat: true
+    running: root.chatOpen && root.opened
+    onTriggered: client.chatHistory()
+  }
+
+  onChatOpenChanged: if (chatOpen) client.chatHistory(30, true)
+
+  CardShell {
+    id: chatPanel
+    namespace: "omikomorebi-chat"
+    open: root.chatOpen
+    hostOpen: root.opened
+    vanished: client.vanish
+    marginX: root.panelLayout.chatX
+    marginY: root.panelLayout.chatY
+    cardW: root.panelLayout.chatW
+    cardH: root.panelLayout.chatH
+    onEscaped: root.closeChat()
+
+    ChatCard {
+      anchors.fill: parent
+      active: root.chatOpen
+      chat: client.chat
+      notice: client.chatNotice
+      state: client.omiState
+      muted: client.mutedListen
+      accent: Color.accent
+      foreground: Color.foreground
+      background: Color.background
+
+      onSend: function (text) {
+        client.chatSend(text)
+        chatPoll.restart()
+      }
+      onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
+      onCloseRequested: root.closeChat()
+      onRefresh: client.chatHistory()
+    }
+  }
+}

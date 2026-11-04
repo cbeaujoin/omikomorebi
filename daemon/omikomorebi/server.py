@@ -1,0 +1,478 @@
+"""The socket server: one NDJSON line protocol for the avatar, the bar and ctl.
+
+Avatar clients send `hello`, then receive pushed verbs:
+
+    state <name>      mood <name>      move <x> <y>
+    size <px>         ink <name>       mute <listen|voice> <0|1>
+    media <kind>      vanish <0|1>     motion <style>
+    motionon <0|1>    always <0|1>     musicmode <name>
+    starthidden <0|1> bubble:<text>    tts:play {"file","envelope","duration"}
+
+The settings card speaks the ctl dialect over the same avatar connection.
+ctl clients send one JSON line (`{"cmd": "..."}`) and get one JSON line back;
+`ask` blocks until the answer is ready, so the terminal shows it too.
+
+The Daemon owns the socket and the shared state; the ctl verbs live in
+`commands`, the background clocks in `loops`, the settings file in `config`,
+and mute composition in `voice.mutes`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from . import commands, config, loops, schema
+from .chat import agentchat
+from .chat.brain import Brain
+from .desktop import behavior, position, stage
+from .state import write
+from .voice import ear, speak
+from .voice.mutes import Mutes, SLEEP_KEYS
+
+SOCKET_NAME = "omikomorebi.sock"
+
+
+def socket_path() -> Path:
+    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return Path(run) / SOCKET_NAME
+
+
+class Daemon:
+    def __init__(self, sock: Path | None = None, state: Path | None = None) -> None:
+        self.socket_path = sock or socket_path()
+        self.state_path = state or None
+        self.brain = Brain()
+        self._clients: list[socket.socket] = []
+        self._lock = threading.Lock()
+        self._server: socket.socket | None = None
+        self.state = "offline"
+        self.bubble = ""
+        # Voice turns now live in the agent session; this is only a counter
+        # for `ctl status` (the reply memory is the session's own context).
+        self.turns = 0
+        self.cancel_event = threading.Event()
+        self._tts_process: subprocess.Popen | None = None
+        self.world = behavior.World()
+        self.last_move: tuple[int, int] | None = None
+        self._world_spot: tuple[int, int] | None = None
+        self._world_move_at = 0.0
+        self._world_event_at = 0.0
+        self._world_active = ""
+        self._world_cursor_window = ""
+        self._sticky_next = True
+        self.media = "none"
+        self.vanish = False
+        self._always_busy = False
+        # Mutes: the config's `muted` booleans are the baseline (the user's
+        # standing intent); holders add on top — sleep closes the ears and
+        # the mouth, media holds whatever its settings ask for. Release
+        # recomputes from the baseline, so a user write mid-hold survives.
+        self.mutes = Mutes(self._muted_now, self._on_mutes_changed)
+
+    # ---------------------------------------------------------------- lifecycle
+
+    def start(self) -> None:
+        # A fresh install has no settings file: write the defaults with the
+        # first-run wizard pending, so the overlay introduces Omi on open.
+        if not config.config_path().exists():
+            config.update({"onboarded": False})
+        try:
+            self.socket_path.unlink()
+        except FileNotFoundError:
+            pass
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(self.socket_path))
+        os.chmod(self.socket_path, 0o600)
+        server.listen(8)
+        self._server = server
+        threading.Thread(target=self._accept_loop, name="accept", daemon=True).start()
+        self.set_state("idle")
+        if stage.available():
+            threading.Thread(
+                target=loops.world_loop, args=(self,), name="world", daemon=True
+            ).start()
+        threading.Thread(
+            target=loops.media_loop, args=(self,), name="media", daemon=True
+        ).start()
+        threading.Thread(
+            target=loops.always_loop, args=(self,), name="always-listen", daemon=True
+        ).start()
+
+    def stop(self) -> None:
+        try:
+            self._server.close() if self._server else None
+        finally:
+            if self.state_path:
+                try:
+                    write(self.state_path, "offline")
+                except OSError:
+                    pass
+            try:
+                self.socket_path.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _accept_loop(self) -> None:
+        assert self._server is not None
+        while True:
+            try:
+                conn, _ = self._server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(conn,), name="client", daemon=True).start()
+
+    def _serve(self, conn: socket.socket) -> None:
+        avatar = False
+        try:
+            stream = conn.makefile("r", encoding="utf-8")
+            for raw in stream:
+                line = raw.strip()
+                if not line:
+                    continue
+                if line == "hello" and not avatar:
+                    avatar = True
+                    print("omikomorebi: avatar client connected", flush=True)
+                    with self._lock:
+                        self._clients.append(conn)
+                    self._push_to(conn, "state " + self.state)
+                    # The bubble is on-screen text, not state: a reconnecting
+                    # overlay starts clean instead of replaying the last line.
+                    if self.last_move is not None:
+                        self._push_to(conn, f"move {self.last_move[0]} {self.last_move[1]}")
+                    settings = config.config()
+                    self._push_to(conn, f"size {int(settings.get('size') or 240)}")
+                    self._push_to(conn, "ink " + str(settings.get("ink") or "theme"))
+                    muted = self.effective_muted()
+                    self._push_to(conn, "mute listen " + ("1" if muted.get("listen") else "0"))
+                    self._push_to(conn, "mute voice " + ("1" if muted.get("voice") else "0"))
+                    self._push_to(conn, "media " + self.media)
+                    self._push_to(conn, "vanish " + ("1" if self.vanish else "0"))
+                    self._push_to(conn, "motion " + str((settings.get("motion") or {}).get("style") or "calm"))
+                    self._push_to(conn, "motionon " + ("1" if (settings.get("motion") or {}).get("on", True) else "0"))
+                    self._push_to(conn, "always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
+                    self._push_to(conn, "musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
+                    # The overlay's boot card: 1 = stay hidden when the shell
+                    # starts, 0 = show Omi (the default).
+                    self._push_to(conn, "starthidden " + ("1" if settings.get("start_hidden") else "0"))
+                    continue
+                if avatar:
+                    if line.startswith("{"):
+                        # The settings card speaks the same ctl dialect over
+                        # the avatar connection; one JSON line, one reply.
+                        # Long verbs (dictation waits on the mic, then on the
+                        # agent) run on their own thread, so the chat's
+                        # history polls keep flowing while they work.
+                        if self._long_command(line):
+                            threading.Thread(
+                                target=self._answer,
+                                args=(conn, line),
+                                name="avatar-command",
+                                daemon=True,
+                            ).start()
+                            continue
+                        self._reply(conn, self._handle(line))
+                        continue
+                    self._avatar_verb(line)
+                    if line == "bye":
+                        break
+                    continue
+                self._reply(conn, self._handle(line))
+                break
+        except OSError:
+            pass
+        finally:
+            with self._lock:
+                if conn in self._clients:
+                    self._clients.remove(conn)
+                last = not self._clients
+            try:
+                conn.close()
+            except OSError:
+                pass
+            if avatar and last and self.bubble:
+                # No overlay is left to show it; forget the stale line so a
+                # later summon or status call does not resurrect it.
+                self.set_bubble("")
+
+    @staticmethod
+    def _long_command(line: str) -> bool:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            return False
+        return (
+            isinstance(message, dict)
+            and message.get("cmd") in {"listen", "ask"}
+        )
+
+    def _answer(self, conn: socket.socket, line: str) -> None:
+        self._reply(conn, self._handle(line))
+
+    def _avatar_verb(self, line: str) -> None:
+        if line == "poke":
+            self.push("mood wink")
+        elif line == "cancel":
+            self.cancel_event.set()
+            self.stop_tts()
+            self.set_state("idle")
+
+    def _apply_config(self, settings: dict) -> None:
+        """Live-apply the parts the avatar and the loop care about."""
+        size = max(120, min(480, int(settings.get("size") or 240)))
+        self.push(f"size {size}")
+        self.push("ink " + str(settings.get("ink") or "theme"))
+        # The patch may have touched the baseline: push what actually
+        # silences now (baseline OR any active holder).
+        muted = self.effective_muted()
+        self.push("mute listen " + ("1" if muted.get("listen") else "0"))
+        self.push("mute voice " + ("1" if muted.get("voice") else "0"))
+        self.push("motion " + str((settings.get("motion") or {}).get("style") or "calm"))
+        self.push("motionon " + ("1" if (settings.get("motion") or {}).get("on", True) else "0"))
+        self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
+        self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
+        self._world_move_at = 0.0
+
+    # ------------------------------------------------------------------- mutes
+
+    def _muted_now(self) -> dict:
+        return dict((config.config().get("muted")) or {})
+
+    def effective_muted(self) -> dict:
+        """What actually silences: the baseline OR any active holder."""
+        muted = self._muted_now()
+        for key in self.mutes.held_keys():
+            muted[key] = True
+        return muted
+
+    def _voice_on(self) -> bool:
+        """TTS may speak: a provider is set and the effective voice mute is
+        off (a media or sleep hold counts as a mute even when the baseline
+        says otherwise)."""
+        return config.enabled() and not self.effective_muted().get("voice", False)
+
+    def _on_mutes_changed(self) -> None:
+        muted = self.effective_muted()
+        self.push("mute listen " + ("1" if muted.get("listen") else "0"))
+        self.push("mute voice " + ("1" if muted.get("voice") else "0"))
+
+    # --------------------------------------------------------------- state
+
+    def push(self, line: str) -> None:
+        with self._lock:
+            clients = list(self._clients)
+        for conn in clients:
+            self._push_to(conn, line)
+
+    @staticmethod
+    def _push_to(conn: socket.socket, line: str) -> None:
+        try:
+            conn.sendall((line.replace("\n", " ") + "\n").encode())
+        except OSError:
+            pass
+
+    @staticmethod
+    def _reply(conn: socket.socket, payload: dict) -> None:
+        try:
+            conn.sendall((json.dumps(payload) + "\n").encode())
+        except OSError:
+            pass
+
+    def set_state(self, state: str) -> None:
+        if state not in schema.STATES:
+            return
+        previous = self.state
+        self.state = state
+        self.push("state " + state)
+        # Sleeping closes the ears and the mouth; any other state releases
+        # whatever the sleep held (a no-op when the sleep is not engaged).
+        if state == "sleeping":
+            self.mutes.engage("sleep", SLEEP_KEYS)
+            # The first sleep only: tuck Omi into an empty corner. An
+            # already-sleeping Omi told to sleep again pushes nothing.
+            if previous != "sleeping":
+                self._tuck()
+        else:
+            self.mutes.release("sleep")
+        self._mirror()
+
+    def _tuck(self) -> None:
+        # Sleeping leaves the window it is ignoring behind: the emptiest
+        # corner, whatever the position mode is (still included). No free
+        # spot keeps Omi where he is. The move bookkeeping matches a user
+        # drag: the world loop will not yank the sleeping Omi away, and the
+        # dwell clock starts on the wake.
+        spot = position.sleep_spot(
+            stage.snapshot(),
+            int(config.config().get("size") or stage.OMI_BOX),
+            self._world_spot,
+        )
+        if spot is None:
+            return
+        self.last_move = spot
+        self._world_spot = spot
+        self._world_move_at = time.time()
+        self.push(f"move {spot[0]} {spot[1]}")
+
+    def set_bubble(self, text: str) -> None:
+        self.bubble = text
+        self.push("bubble:" + text)
+        self._mirror()
+
+    def _mirror(self) -> None:
+        if self.state_path is not None:
+            write(self.state_path, self.state, self.bubble)
+
+    # --------------------------------------------------------------------- ctl
+
+    def _handle(self, line: str) -> dict:
+        return commands.handle(self, line)
+
+    # --------------------------------------------------------------------- ask
+
+    def listen(self, seconds: float = 0.0) -> dict:
+        """Capture and transcribe through voxtype, then ask what was heard."""
+        settings = config.config()
+        if self.effective_muted().get("listen", False):
+            return {"ok": False, "error": "listening is muted"}
+        listen = settings.get("listen") or {}
+        if seconds <= 0:
+            seconds = float(listen.get("seconds") or 4.0)
+        language = str(listen.get("language") or "")
+        if self.cancel_event.is_set():
+            self.cancel_event.clear()
+        self.set_state("listening")
+        try:
+            text = ear.hear(seconds, language)
+        except Exception as error:  # noqa: BLE001 - reported to the caller
+            self.set_state("error")
+            self.set_bubble("I cannot hear: " + str(error)[:180])
+            return {"ok": False, "error": str(error)}
+        if not text:
+            self.set_state("idle")
+            return {"ok": False, "error": "heard nothing"}
+        self.set_state("transcribing")
+        answer = self.ask(text)
+        answer["heard"] = text
+        return answer
+
+    def ask(self, text: str) -> dict:
+        """One voice/dictation turn: into Omi's agent session, back as the bubble."""
+        text = text.strip()
+        if not text:
+            return {"ok": False, "error": "empty prompt"}
+        self.cancel_event.clear()
+        self.set_state("thinking")
+        self.set_bubble("")
+
+        reply = agentchat.ask(
+            text,
+            timeout=agentchat.ASK_TIMEOUT,
+            cancel=self.cancel_event.is_set,
+        )
+        if self.cancel_event.is_set() or reply.get("error") == "cancelled":
+            self.set_state("idle")
+            return {"ok": False, "error": "cancelled"}
+        if not reply.get("ok"):
+            if reply.get("fallback") and self.brain.backend is not None:
+                # No agent is reachable: keep the companion answering on its
+                # own, with the strict-JSON voice path.
+                return self._ask_companion(text)
+            self.set_state("error")
+            self.set_bubble("My agent stopped: " + str(reply.get("error"))[:180])
+            return {"ok": False, "error": str(reply.get("error"))}
+
+        text = str(reply.get("text") or "")
+        envelope = schema.envelope(text)
+        return self._deliver(envelope if envelope is not None else schema.plain(text))
+
+    def _ask_companion(self, text: str) -> dict:
+        """The no-agent fallback: the strict-JSON voice brain."""
+        try:
+            instruction = self.brain.ask(text)
+        except Exception as error:  # noqa: BLE001 - reported to the caller
+            self.set_state("error")
+            self.set_bubble("My brain stopped: " + str(error)[:180])
+            return {"ok": False, "error": str(error)}
+        return self._deliver(instruction)
+
+    def _deliver(self, instruction: dict) -> dict:
+        """Normalize one instruction, apply it, and speak it if configured."""
+        omi = schema.normalize(instruction)
+        if self.cancel_event.is_set():
+            self.set_state("idle")
+            return {"ok": False, "error": "cancelled"}
+
+        if omi["mood"]:
+            self.push("mood " + omi["mood"])
+        for action in omi["actions"]:
+            if action["type"] == "move":
+                self.push(f"move {action['x']} {action['y']}")
+                self.last_move = (action["x"], action["y"])
+                self._world_move_at = time.time()
+                self._world_spot = (action["x"], action["y"])
+        self.set_bubble(omi["bubble"])
+        self.set_state("idle")
+        settings = config.config()
+        speak = bool((settings.get("reply") or {}).get("speak", True))
+        if speak and self._voice_on() and (omi["say"] or omi["bubble"]):
+            threading.Thread(
+                target=self._speak,
+                args=(omi["say"] or omi["bubble"],),
+                name="tts",
+                daemon=True,
+            ).start()
+        self.turns += 1
+        return {
+            "ok": True,
+            "bubble": omi["bubble"],
+            "say": omi["say"],
+            "mood": omi["mood"],
+            "expression": omi["expression"],
+        }
+
+    # ------------------------------------------------------------------- voice
+
+    def _speak(self, text: str) -> None:
+        try:
+            path = speak.synth(text)
+        except Exception as error:  # noqa: BLE001 - voice is optional
+            print(f"omikomorebi: voice off for this line ({error})", flush=True)
+            return
+        try:
+            envelope = speak.envelope(path)
+            self.set_state("speaking")
+            self.push(
+                "tts:play "
+                + json.dumps(
+                    {
+                        "file": path,
+                        "envelope": envelope,
+                        "duration": round(speak.duration(path), 2),
+                    }
+                )
+            )
+            self._tts_process = speak.play(path)
+            if self._tts_process is not None:
+                self._tts_process.wait()
+        finally:
+            self._tts_process = None
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            if self.state == "speaking":
+                self.set_state("idle")
+
+    def stop_tts(self) -> None:
+        process = self._tts_process
+        if process is not None:
+            try:
+                process.terminate()
+            except OSError:
+                pass

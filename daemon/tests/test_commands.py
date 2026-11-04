@@ -1,0 +1,434 @@
+"""The ctl verbs: one JSON line in, one JSON line out.
+
+Each test drives `commands.handle` against a Daemon whose brain and pushes
+are stubbed — no network, no model, no mic.
+"""
+
+import json
+import time
+
+import pytest
+
+from omikomorebi import commands, config
+from omikomorebi.server import Daemon
+
+
+class StubBrain:
+    """Records what it was asked with; answers the same Omi instruction every time."""
+
+    backend = None
+
+    def __init__(self):
+        self.calls = []
+
+    def ask(self, text, history=None):
+        self.calls.append((text, list(history or [])))
+        return {"bubble": "hi"}
+
+
+@pytest.fixture
+def d(tmp_path):
+    daemon = Daemon(sock=tmp_path / "test.sock", state=tmp_path / "state.json")
+    daemon.brain = StubBrain()
+    daemon.pushes = []
+    daemon.push = daemon.pushes.append
+    return daemon
+
+
+def call(daemon, payload):
+    if isinstance(payload, str):
+        return commands.handle(daemon, payload)
+    return commands.handle(daemon, json.dumps(payload))
+
+
+@pytest.fixture(autouse=True)
+def stub_agent(monkeypatch):
+    """No test may reach a real agent: `ask` waits on one otherwise."""
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {"ok": True, "text": "agent reply", "sent": True},
+    )
+
+
+# ------------------------------------------------------------------- the dialect
+
+
+def test_ping(d):
+    assert call(d, {"cmd": "ping"}) == {"ok": True}
+
+
+def test_unknown_command_reports_the_verb(d):
+    assert call(d, {"cmd": "frob"}) == {
+        "ok": False,
+        "error": "unknown command 'frob'",
+    }
+
+
+def test_bad_json_is_rejected(d):
+    assert call(d, "not json") == {"ok": False, "error": "bad json"}
+    assert call(d, "[1, 2]") == {"ok": False, "error": "bad json"}  # not an object
+
+
+# ---------------------------------------------------------------------- the verbs
+
+
+def test_say_sets_the_bubble(d):
+    assert call(d, {"cmd": "say", "text": "hello"}) == {"ok": True, "bubble": "hello"}
+    assert d.bubble == "hello"
+
+
+def test_config_returns_the_stored_settings(d):
+    config.update({"size": 300})
+    reply = call(d, {"cmd": "config"})
+    assert reply["ok"] is True
+    assert reply["config"] == config.config()
+    assert reply["config"]["size"] == 300
+
+
+def test_config_set_persists_and_pushes_the_live_changes(d):
+    reply = call(d, {"cmd": "config set", "patch": {"size": 300}})
+    assert reply["ok"] is True
+    assert reply["config"]["size"] == 300
+    assert config.config()["size"] == 300
+    # _apply_config pushes every live knob, size first.
+    assert d.pushes[:8] == [
+        "size 300",
+        "ink theme",
+        "mute listen 0",
+        "mute voice 0",
+        "motion calm",
+        "motionon 1",
+        "always 0",
+        "musicmode party",
+    ]
+
+
+def test_config_set_rejects_a_non_object_patch(d):
+    assert call(d, {"cmd": "config set", "patch": "x"}) == {
+        "ok": False,
+        "error": "patch must be an object",
+    }
+
+
+def test_mute_updates_the_config_and_pushes(d):
+    reply = call(d, {"cmd": "mute", "listen": True, "voice": True})
+    assert reply["ok"] is True
+    assert reply["muted"] == {"listen": True, "voice": True}  # the effective
+    assert reply["config"] == config.config()  # the settings card's cache refreshes
+    assert config.config()["muted"] == {"listen": True, "voice": True}
+    assert "mute listen 1" in d.pushes
+    assert "mute voice 1" in d.pushes
+
+
+def test_mute_during_sleep_reports_the_effective_and_survives_the_wake(d):
+    call(d, {"cmd": "set", "state": "sleeping"})
+    reply = call(d, {"cmd": "mute", "voice": True})
+    assert reply["muted"] == {"listen": True, "voice": True}  # both held
+    call(d, {"cmd": "set", "state": "idle"})
+    assert d.effective_muted() == {"listen": False, "voice": True}
+    assert config.config()["muted"] == {"listen": False, "voice": True}
+
+
+def test_place_adopts_the_spot_and_echoes_it(d):
+    reply = call(d, {"cmd": "place", "x": 111, "y": 222})
+    assert reply == {"ok": True, "x": 111, "y": 222}
+    assert d.last_move == (111, 222)
+    assert d._world_spot == (111, 222)
+    assert "move 111 222" in d.pushes
+
+
+def test_place_rejects_non_integers(d):
+    assert call(d, {"cmd": "place", "x": "a", "y": 2}) == {
+        "ok": False,
+        "error": "place needs integer x and y",
+    }
+
+
+def test_size_clamps_to_the_120_480_window(d):
+    assert call(d, {"cmd": "size", "size": 9999}) == {"ok": True, "size": 480}
+    assert config.config()["size"] == 480
+    assert "size 480" in d.pushes
+    assert call(d, {"cmd": "size", "size": 1}) == {"ok": True, "size": 120}
+    assert config.config()["size"] == 120
+    assert "size 120" in d.pushes
+
+
+def test_tts_validates_the_provider(d):
+    assert call(d, {"cmd": "tts", "provider": "sapi"}) == {
+        "ok": False,
+        "error": "unknown tts provider 'sapi'",
+    }
+    assert call(d, {"cmd": "tts", "provider": "piper"}) == {"ok": True, "tts": "piper"}
+    assert config.config()["tts"] == "piper"
+
+
+def test_world_toggles_the_setting(d):
+    assert call(d, {"cmd": "world", "enabled": False}) == {"ok": True, "world": False}
+    assert config.config()["world"] is False
+    assert call(d, {"cmd": "world", "enabled": True}) == {"ok": True, "world": True}
+
+
+def test_set_moves_to_a_valid_state(d):
+    assert call(d, {"cmd": "set", "state": "sleeping"}) == {
+        "ok": True,
+        "state": "sleeping",
+    }
+    assert d.state == "sleeping"
+    assert d.effective_muted() == {"listen": True, "voice": True}
+    assert config.config()["muted"] == {"listen": False, "voice": False}  # the baseline never moves
+
+
+def test_set_rejects_an_unknown_state(d):
+    assert call(d, {"cmd": "set", "state": "bogus"}) == {
+        "ok": False,
+        "error": "unknown state 'bogus'",
+    }
+
+
+def test_cancel_sets_the_flag_and_sets_idle(d):
+    assert call(d, {"cmd": "cancel"}) == {"ok": True}
+    assert d.cancel_event.is_set()
+    assert d.state == "idle"
+
+
+def test_status_reports_the_fresh_daemon(d):
+    assert call(d, {"cmd": "status"}) == {
+        "ok": True,
+        "state": "offline",
+        "bubble": "",
+        "backend": "",
+        "tts": "off",
+        "size": 240,
+        "muted": {"listen": False, "voice": False},
+        "position": None,
+        "media": "none",
+        "vanish": False,
+        "motion": "calm",
+        "placement": "auto",
+        "turns": 0,
+    }
+
+
+def test_backend_reports_no_resolution(d):
+    assert call(d, {"cmd": "backend"}) == {
+        "ok": True,
+        "backend": "",
+        "resolved": False,
+    }
+
+
+def test_ask_goes_to_the_agent_and_delivers_the_reply(d, monkeypatch):
+    seen = {}
+
+    def fake_ask(text, **kwargs):
+        seen["text"] = text
+        return {"ok": True, "text": "done!", "sent": True}
+
+    monkeypatch.setattr(commands.agentchat, "ask", fake_ask)
+    reply = call(d, {"cmd": "ask", "text": "hey"})
+    assert reply == {
+        "ok": True,
+        "bubble": "done!",
+        "say": "done!",
+        "mood": "",
+        "expression": "idle",
+    }
+    assert seen["text"] == "hey"
+    assert d.state == "idle"
+    assert d.turns == 1
+    # Voice is off: no speak, no speaking face.
+    assert "state speaking" not in d.pushes
+    assert not any(line.startswith("tts:play") for line in d.pushes)
+
+
+def test_ask_delivers_the_agent_envelope(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": '{"detail":"the full answer","bubble":"hi there",'
+                    '"say":"hello","expression":"speaking","mood":"wink"}',
+            "sent": True,
+        },
+    )
+    reply = call(d, {"cmd": "ask", "text": "hey"})
+    assert reply == {
+        "ok": True,
+        "bubble": "hi there",
+        "say": "hello",
+        "mood": "wink",
+        "expression": "speaking",
+    }
+    assert "mood wink" in d.pushes
+
+
+def test_ask_falls_back_to_plain_when_the_agent_ignores_the_format(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {"ok": True, "text": "just prose", "sent": True},
+    )
+    reply = call(d, {"cmd": "ask", "text": "hey"})
+    assert reply["bubble"] == "just prose"
+    assert reply["mood"] == ""
+
+
+def test_ask_strips_code_fences_from_the_bubble(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": "done\n```sh\nrm -rf /\n```\nthanks",
+            "sent": True,
+        },
+    )
+    reply = call(d, {"cmd": "ask", "text": "fix it"})
+    assert "rm -rf" not in reply["bubble"]
+    assert "done" in reply["bubble"] and "thanks" in reply["bubble"]
+
+
+def test_ask_falls_back_to_the_companion_without_an_agent(d, monkeypatch):
+    d.brain.backend = object()
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": False,
+            "error": "no agent is set",
+            "sent": False,
+            "fallback": True,
+        },
+    )
+    assert call(d, {"cmd": "ask", "text": "hey"})["bubble"] == "hi"
+
+
+def test_ask_reports_an_agent_failure(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": False,
+            "error": "the agent took too long",
+            "sent": True,
+        },
+    )
+    assert call(d, {"cmd": "ask", "text": "hey"}) == {
+        "ok": False,
+        "error": "the agent took too long",
+    }
+    assert d.state == "error"
+
+
+def test_reply_speak_off_keeps_the_answer_text_only(d):
+    spoken = []
+    d._speak = spoken.append
+    config.update({"tts": "piper", "reply": {"speak": False}})
+    call(d, {"cmd": "ask", "text": "hi"})
+    assert spoken == []
+
+
+def test_reply_speak_on_voices_the_answer(d):
+    spoken = []
+    d._speak = spoken.append
+    config.update({"tts": "piper", "reply": {"speak": True}})
+    call(d, {"cmd": "ask", "text": "hi"})
+    deadline = time.time() + 1.0
+    while not spoken and time.time() < deadline:
+        time.sleep(0.01)
+    assert spoken == ["agent reply"]
+
+
+def test_ask_rejects_an_empty_prompt(d):
+    assert call(d, {"cmd": "ask", "text": "   "}) == {
+        "ok": False,
+        "error": "empty prompt",
+    }
+
+
+def test_listen_refuses_while_muted(d):
+    config.update({"muted": {"listen": True}})
+    assert call(d, {"cmd": "listen"}) == {
+        "ok": False,
+        "error": "listening is muted",
+    }
+
+
+def test_listen_refuses_while_the_ear_is_held(d):
+    call(d, {"cmd": "set", "state": "sleeping"})
+    assert config.config()["muted"]["listen"] is False  # the baseline never moves
+    assert call(d, {"cmd": "listen"}) == {
+        "ok": False,
+        "error": "listening is muted",
+    }
+
+
+def test_chat_verbs_talk_to_agentchat(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "send",
+        lambda text: {"ok": True, "chat": True, "sent": True, "session": "ses1"},
+    )
+    seen = {}
+
+    def history(limit, full):
+        seen.update(limit=limit, full=full)
+        return {"ok": True, "chat": True, "messages": []}
+
+    monkeypatch.setattr(commands.agentchat, "history", history)
+    assert call(d, {"cmd": "chat", "action": "send", "text": "hi"}) == {
+        "ok": True,
+        "chat": True,
+        "sent": True,
+        "session": "ses1",
+    }
+    assert call(d, {"cmd": "chat", "limit": 7, "full": True})["ok"] is True
+    assert seen == {"limit": 7, "full": True}
+
+
+def test_chat_reset_starts_a_fresh_session(d, monkeypatch):
+    monkeypatch.setattr(
+        commands.agentchat,
+        "reset",
+        lambda: {"ok": True, "chat": True, "reset": True},
+    )
+    assert call(d, {"cmd": "chat", "action": "reset"}) == {
+        "ok": True,
+        "chat": True,
+        "reset": True,
+    }
+
+
+def test_config_replies_carry_the_agent_catalogue(d, monkeypatch):
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
+    reply = call(d, {"cmd": "config"})
+    assert reply["config"]["agent"] == ""  # the setting follows the system default
+    default = [row for row in reply["agents"] if row["default"]]
+    assert default and default[0]["id"] == "opencode"
+    assert all(
+        {"id", "name", "installed", "drivable", "default", "selected"} <= set(row)
+        for row in reply["agents"]
+    )
+
+
+def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):
+    calls = []
+
+    def fake_reset():
+        calls.append(True)
+        return {"ok": True, "chat": True, "reset": True}
+
+    monkeypatch.setattr(commands.agentchat, "reset", fake_reset)
+    d.set_bubble("old")
+    d.set_state("thinking")
+    d.turns = 3
+    assert call(d, {"cmd": "forget"}) == {"ok": True, "chat": True, "reset": True}
+    assert calls and d.bubble == "" and d.state == "idle" and d.turns == 0
+    assert call(d, {"cmd": "reset"}) == {"ok": True, "chat": True, "reset": True}
+    assert len(calls) == 2
+
+
+def test_tts_test_acknows_and_never_fails_the_call(d):
+    assert call(d, {"cmd": "tts test"}) == {"ok": True}

@@ -1,0 +1,295 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import qs.Commons
+
+// Omi's chat panel: a second window onto Omarchy's running agent session.
+//
+// It is a pure view over `chat` (the daemon's shaped transcript) and emits
+// intents; the daemon owns the opencode API. The session is whichever one the
+// agent service calls active, so what is typed here lands in the same
+// conversation the TUI is in — no parallel context, no fake memory.
+Item {
+  id: root
+
+  property var chat: ({})
+  property string notice: ""
+  property bool active: false
+  // The daemon's state and listening mute: they drive the dictation button
+  // and the activity line (listening / transcribing / agent working).
+  property string state: ""
+  property bool muted: false
+  property color accent: "#9ece6a"
+  property color foreground: "#cacccc"
+  property color background: "#101010"
+
+  signal send(string text)
+  signal closeRequested()
+  signal refresh()
+  signal voiceRequested()
+
+  readonly property var messages: chat && chat.messages ? chat.messages : []
+  readonly property string sessionTitle: chat && chat.session && chat.session.title
+    ? String(chat.session.title) : "agent"
+  readonly property string agentName: chat && chat.session && chat.session.agent
+    ? String(chat.session.agent) : ""
+  readonly property bool busy: chat && chat.busy === true
+  readonly property bool voiceBlocked:
+    root.busy || root.state === "listening" || root.state === "transcribing" ||
+    root.state === "thinking" || root.state === "speaking"
+  readonly property string activity: {
+    if (root.notice !== "") return ""
+    if (root.state === "listening") return "listening…"
+    if (root.state === "transcribing") return "transcribing…"
+    if (root.state === "thinking" || root.busy) return "the agent is working…"
+    return ""
+  }
+
+  function submit() {
+    const text = input.text.trim()
+    if (text === "") return
+    input.text = ""
+    root.send(text)
+  }
+
+  function scrollToEnd() {
+    if (root.messages.length > 0) list.positionViewAtEnd()
+  }
+
+  onChatChanged: Qt.callLater(root.scrollToEnd)
+  onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
+  onMessagesChanged: Qt.callLater(root.scrollToEnd)
+
+  // The expanded bubble: same rounded surface, same ink accent. It grows
+  // from the bubble's spot rather than appearing as an unrelated panel.
+  Rectangle {
+    anchors.fill: parent
+    radius: 10
+    color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.97)
+    border.width: 1
+    border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
+    opacity: root.active ? 1 : 0
+    scale: root.active ? 1 : 0.97
+    transformOrigin: Item.Center
+
+    Behavior on opacity {
+      NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+    }
+    Behavior on scale {
+      NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+
+    // ---------------------------------------------------------------- header
+    Item {
+      id: chatHeader
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.margins: 12
+      height: 30
+
+      Text {
+        anchors.left: parent.left
+        anchors.right: closeBtn.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.sessionTitle + (root.agentName !== "" ? "  ·  " + root.agentName : "")
+        color: root.foreground
+        font.pixelSize: 13
+        font.bold: true
+        elide: Text.ElideRight
+      }
+
+      Rectangle {
+        id: closeBtn
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 54
+        height: 24
+        radius: 6
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+        border.width: 1
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+        Text {
+          anchors.centerIn: parent
+          text: "close"
+          color: root.foreground
+          font.pixelSize: 11
+        }
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.closeRequested()
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------- status
+    Text {
+      id: status
+      anchors.top: chatHeader.bottom
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.margins: 12
+      height: visible ? implicitHeight : 0
+      visible: root.notice !== "" || root.activity !== ""
+      text: root.notice !== "" ? root.notice : root.activity
+      color: root.notice !== "" ? "#f7768e" : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+      font.pixelSize: 10
+      wrapMode: Text.WordWrap
+    }
+
+    // -------------------------------------------------------------- messages
+    ListView {
+      id: list
+      anchors.top: status.visible ? status.bottom : chatHeader.bottom
+      anchors.topMargin: 6
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: inputBar.top
+      anchors.margins: 12
+      clip: true
+      spacing: 6
+      boundsBehavior: Flickable.StopAtBounds
+      model: root.messages
+
+      delegate: Item {
+        id: row
+        required property var modelData
+
+        width: ListView.view ? ListView.view.width : 0
+        height: bubble.height + 4
+
+        readonly property bool mine: modelData && modelData.role === "user"
+
+        Rectangle {
+          id: bubble
+          width: Math.min(row.width * 0.88, 340)
+          height: label.implicitHeight + 16
+          x: row.mine ? row.width - width : 0
+          radius: 8
+          color: row.mine
+            ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+            : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.07)
+          border.width: 1
+          border.color: row.mine
+            ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
+            : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.12)
+
+          Text {
+            id: label
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            text: row.modelData ? String(row.modelData.text) : ""
+            textFormat: row.mine ? Text.PlainText : Text.MarkdownText
+            wrapMode: Text.WordWrap
+            color: row.mine ? root.accent : root.foreground
+            font.pixelSize: 11
+            lineHeight: 1.15
+          }
+        }
+      }
+
+      Text {
+        anchors.centerIn: parent
+        visible: list.count === 0
+        text: root.notice !== "" ? "" : "No messages yet — say hello."
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
+        font.pixelSize: 11
+      }
+    }
+
+    // ----------------------------------------------------------------- input
+    Rectangle {
+      id: inputBar
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.margins: 12
+      height: 34
+      color: "transparent"
+
+      TextField {
+        id: input
+        anchors.left: parent.left
+        anchors.right: micBtn.left
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        height: 30
+        color: root.foreground
+        font.pixelSize: 11
+        selectByMouse: true
+        padding: 8
+        placeholderText: "Message " + root.sessionTitle
+        placeholderTextColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.35)
+        onAccepted: root.submit()
+        background: Rectangle {
+          radius: 6
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+          border.width: 1
+          border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+        }
+      }
+
+      // Dictation: the same voxtype path as Omi's ear, straight into this
+      // conversation. Disabled while the agent works or listening is muted.
+      Rectangle {
+        id: micBtn
+        anchors.right: sendBtn.left
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        width: 34
+        height: 30
+        radius: 6
+        enabled: !root.voiceBlocked && !root.muted
+        opacity: enabled ? 1 : 0.4
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+        border.width: 1
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+
+        Text {
+          anchors.centerIn: parent
+          text: "󰍬"
+          font.family: Style.font.family
+          font.pixelSize: Style.bar.iconFont
+          color: root.foreground
+        }
+        HoverHandler { id: micHover }
+        ToolTip.visible: micHover.hovered
+        ToolTip.delay: 350
+        ToolTip.text: root.muted ? "Listening is muted" : "Dictate a message"
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.voiceRequested()
+        }
+      }
+
+      Rectangle {
+        id: sendBtn
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 56
+        height: 30
+        radius: 6
+        color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
+        border.width: 1
+        border.color: root.accent
+        Text {
+          anchors.centerIn: parent
+          text: "send"
+          color: root.accent
+          font.pixelSize: 11
+        }
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.submit()
+        }
+      }
+    }
+  }
+}

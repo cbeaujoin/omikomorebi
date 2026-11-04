@@ -1,0 +1,63 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+// One row of Omi's right-click menu.
+//
+// An inactive row is dimmed and ignores the pointer: while Omi sleeps the two
+// mute rows are held by the sleep itself, so they are shown but not clickable.
+// (`active`, not `enabled`, so it does not shadow QQuickItem's own flag.)
+Item {
+  id: root
+
+  property string label: ""
+  property string hint: ""
+  property bool active: true
+  property color foreground: "#cacccc"
+  property color accent: "#9ece6a"
+  signal picked()
+
+  width: parent ? parent.width : 0
+  height: 30
+
+  Rectangle {
+    anchors.fill: parent
+    radius: 6
+    color: root.active && hover.hovered
+      ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18)
+      : "transparent"
+  }
+
+  Text {
+    anchors.left: parent.left
+    anchors.leftMargin: 10
+    anchors.verticalCenter: parent.verticalCenter
+    text: root.label
+    color: root.active ? root.foreground
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
+    font.pixelSize: 12
+  }
+
+  Text {
+    anchors.right: parent.right
+    anchors.rightMargin: 10
+    anchors.verticalCenter: parent.verticalCenter
+    text: root.hint
+    color: root.active
+      ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.2)
+    font.pixelSize: 10
+  }
+
+  HoverHandler {
+    id: hover
+    enabled: root.active
+  }
+
+  MouseArea {
+    anchors.fill: parent
+    enabled: root.active
+    cursorShape: root.active ? Qt.PointingHandCursor : Qt.ArrowCursor
+    onClicked: root.picked()
+  }
+}

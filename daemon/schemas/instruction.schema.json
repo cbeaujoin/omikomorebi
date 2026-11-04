@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cbeaujoin/omikomorebi/daemon/schemas/instruction.schema.json",
+  "title": "Omikomorebi instruction",
+  "description": "The only shape Omi consumes. The daemon normalizes whatever the model says into this (schema.py), so the panel never parses prose.",
+  "type": "object",
+  "required": ["bubble"],
+  "additionalProperties": false,
+  "properties": {
+    "say": {
+      "type": "string",
+      "maxLength": 240,
+      "description": "The spoken line (TTS off by default)."
+    },
+    "bubble": {
+      "type": "string",
+      "maxLength": 240,
+      "description": "What the speech bubble shows."
+    },
+    "expression": {
+      "type": "string",
+      "enum": ["offline", "idle", "listening", "transcribing", "thinking", "speaking", "sleeping", "error"]
+    },
+    "mood": {
+      "type": "string",
+      "enum": ["", "success", "wink", "laughing", "excited", "love", "shy", "confused", "skeptical", "sad", "crying", "angry", "mind-blown", "party"]
+    },
+    "actions": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": {"type": "string", "enum": ["move"]},
+          "x": {"type": "integer"},
+          "y": {"type": "integer"}
+        }
+      }
+    }
+  }
+}

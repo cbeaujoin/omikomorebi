@@ -1,0 +1,519 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+
+// Omi's first-run wizard: the OS-installer shape — one question per page,
+// live changes on the pet, and a skip. It is a pure view: it reads the config
+// and emits patches; the overlay applies them through the daemon.
+Item {
+  id: root
+
+  property var config: ({})
+  property var agents: []
+  property color accent: "#9ece6a"
+  property color foreground: "#cacccc"
+  property color background: "#101010"
+
+  property int step: 0
+  readonly property int lastStep: 5
+
+  signal patch(var value)
+  signal testVoice()
+  signal demoMotion()
+  signal finish()
+  signal skip()
+
+  readonly property int buttonHeight: 26
+  readonly property int rowGap: 8
+  readonly property color muted: Qt.rgba(root.foreground.r, root.foreground.g,
+                                         root.foreground.b, 0.45)
+
+  function cfg(path, fallback) {
+    var node = config
+    var parts = path.split(".")
+    for (var i = 0; i < parts.length; i++) {
+      if (node === null || node === undefined) return fallback
+      node = node[parts[i]]
+    }
+    return node === undefined || node === null ? fallback : node
+  }
+
+  function nested(path, value) {
+    var parts = path.split(".")
+    var out = value
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var wrap = ({})
+      wrap[parts[i]] = out
+      out = wrap
+    }
+    return out
+  }
+
+  readonly property string defaultAgentName: {
+    var list = root.agents || []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].default === true)
+        return String(list[i].name || list[i].id)
+    }
+    return ""
+  }
+
+  readonly property string replyLanguage: String(root.cfg("language", ""))
+  readonly property string summary:
+    "Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
+    + "  ·  Voice: " + String(root.cfg("tts", "off"))
+    + "  ·  Placement: " + String(root.cfg("position", "auto"))
+
+  readonly property var languages: [
+    { label: "English", code: "en" },
+    { label: "Français", code: "fr" },
+    { label: "Deutsch", code: "de" },
+    { label: "Español", code: "es" },
+    { label: "Italiano", code: "it" },
+    { label: "Português", code: "pt" },
+    { label: "Nederlands", code: "nl" },
+    { label: "Polski", code: "pl" },
+    { label: "Русский", code: "ru" },
+    { label: "日本語", code: "ja" },
+    { label: "한국어", code: "ko" },
+    { label: "中文", code: "zh" },
+    { label: "Türkçe", code: "tr" },
+    { label: "العربية", code: "ar" },
+    { label: "हिन्दी", code: "hi" }
+  ]
+
+  component Btn: Rectangle {
+    id: btn
+    property string label: ""
+    property bool active: false
+    signal clicked()
+    height: root.buttonHeight
+    width: Math.max(44, labelText.implicitWidth + 20)
+    radius: 6
+    opacity: enabled ? 1 : 0.35
+    color: btn.active ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
+                      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+    border.width: 1
+    border.color: btn.active ? root.accent
+                             : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+    Text {
+      id: labelText
+      anchors.centerIn: parent
+      text: btn.label
+      color: btn.active ? root.accent : root.foreground
+      font.pixelSize: 11
+    }
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: btn.clicked()
+    }
+  }
+
+  component Section: Text {
+    color: root.muted
+    font.pixelSize: 10
+    font.letterSpacing: 1
+    font.capitalization: Font.AllUppercase
+    topPadding: 6
+  }
+
+  component Help: Text {
+    width: parent ? parent.width : 0
+    wrapMode: Text.WordWrap
+    color: root.muted
+    font.pixelSize: 10
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    radius: 12
+    color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.96)
+    border.width: 1
+    border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.2)
+
+    MouseArea { anchors.fill: parent; onClicked: {} }
+
+    Item {
+      id: header
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.margins: 16
+      height: 28
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Set up Omi"
+        color: root.foreground
+        font.pixelSize: 18
+        font.bold: true
+      }
+      Text {
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        text: (root.step + 1) + " / " + (root.lastStep + 1)
+        color: root.muted
+        font.pixelSize: 11
+      }
+    }
+
+    Item {
+      id: pages
+      anchors.top: header.bottom
+      anchors.topMargin: 10
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: 16
+      anchors.rightMargin: 16
+      anchors.bottom: footer.top
+      anchors.bottomMargin: 8
+
+      // --------------------------------------------------------- welcome
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 0
+
+        Text {
+          text: "Hi, I'm Omi."
+          color: root.foreground
+          font.pixelSize: 24
+          font.bold: true
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.foreground
+          font.pixelSize: 11
+          lineHeight: 1.2
+          text: "I live on your desktop, hear you through voxtype, and answer "
+                + "in my bubble or in the chat. Let's set me up — every choice "
+                + "applies right away and can be changed later in Settings."
+        }
+        Section { text: "Language"; width: parent.width }
+        Text {
+          text: "Which language should I speak?"
+          color: root.foreground
+          font.pixelSize: 12
+        }
+        Flow {
+          width: parent.width
+          spacing: 6
+          Repeater {
+            model: root.languages
+            delegate: Btn {
+              required property var modelData
+              label: String(modelData.label)
+              active: root.replyLanguage === String(modelData.label)
+              onClicked: root.patch({
+                "language": String(modelData.label),
+                "listen": { "language": String(modelData.code) }
+              })
+            }
+          }
+        }
+        Help {
+          text: "This sets my replies, my voice, and the language I hear you "
+                + "in. Leave it unset to match whatever language you speak."
+        }
+      }
+
+      // ------------------------------------------------------------ voice
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 1
+
+        Section { text: "Voice"; width: parent.width }
+        Text {
+          text: "How should I speak?"
+          color: root.foreground
+          font.pixelSize: 12
+        }
+        Row {
+          spacing: 6
+          Btn {
+            label: "off"
+            active: root.cfg("tts", "off") === "off"
+            onClicked: root.patch(root.nested("tts", "off"))
+          }
+          Btn {
+            label: "piper"
+            active: root.cfg("tts", "off") === "piper"
+            onClicked: root.patch(root.nested("tts", "piper"))
+          }
+          Btn {
+            label: "soVITS"
+            active: root.cfg("tts", "off") === "sovits"
+            onClicked: root.patch(root.nested("tts", "sovits"))
+          }
+          Btn { label: "test"; onClicked: root.testVoice() }
+        }
+        Help {
+          text: "Off keeps every answer a speech bubble. piper is a local "
+                + "voice; soVITS uses a server you run. You can test it now or "
+                + "change it later."
+        }
+      }
+
+      // -------------------------------------------------------- look & motion
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 2
+
+        Section { text: "Ink"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "theme"
+            active: String(root.cfg("ink", "theme")) === "theme"
+            onClicked: root.patch(root.nested("ink", "theme"))
+          }
+          Btn {
+            label: "omarchy"
+            active: String(root.cfg("ink", "theme")) === "#9ece6a"
+            onClicked: root.patch(root.nested("ink", "#9ece6a"))
+          }
+        }
+
+        Section { text: "Size"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "160"
+            active: Number(root.cfg("size", 240)) === 160
+            onClicked: root.patch(root.nested("size", 160))
+          }
+          Btn {
+            label: "210"
+            active: Number(root.cfg("size", 240)) === 210
+            onClicked: root.patch(root.nested("size", 210))
+          }
+          Btn {
+            label: "260"
+            active: Number(root.cfg("size", 240)) === 260
+            onClicked: root.patch(root.nested("size", 260))
+          }
+          Btn {
+            label: "320"
+            active: Number(root.cfg("size", 240)) === 320
+            onClicked: root.patch(root.nested("size", 320))
+          }
+        }
+
+        Section { text: "Motion"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.cfg("motion.on", true) === true
+            onClicked: root.patch(root.nested("motion.on", true))
+          }
+          Btn {
+            label: "off"
+            active: root.cfg("motion.on", true) === false
+            onClicked: root.patch(root.nested("motion.on", false))
+          }
+        }
+        Row {
+          spacing: 6
+          Btn {
+            label: "calm"
+            active: String(root.cfg("motion.style", "calm")) === "calm"
+            onClicked: root.patch(root.nested("motion.style", "calm"))
+          }
+          Btn {
+            label: "bouncy"
+            active: String(root.cfg("motion.style", "calm")) === "bouncy"
+            onClicked: root.patch(root.nested("motion.style", "bouncy"))
+          }
+          Btn {
+            label: "jelly"
+            active: String(root.cfg("motion.style", "calm")) === "jelly"
+            onClicked: root.patch(root.nested("motion.style", "jelly"))
+          }
+          Btn {
+            label: "rolling"
+            active: String(root.cfg("motion.style", "calm")) === "rolling"
+            onClicked: root.patch(root.nested("motion.style", "rolling"))
+          }
+          Btn { label: "preview"; onClicked: root.demoMotion() }
+        }
+      }
+
+      // --------------------------------------------------------- placement
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 3
+
+        Section { text: "Placement"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "auto (windows)"
+            active: String(root.cfg("position", "auto")) === "auto"
+            onClicked: root.patch(root.nested("position", "auto"))
+          }
+          Btn {
+            label: "corners"
+            active: String(root.cfg("position", "auto")) === "corners"
+            onClicked: root.patch(root.nested("position", "corners"))
+          }
+          Btn {
+            label: "gaps (free space)"
+            active: String(root.cfg("position", "auto")) === "gaps"
+            onClicked: root.patch(root.nested("position", "gaps"))
+          }
+          Btn {
+            label: "still"
+            active: String(root.cfg("position", "auto")) === "still"
+            onClicked: root.patch(root.nested("position", "still"))
+          }
+        }
+        Help {
+          text: "Auto perches on the active window's edges, then the floor. "
+                + "Corners follows the window's nearest free corner. Gaps "
+                + "parks in the empty space between windows. Still never "
+                + "moves unless you move me."
+        }
+
+        Section { text: "Wander"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.cfg("world", true) === true
+            onClicked: root.patch(root.nested("world", true))
+          }
+          Btn {
+            label: "off"
+            active: root.cfg("world", true) === false
+            onClicked: root.patch(root.nested("world", false))
+          }
+        }
+        Help {
+          text: "Wander lets me relocate while idle. Window switches and cursor "
+                + "moves still make me follow within a few seconds."
+        }
+      }
+
+      // ------------------------------------------------- startup & hearing
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 4
+
+        Section { text: "At startup"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "visible"
+            active: root.cfg("start_hidden", false) === false
+            onClicked: root.patch(root.nested("start_hidden", false))
+          }
+          Btn {
+            label: "hidden"
+            active: root.cfg("start_hidden", false) === true
+            onClicked: root.patch(root.nested("start_hidden", true))
+          }
+        }
+        Help {
+          text: "Visible means I'm on the desktop when the shell starts; "
+                + "hidden means you summon me from the bar."
+        }
+
+        Section { text: "Hearing"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "always listen: off"
+            active: root.cfg("listen.always", false) === false
+            onClicked: root.patch(root.nested("listen.always", false))
+          }
+          Btn {
+            label: "on"
+            active: root.cfg("listen.always", false) === true
+            onClicked: root.patch(root.nested("listen.always", true))
+          }
+        }
+        Help {
+          text: "On keeps the microphone open while I'm idle: a local VAD "
+                + "detects phrases and voxtype transcribes them locally. Off by "
+                + "default; you can still hold the microphone button."
+        }
+      }
+
+      // ------------------------------------------------------ agent & ready
+      Column {
+        anchors.fill: parent
+        spacing: root.rowGap
+        visible: root.step === 5
+
+        Section { text: "Chat agent"; width: parent.width }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.foreground
+          font.pixelSize: 11
+          text: "I talk to Omarchy's default agent in my own session. "
+                + (root.defaultAgentName !== ""
+                   ? "Current default: " + root.defaultAgentName + "."
+                   : "No default agent is chosen yet.")
+        }
+        Help {
+          text: "Change it, or give me a different workspace, later in "
+                + "Settings → Agent. Voice, dictation and the chat all use it."
+        }
+
+        Section { text: "Ready"; width: parent.width }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.foreground
+          font.pixelSize: 11
+          text: root.summary
+        }
+        Help {
+          text: "Finish opens the chat with my first session. Say hi — or "
+                + "click my mouth any time. Everything is in Settings."
+        }
+      }
+    }
+
+    Item {
+      id: footer
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.margins: 16
+      height: 28
+
+      Row {
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 6
+        Btn { label: "skip setup"; onClicked: root.skip() }
+      }
+      Row {
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 6
+        Btn {
+          label: "back"
+          enabled: root.step > 0
+          onClicked: root.step -= 1
+        }
+        Btn {
+          label: root.step === root.lastStep ? "finish" : "next"
+          onClicked: {
+            if (root.step === root.lastStep) root.finish()
+            else root.step += 1
+          }
+        }
+      }
+    }
+  }
+}
