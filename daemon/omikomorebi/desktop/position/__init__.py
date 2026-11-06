@@ -1,37 +1,73 @@
-"""Where Omi sits: the position modes and the idle wander kind.
+"""The position_modes layer: where Omi sits.
 
-A mode is a module exposing `sticky(...)`, the spot to take when following the
-active window. `spot()` adds the parts every mode shares: the monitor
-fallback, `still` (no movement at all), the wander kind, and clamping.
+A mode module exposes two hooks with the same signature:
 
-Adding a mode is one file plus one entry in `MODES` — and a settings button.
+- `spot(active, box, mx, my, mw, mh, others, cursor, current)` — the spot to
+  take when following the active window or the cursor.
+- `tick(...)` — the spot for the mode's own autonomous move, on the world
+  clock's dwell.
 
-Sleeping is not a mode: `sleep_spot()` is the one-shot tuck into an empty
+`spot()` and `tick()` here add the parts every mode shares: the focused
+monitor, the mapped windows, the cursor, and the final clamp. Each mode
+defines its own tick; there is no shared "wander" default.
+
+Adding a mode is one file, one entry in `MODES`, and one settings button.
+
+Sleeping is not a mode: `empty_corner()` is the one-shot tuck into an empty
 corner that runs when Omi falls asleep, whatever mode the user chose.
 """
 
 from __future__ import annotations
 
-from ..stage import OMI_BOX, monitor
-from . import auto, common, corners, gaps, sleep, still, wander
-from .sleep import sleep_spot
+from ..hyprland import OMI_BOX, monitor
+from . import (
+    common,
+    free_placement,
+    screen_corners,
+    screen_perimeter,
+    smart_follow,
+    whitespace,
+    window_corners,
+)
+from .common import empty_corner
 
-MODES = {"auto": auto, "corners": corners, "gaps": gaps, "still": still}
+MODES = {
+    "smart_follow": smart_follow,
+    "window_corners": window_corners,
+    "screen_corners": screen_corners,
+    "screen_perimeter": screen_perimeter,
+    "whitespace": whitespace,
+    "free_placement": free_placement,
+}
 
 
 def spot(
     snap: dict,
     box: int = OMI_BOX,
-    mode: str = "auto",
+    mode: str = "smart_follow",
     current: tuple[int, int] | None = None,
-    sticky: bool = True,
 ) -> tuple[int, int] | None:
-    """Where Omi's box should sit, as its global top-left.
+    """Where Omi should sit now: the follow decision for `mode`."""
+    return _resolve("spot", snap, box, mode, current)
 
-    `mode` is the user's position behaviour (`auto`, `corners`, `gaps`,
-    `still`); `sticky=False` is the idle wander kind. Every candidate avoids
-    the cursor and every mapped window, including the active one.
-    """
+
+def tick(
+    snap: dict,
+    box: int = OMI_BOX,
+    mode: str = "smart_follow",
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    """Where Omi moves on his next autonomous tick: the mode's own move."""
+    return _resolve("tick", snap, box, mode, current)
+
+
+def _resolve(
+    kind: str,
+    snap: dict,
+    box: int,
+    mode: str,
+    current: tuple[int, int] | None,
+) -> tuple[int, int] | None:
     entry = monitor(snap)
     if not entry:
         return None
@@ -41,26 +77,17 @@ def spot(
     mh = int(entry.get("height", 0))
     if mw <= 0 or mh <= 0:
         return None
-    if mode == "still":
-        return None
-
     active = snap.get("active") or {}
-    # Every mapped window is avoided, including the active one.
     others = [
         client
         for client in snap.get("clients") or []
         if client.get("mapped") and not client.get("hidden")
     ]
     cursor = snap.get("cursor")
-
-    if not sticky:
-        found = wander.spot(box, mx, my, mw, mh, others, cursor, current)
-        return common.clamp(found, mx, my, mw, mh, box) if found else None
-
-    strategy = MODES.get(mode, auto)
-    found = strategy.sticky(
+    module = MODES.get(mode, MODES["smart_follow"])
+    found = getattr(module, kind)(
         active, box, mx, my, mw, mh, others, cursor, current
     )
     if found is None:
-        found = wander.spot(box, mx, my, mw, mh, others, cursor, current)
-    return common.clamp(found, mx, my, mw, mh, box) if found else None
+        return None
+    return common.clamp(found, mx, my, mw, mh, box)

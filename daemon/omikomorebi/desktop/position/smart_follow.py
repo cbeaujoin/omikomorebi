@@ -1,17 +1,18 @@
-"""Auto: perch on the active window's edges, then the floor.
+"""Smart follow: perch on the active window's edges, then the floor.
 
-Sticky (following the active window) tries, in order: above the window's
-top-right corner when there is room for a bubble, beside the bottom-right,
-beside the bottom-left, and finally the floor. Wander is the shared idle kind.
+A follow tries, in order: above the window's top-right corner when there is
+room for a bubble, beside the bottom-right, beside the bottom-left, and
+finally the floor. An autonomous tick re-runs the same choice: the active
+window has not changed on its own, so a settled Omi stays put.
 """
 
 from __future__ import annotations
 
-from ..stage import inside
+from ..hyprland import BUBBLE_ROOM, MARGIN, inside
 from . import common
 
 
-def sticky(
+def spot(
     active: dict,
     box: int,
     mx: int,
@@ -30,14 +31,12 @@ def sticky(
         return common.floor_spot(mx, my, mw, mh, box, others, cursor, None)
     wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
     candidates = []
-    if wy - box - common.BUBBLE_ROOM >= my + 8:
-        candidates.append((wx + ww - box - common.MARGIN, wy - box))
+    if wy - box - BUBBLE_ROOM >= my + 8:
+        candidates.append((wx + ww - box - MARGIN, wy - box))
     candidates.append((wx + ww + 16, wy + wh - box))
     candidates.append((wx - box - 16, wy + wh - box))
     for x, y in candidates:
-        if x < mx + 8 or x + box > mx + mw - 8:
-            continue
-        if y < my + 52 or y + box > my + mh - 8:
+        if not common.on_screen((x, y), mx, my, mw, mh, box):
             continue
         if common.overlaps((x, y), box, others):
             continue
@@ -45,3 +44,17 @@ def sticky(
             continue
         return (x, y)
     return common.floor_spot(mx, my, mw, mh, box, others, cursor, None)
+
+
+def tick(
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+    others: list[dict],
+    cursor: tuple[int, int] | None,
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    return spot(active, box, mx, my, mw, mh, others, cursor, current)

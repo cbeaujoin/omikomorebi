@@ -24,13 +24,12 @@ import os
 import socket
 import subprocess
 import threading
-import time
 from pathlib import Path
 
 from . import commands, config, loops, schema
 from .chat import agentchat
 from .chat.brain import Brain
-from .desktop import behavior, position, stage
+from .desktop import activity, hyprland, motion, position
 from .state import write
 from .voice import ear, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
@@ -58,14 +57,17 @@ class Daemon:
         self.turns = 0
         self.cancel_event = threading.Event()
         self._tts_process: subprocess.Popen | None = None
-        self.world = behavior.World()
-        self.last_move: tuple[int, int] | None = None
-        self._world_spot: tuple[int, int] | None = None
-        self._world_move_at = 0.0
-        self._world_event_at = 0.0
-        self._world_active = ""
-        self._world_cursor_window = ""
-        self._sticky_next = True
+        self.world = hyprland.HyprlandState()
+        self.motion = motion.Motion()
+        self.activity = activity.Activity()
+        # The mood the client is showing, if any. The idle rotation avoids
+        # repeating it; the client reverts to the state face on its own.
+        self.mood = ""
+        # Overlay panels by owning connection. While one is up, the settings
+        # card for instance, Omi neither roams nor rotates his idle face.
+        # Scoping by connection means hiding the overlay cannot leave the
+        # pause behind just because the bar is still connected.
+        self.panels: dict[int, set[str]] = {}
         self.media = "none"
         self.vanish = False
         self._always_busy = False
@@ -93,7 +95,12 @@ class Daemon:
         self._server = server
         threading.Thread(target=self._accept_loop, name="accept", daemon=True).start()
         self.set_state("idle")
-        if stage.available():
+        # The mood rotation is not tied to Hyprland: it runs even when there
+        # is no desktop to read. The world clock only needs a compositor.
+        threading.Thread(
+            target=loops.activity_loop, args=(self,), name="activity", daemon=True
+        ).start()
+        if hyprland.available():
             threading.Thread(
                 target=loops.world_loop, args=(self,), name="world", daemon=True
             ).start()
@@ -143,8 +150,11 @@ class Daemon:
                     self._push_to(conn, "state " + self.state)
                     # The bubble is on-screen text, not state: a reconnecting
                     # overlay starts clean instead of replaying the last line.
-                    if self.last_move is not None:
-                        self._push_to(conn, f"move {self.last_move[0]} {self.last_move[1]}")
+                    if self.motion.spot is not None:
+                        self._push_to(
+                            conn,
+                            f"move {self.motion.spot[0]} {self.motion.spot[1]}",
+                        )
                     settings = config.config()
                     self._push_to(conn, f"size {int(settings.get('size') or 240)}")
                     self._push_to(conn, "ink " + str(settings.get("ink") or "theme"))
@@ -153,8 +163,8 @@ class Daemon:
                     self._push_to(conn, "mute voice " + ("1" if muted.get("voice") else "0"))
                     self._push_to(conn, "media " + self.media)
                     self._push_to(conn, "vanish " + ("1" if self.vanish else "0"))
-                    self._push_to(conn, "motion " + str((settings.get("motion") or {}).get("style") or "calm"))
-                    self._push_to(conn, "motionon " + ("1" if (settings.get("motion") or {}).get("on", True) else "0"))
+                    self._push_to(conn, "motion " + str(settings.get("motion_style") or "calm"))
+                    self._push_to(conn, "motionon " + ("1" if settings.get("motion_on", True) else "0"))
                     self._push_to(conn, "always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
                     self._push_to(conn, "musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
                     # The overlay's boot card: 1 = stay hidden when the shell
@@ -195,10 +205,12 @@ class Daemon:
                 conn.close()
             except OSError:
                 pass
-            if avatar and last and self.bubble:
-                # No overlay is left to show it; forget the stale line so a
-                # later summon or status call does not resurrect it.
-                self.set_bubble("")
+            self.clear_panels()
+            if avatar and last:
+                if self.bubble:
+                    # No overlay is left to show it; forget the stale line so a
+                    # later summon or status call does not resurrect it.
+                    self.set_bubble("")
 
     @staticmethod
     def _long_command(line: str) -> bool:
@@ -216,7 +228,7 @@ class Daemon:
 
     def _avatar_verb(self, line: str) -> None:
         if line == "poke":
-            self.push("mood wink")
+            self.show_mood("wink")
         elif line == "cancel":
             self.cancel_event.set()
             self.stop_tts()
@@ -232,11 +244,11 @@ class Daemon:
         muted = self.effective_muted()
         self.push("mute listen " + ("1" if muted.get("listen") else "0"))
         self.push("mute voice " + ("1" if muted.get("voice") else "0"))
-        self.push("motion " + str((settings.get("motion") or {}).get("style") or "calm"))
-        self.push("motionon " + ("1" if (settings.get("motion") or {}).get("on", True) else "0"))
+        self.push("motion " + str(settings.get("motion_style") or "calm"))
+        self.push("motionon " + ("1" if settings.get("motion_on", True) else "0"))
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
-        self._world_move_at = 0.0
+        self.motion.reset_dwell()
 
     # ------------------------------------------------------------------- mutes
 
@@ -283,6 +295,45 @@ class Daemon:
         except OSError:
             pass
 
+    def show_mood(self, name: str) -> None:
+        """Put a mood on Omi's face and remember it for the idle rotation."""
+        self.mood = name
+        self.push("mood " + name)
+
+    @property
+    def panel_open(self) -> bool:
+        """Whether an overlay panel is up (the settings card pauses Omi)."""
+        return any(self.panels.values())
+
+    def has_panel(self, name: str) -> bool:
+        return any(name in names for names in self.panels.values())
+
+    def set_panel(self, name: str, open: bool) -> None:
+        """Record an overlay panel for this connection; closing the last one
+        restarts the dwell."""
+        was_open = self.panel_open
+        owner = threading.get_ident()
+        names = self.panels.setdefault(owner, set())
+        if open:
+            names.add(name)
+        else:
+            names.discard(name)
+            if not names:
+                self.panels.pop(owner, None)
+        if not self.panel_open:
+            self.motion.defer()
+        if self.panel_open != was_open:
+            state = "paused" if self.panel_open else "resumed"
+            print(f"omikomorebi: {state} ({name})", flush=True)
+
+    def clear_panels(self) -> None:
+        """Forget the panels this connection opened (called on disconnect)."""
+        if self.panels.pop(threading.get_ident(), None) is None:
+            return
+        if not self.panel_open:
+            self.motion.defer()
+            print("omikomorebi: resumed (disconnect)", flush=True)
+
     def set_state(self, state: str) -> None:
         if state not in schema.STATES:
             return
@@ -302,21 +353,20 @@ class Daemon:
         self._mirror()
 
     def _tuck(self) -> None:
-        # Sleeping leaves the window it is ignoring behind: the emptiest
-        # corner, whatever the position mode is (still included). No free
-        # spot keeps Omi where he is. The move bookkeeping matches a user
-        # drag: the world loop will not yank the sleeping Omi away, and the
-        # dwell clock starts on the wake.
-        spot = position.sleep_spot(
-            stage.snapshot(),
-            int(config.config().get("size") or stage.OMI_BOX),
-            self._world_spot,
+        # Sleeping leaves the window he is ignoring behind: the emptiest
+        # corner, whatever the position mode is (free placement included). No
+        # free spot keeps Omi where he is. The move bookkeeping matches a
+        # user drag: the motion layer will not yank the sleeping Omi away,
+        # and the dwell clock starts on the wake.
+        settings = config.config()
+        spot = position.empty_corner(
+            hyprland.snapshot(),
+            int(settings.get("size") or hyprland.OMI_BOX),
+            self.motion.spot,
         )
         if spot is None:
             return
-        self.last_move = spot
-        self._world_spot = spot
-        self._world_move_at = time.time()
+        self.motion.on_move(*spot)
         self.push(f"move {spot[0]} {spot[1]}")
 
     def set_bubble(self, text: str) -> None:
@@ -408,17 +458,25 @@ class Daemon:
             self.set_state("idle")
             return {"ok": False, "error": "cancelled"}
 
-        if omi["mood"]:
-            self.push("mood " + omi["mood"])
+        settings = config.config()
+        # The second mood gate: `schema.normalize` already dropped anything
+        # outside the shared vocabulary; the activity level decides whether
+        # this Omi is allowed to show this one. A refused mood is not pushed:
+        # he stays on the idle/state face.
+        allowed = activity.reaction_pool(
+            str(settings.get("idle_activity") or activity.DEFAULT_LEVEL)
+        )
+        if omi["mood"] and omi["mood"] in allowed:
+            self.show_mood(omi["mood"])
         for action in omi["actions"]:
             if action["type"] == "move":
+                self.motion.on_move(action["x"], action["y"])
                 self.push(f"move {action['x']} {action['y']}")
-                self.last_move = (action["x"], action["y"])
-                self._world_move_at = time.time()
-                self._world_spot = (action["x"], action["y"])
         self.set_bubble(omi["bubble"])
-        self.set_state("idle")
-        settings = config.config()
+        # The agent may have put Omi to sleep during the turn ("omi go to
+        # sleep"); the sleeping expression keeps that state instead of
+        # waking him on the way out. Every other answer returns to idle.
+        self.set_state("sleeping" if omi["expression"] == "sleeping" else "idle")
         speak = bool((settings.get("reply") or {}).get("speak", True))
         if speak and self._voice_on() and (omi["say"] or omi["bubble"]):
             threading.Thread(

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cbeaujoin.omikomorebi",
   "name": "Omikomorebi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "cbeaujoin",
   "license": "MIT",
   "description": "An Omi desktop companion for Hyprland, drawn in QML. It listens through voxtype, thinks with the machine's configured default agent, and answers back on screen (and out loud when a TTS voice is configured).",

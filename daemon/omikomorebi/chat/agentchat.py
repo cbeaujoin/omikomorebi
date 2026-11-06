@@ -12,10 +12,11 @@ The chat panel is Omi's *own* session, never the one the user is working in:
     context, and keeps its own transcript in
     `$XDG_STATE_HOME/omikomorebi/chat.json`.
 
-The agent itself is a setting (`agent` in the config): empty means "whatever
-Omarchy's default agent is", resolved on every call so switching the default
-in Omarchy follows without touching Omi. Switching agents starts a fresh
-transcript; nothing leaks from one agent to another.
+The agent itself is a setting (`agent` in the config). An empty setting is
+"not chosen yet": while the machine has a default of its own, Omi adopts it
+into his config once (see `agents.resolve`) and owns the choice since —
+changing Omarchy's default afterwards no longer moves him. Switching agents
+starts a fresh transcript; nothing leaks from one agent to another.
 """
 
 from __future__ import annotations
@@ -171,8 +172,8 @@ _BUSY: dict[str, bool] = {}
 
 def _unsupported(agent_id: str) -> str:
     if not agent_id:
-        return ("no agent is set: choose one with Omarchy's default agent "
-                "or in Omi's Settings")
+        return ("no agent is set yet: pick one in Settings under Chat agent, "
+                "or choose Omarchy's default agent")
     agent = agents.get(agent_id)
     if agent is None:
         return f"unknown agent {agent_id!r}: pick one in Settings"

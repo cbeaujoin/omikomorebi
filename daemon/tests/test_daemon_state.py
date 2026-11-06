@@ -8,7 +8,7 @@ import pytest
 
 from omikomorebi import commands, config, loops
 from omikomorebi.chat import agentchat
-from omikomorebi.desktop import stage
+from omikomorebi.desktop import hyprland
 from omikomorebi.server import Daemon
 
 MUSIC = {"kind": "music", "fullscreen": False, "players": ["org.mpris.MediaPlayer2.Fake"]}
@@ -31,6 +31,16 @@ def stub_agent(monkeypatch):
         agentchat,
         "ask",
         lambda text, **kwargs: {"ok": True, "text": "hi", "sent": True},
+    )
+
+
+@pytest.fixture(autouse=True)
+def no_live_desktop(monkeypatch):
+    """No test may read the real Hyprland: the sleep tuck uses a pinned snapshot."""
+    monkeypatch.setattr(
+        hyprland,
+        "snapshot",
+        lambda: {"clients": [], "monitors": [], "active": {}, "cursor": None},
     )
 
 
@@ -107,7 +117,7 @@ MONITOR = {"x": 0, "y": 0, "width": 1920, "height": 1080, "focused": True}
 
 
 def empty_snap(monitors=()):
-    # `_tuck` reads the world live; the tests pin it to a known empty screen.
+    # `_tuck` reads the desktop live; the tests pin it to a known empty screen.
     return {
         "clients": [],
         "monitors": list(monitors or (MONITOR,)),
@@ -117,15 +127,14 @@ def empty_snap(monitors=()):
 
 
 def test_sleep_tucks_omi_into_a_free_corner(d, monkeypatch):
-    monkeypatch.setattr(stage, "snapshot", lambda: empty_snap())
+    monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap())
     d.set_state("sleeping")
     assert d.pushes[-1] == "move 8 56"
-    assert d.last_move == (8, 56)
-    assert d._world_spot == (8, 56)
+    assert d.motion.spot == (8, 56)
 
 
 def test_resleeping_pushes_nothing_new(d, monkeypatch):
-    monkeypatch.setattr(stage, "snapshot", lambda: empty_snap())
+    monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap())
     d.set_state("sleeping")
     before = len(d.pushes)
     d.set_state("sleeping")
@@ -135,7 +144,7 @@ def test_resleeping_pushes_nothing_new(d, monkeypatch):
 
 
 def test_waking_does_not_tuck(d, monkeypatch):
-    monkeypatch.setattr(stage, "snapshot", lambda: empty_snap())
+    monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap())
     d.set_state("sleeping")
     before = len(d.pushes)
     d.set_state("idle")
@@ -144,7 +153,7 @@ def test_waking_does_not_tuck(d, monkeypatch):
 
 def test_sleep_without_room_does_not_push_a_move(d, monkeypatch):
     tiny = [{"x": 0, "y": 0, "width": 200, "height": 200, "focused": True}]
-    monkeypatch.setattr(stage, "snapshot", lambda: empty_snap(monitors=tiny))
+    monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap(monitors=tiny))
     d.set_state("sleeping")
     assert d.state == "sleeping"
     assert d.effective_muted() == {"listen": True, "voice": True}
@@ -152,7 +161,7 @@ def test_sleep_without_room_does_not_push_a_move(d, monkeypatch):
 
 
 def test_editing_settings_keeps_a_sleeping_omi_asleep(d, monkeypatch):
-    monkeypatch.setattr(stage, "snapshot", lambda: empty_snap())
+    monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap())
     d.set_state("sleeping")
     before = len(d.pushes)
     reply = commands.handle(d, '{"cmd": "config set", "patch": {"size": 300}}')

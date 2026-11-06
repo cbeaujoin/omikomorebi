@@ -1,0 +1,154 @@
+# Changelog
+
+All notable changes to Omikomorebi. The project follows a simple release log;
+versions are `MAJOR.MINOR.PATCH`.
+
+## 0.2.0 — 2026-11-06
+
+Omi becomes a full desktop companion: a decoupled display engine, six ways to
+sit, a mood system fed by the animation kit, a reworked settings surface, and
+an agent that can act on the machine.
+
+### Architecture
+
+- **Five decoupled display layers.** The display logic is split into
+  `position_modes` (where Omi sits), `motion_profile` (how often he moves on
+  his own), `activity` (which idle face he shows), `motion_styles` (how a move
+  looks), and the kit's `animation_library` (which faces exist). A change in
+  one layer does not reach into another's state.
+- **The `desktop/` package was rebuilt.** `stage.py` became `hyprland.py`
+  (Hyprland reads plus `HyprlandState`), `behavior.py` was removed, `motion.py`
+  is now a `Motion` class, and `activity.py` is new. The old position modules
+  (`auto`, `corners`, `gaps`, `still`, `wander`, `sleep`) were replaced by one
+  module per mode, each exposing `spot()` and `tick()`.
+- **Config migration and safety.** `position_mode`, `idle_activity`,
+  `motion_profile`, `motion_style`, and `motion_on` replace the old
+  `position`/`world`/`world_dwell`/nested `motion` keys. Old settings files are
+  translated once on read, and the settings file is now written atomically.
+
+### Display and motion
+
+- **Six position modes:** smart follow, window corners, screen corners, screen
+  perimeter, whitespace parking, and free placement. Every mode owns its own
+  autonomous tick; there is no shared wander default. Follows (window switch,
+  cursor move, cursor on Omi) still happen within about 3 seconds.
+- **Four roaming profiles:** off, calm 60 s, normal 20 s, energetic 8 s. The
+  profile is only the dwell between idle moves; follow triggers work with it
+  off.
+- **Four idle activity levels:** off, calm, balanced, lively, with cumulative
+  rotation pools of 4, 13, and 23 moods. The rotation runs on its own ~1 s
+  clock, never repeats the current mood, and never uses a state face. It is
+  validated against the kit's `idle_moods` table, and an agent's explicit
+  reaction outside the level is skipped.
+- **Seven motion styles:** calm, bouncy, jelly, rolling, teleport,
+  matrix-stylized, and matrix-particle. Teleport collapses Omi to a CRT line,
+  jumps, and reopens; matrix-stylized glides near-critically and glitches the
+  face; matrix-particle is underdamped and dissolves him into points.
+  `motion_on` switches the transit without changing the cadence.
+- **Sleep is a regime, not a mode.** Falling asleep tucks Omi into an empty
+  corner once, closes the ears and the voice, stops autonomous movement and
+  the rotation, and holds the position until wake. Panels do not wake him; a
+  real turn or the menu's **Wake up** row does.
+
+### Animation kit
+
+- **The kit is the animation library.** `vendor/omi-kit/omi.json` carries the
+  shared 13-piece frame, 32 faces, 39 named animation tracks, `idle_moods`, and
+  `state_faces`. The QML player and the daemon read the same file.
+- **The kit schema was aligned with the five layers.** The idle mood table and
+  the state→face bindings are now data, not duplicated in the daemon and
+  `Animations.js`. The gallery was regrouped; the resting face is `omi`;
+  `email` and `message` were added under Notifications; the piece vocabulary is
+  `parts`.
+- **Generated runtime and conformance.** `tools/kit-runtime.js` expands the
+  shared frame, `tools/build-kit.js` writes `omi-kit.js`, and
+  `tools/check-kit.js` verifies the player against `conformance.json`. The kit
+  remains one copy in the repository.
+- **Avatar effects.** The mute mark is red, follows the face's right eye and
+  the body bob, and unmutes on click. The Settings cog bobs with the face,
+  effect previews survive the repeat gap, and the notification faces are in the
+  gallery.
+- **Attribution.** Omi and the kit are attributed to Taha Hossein Nejad.
+
+### Agent, chat, and voice
+
+- **The agent registry is the system menu.** Omarchy's roster is read live; Omi
+  adopts the system default once, after which the choice is his. The settings
+  card lists every agent, greys out ones without a headless mode, and offers
+  the Omarchy picker.
+- **Omi can act.** The workspace instructions teach him the `omikomorebi-ctl`
+  surface and Omarchy's command registry, so "go to sleep", "move to the
+  top-left corner", "take a fullscreen screenshot" or "lock the screen" land as
+  real state, settings, and commands. Persistent changes go through the
+  installed `omarchy` skill. A sleeping reply keeps him asleep.
+- **One conversation.** Omi keeps his own agent session (OpenCode gets a
+  dedicated "Omi" session; other agents answer headlessly in the same folder).
+  Voice, dictation, and the composer share it; **new session** clears it.
+- **Panel handshake and pause.** The overlay replays the full state after
+  `hello`, including the current spot. Panel state pauses roaming and the idle
+  rotation while Settings is open.
+- **Voice path (unchanged).** voxtype remains the STT path; piper and
+  GPT-SoVITS remain the optional TTS providers; Always listen uses the local
+  RMS VAD. Mutes still compose by key from the config baseline plus the sleep
+  and media holders.
+
+### Settings and first run
+
+- **Settings is a section menu:** Look, Behavior, Voice, Media, Agent,
+  Animations, and About. `AboutCard.qml` was folded into Settings.
+- **Behavior** gained the six position modes with per-mode help, the roaming
+  profile, the idle mood level, and at-startup visibility.
+- **Look** gained the seven motion styles (with a demo) alongside ink and size.
+- **Animations** is the kit gallery: pick a face, play it three times on the
+  live Omi, and stop to return to the current face.
+- **The first-run wizard** was updated for the new settings: language first
+  (reply and hearing), voice, look (ink, size, motion style),
+  placement/roaming/idle mood, startup/hearing, and the chat agent. Changes
+  apply live; Finish opens the chat; skip marks setup done; Esc leaves it
+  pending.
+
+### Protocol, CLI, and tests
+
+- **The ctl surface** gained `panel`, key validation for `config set` (unknown
+  and read-only keys are rejected), and the reworked agent verbs. `status` now
+  reports `position_mode` and `motion_style`; `place` and delivered moves go
+  through `Motion.on_move`; size changes reset the dwell.
+- **The world loop** is gated only on Hyprland availability, and the new
+  `activity_loop` runs unconditionally on its own clock.
+- **Tests** grew with `test_activity.py` and expanded `test_world.py`,
+  `test_config.py`, `test_commands.py`, `test_agents.py`,
+  `test_daemon_state.py`, and `test_integration.py`. The suite remains
+  sandboxed away from the live config, state, and desktop.
+
+### Fixes
+
+- The overlay panel handshake no longer loses the state after `hello`.
+- The mute face no longer loses to About playback; the mute mark renders over
+  the face and follows the eye.
+- Effect previews keep playing through the repeat gap.
+- The KomorebiUltra references were removed from the docs.
+
+### Removed
+
+- `daemon/omikomorebi/desktop/stage.py` and `behavior.py` (replaced by
+  `hyprland.py` and `HyprlandState`).
+- The old position modules (`auto`, `corners`, `gaps`, `still`, `wander`,
+  `sleep`).
+- The separate `AboutCard.qml`; About is a Settings section.
+- The `world` setting and ctl verb; `motion_profile: off` is the new "no
+  autonomous moves".
+
+### Documentation
+
+- The README was restructured (pitch → install → first run → usage →
+  architecture) and documents the five display layers, the kit, and the
+  daemon.
+- `AGENTS.md` was added as the development guide for coding agents.
+- `docs/voice-out.md` was refreshed and the KomorebiUltra references were
+  dropped.
+
+## 0.1.0 — 2026-11-04
+
+Initial release: the Omarchy shell plugin and Omi, the QML companion; the
+voxtype → default-agent → bubble pipeline; optional piper/SoVITS voice; the
+bar widget; the settings surface; and the language-first setup wizard.

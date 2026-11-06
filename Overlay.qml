@@ -48,7 +48,6 @@ Item {
   property bool settingsOpen: false
   property bool menuOpen: false
   property bool chatOpen: false
-  property bool aboutOpen: false
   property bool setupOpen: false
   // The first-run wizard is offered once per run (and only until onboarded).
   property bool setupShown: false
@@ -104,6 +103,30 @@ Item {
       goo: 0.018, gooMax: 0.24,
       squashX: 0.88, squashY: 1.14,
       stretchSpring: 1.4, stretchDamping: 0.20
+    },
+    // No travel: the Behavior is off, the box is set directly, and the grab
+    // stretch is zeroed. The demo still plays so the chosen style is testable.
+    "teleport": {
+      instant: true,
+      spring: 30, damping: 1.0,
+      goo: 0, gooMax: 0,
+      squashX: 1, squashY: 1,
+      stretchSpring: 3, stretchDamping: 1
+    },
+    // Matrix, stylized: a crisp near-critical glide, barely any stretch.
+    "matrix-stylized": {
+      spring: 7.0, damping: 0.9,
+      goo: 0.004, gooMax: 0.05,
+      squashX: 0.98, squashY: 1.02,
+      stretchSpring: 2.0, stretchDamping: 0.9
+    },
+    // Matrix, particles: a loose underdamped shimmy, the body stretching
+    // and settling like scattered points.
+    "matrix-particle": {
+      spring: 3.4, damping: 0.08,
+      goo: 0.045, gooMax: 0.5,
+      squashX: 0.72, squashY: 1.32,
+      stretchSpring: 0.8, stretchDamping: 0.05
     }
   })
   readonly property var motion: motionProfiles[String(client.motion || "calm")] || motionProfiles.calm
@@ -115,12 +138,53 @@ Item {
   property real demoX: 0
   property real demoY: 0
 
+  // Teleport: the CRT line. `crt` is the face's height scale (1 = full,
+  // 0.04 = the beam); the target waits for the collapse, then the box jumps
+  // and reopens from the line. Other styles use the spring.
+  property real crt: 1
+  property var crtTarget: null
+  property bool crtBusy: false
+
+  function moveOmi(x, y) {
+    if (client.motion === "teleport" && client.motionOn && !root.grabbed) {
+      root.crtTarget = [x, y]
+      if (!root.crtBusy) {
+        root.crtBusy = true
+        crtJump.restart()
+      }
+      return
+    }
+    root.omiX = x
+    root.omiY = y
+  }
+
+  SequentialAnimation {
+    id: crtJump
+    NumberAnimation {
+      target: root; property: "crt"; to: 0.04; duration: 110
+      easing.type: Easing.InQuad
+    }
+    ScriptAction {
+      script: {
+        if (root.crtTarget) {
+          root.omiX = root.crtTarget[0]
+          root.omiY = root.crtTarget[1]
+        }
+      }
+    }
+    NumberAnimation {
+      target: root; property: "crt"; to: 1; duration: 170
+      easing.type: Easing.OutQuad
+    }
+    ScriptAction { script: { root.crtBusy = false } }
+  }
+
   function demoMotion() {
     if (root.demoActive) return
     root.demoActive = true
     root.demoX = root.omiX
     root.demoY = root.omiY
-    if (!root.grabbed) omi.grabMove(90, 18)
+    if (!root.grabbed && !root.motion.instant) omi.grabMove(90, 18)
     demoReleaseTimer.restart()
     demoOutTimer.restart()
     demoEndTimer.restart()
@@ -139,28 +203,27 @@ Item {
       const target = Math.max(8, Math.min(root.screenW - root.omiSize - 8,
         root.demoX + (room ? 240 : -240)))
       if (client.motion === "rolling") omi.roll(target - root.omiX)
-      root.omiX = target
-      omi.squash()
+      root.moveOmi(target, root.omiY)
+      if (!root.motion.instant) omi.squash()
       demoBackTimer.restart()
     }
   }
   Timer {
     id: demoBackTimer
     interval: 900
-    onTriggered: root.omiX = root.demoX
+    onTriggered: root.moveOmi(root.demoX, root.demoY)
   }
   Timer {
     id: demoEndTimer
     interval: 2200
     onTriggered: {
-      root.omiX = root.demoX
-      root.omiY = root.demoY
+      root.moveOmi(root.demoX, root.demoY)
       root.demoActive = false
     }
   }
 
-  Behavior on omiX { enabled: !root.grabbed && client.motionOn; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
-  Behavior on omiY { enabled: !root.grabbed && client.motionOn; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
+  Behavior on omiX { enabled: !root.grabbed && client.motionOn && !root.motion.instant; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
+  Behavior on omiY { enabled: !root.grabbed && client.motionOn && !root.motion.instant; SpringAnimation { spring: root.motion.spring; damping: root.motion.damping; epsilon: 0.5 } }
 
   // Omi's box, resizable (right-drag or the wheel).
   property int omiSize: 240
@@ -225,7 +288,6 @@ Item {
     root.setupOpen = true
     root.settingsOpen = false
     root.chatOpen = false
-    root.aboutOpen = false
     root.menuOpen = false
     root.bubbleText = "Hi! I'm Omi — let's set me up."
     root.showBubble()
@@ -238,6 +300,11 @@ Item {
   }
 
   onOpenedChanged: root.maybeShowSetup()
+  // The settings card is a face the QML draws, but the daemon still pauses
+  // roaming and the idle mood while it is up.
+  onSettingsOpenChanged: {
+    if (client.connected) client.setPanel("settings", root.settingsOpen)
+  }
 
   function open(payload) {
     var args = payload || {}
@@ -257,7 +324,10 @@ Item {
       setupOpen = false
       openChat()
     } else if (args.about === true) {
-      openAbout()
+      setupOpen = false
+      settingsOpen = true
+      settingsCard.show("about")
+      client.requestConfig()
     }
     root.maybeShowSetup()
   }
@@ -267,8 +337,8 @@ Item {
     settingsOpen = false
     menuOpen = false
     chatOpen = false
-    aboutOpen = false
     setupOpen = false
+    if (omi) omi.stopPlayback()
     root.bubbleText = ""
     root.showBubble()  // stop the bubble clock; the next open starts clean
   }
@@ -287,15 +357,6 @@ Item {
     chatOpen = false
     bubbleTimer.stop()
     root.bubbleOpacity = 0
-  }
-
-  function openAbout() {
-    menuOpen = false
-    aboutOpen = true
-  }
-
-  function closeAbout() {
-    aboutOpen = false
   }
 
   function quitOmi() {
@@ -339,9 +400,8 @@ Item {
     onMoved: function (x, y) {
       if (root.grabbed || root.demoActive) return
       if (client.motion === "rolling") omi.roll(x - root.omiX)
-      root.omiX = x
-      root.omiY = y
-      omi.squash()
+      root.moveOmi(x, y)
+      if (!root.motion.instant) omi.squash()
     }
     onVanishChanged: {
       // Fullscreen/video: every Omi surface is hidden by its own `visible`
@@ -431,8 +491,10 @@ Item {
       muted: client.mutedListen
       media: client.media
       musicMode: client.musicMode
+      motionStyle: client.motion
+      crt: root.crt
       listeningMode: client.alwaysListening
-      ambient: root.settingsOpen ? "settings" : (root.aboutOpen ? "about" : "")
+      ambient: root.settingsOpen ? "settings" : ""
       hovered: pointer.containsMouse && pointer.overOmi
       gooFactor: root.motion.goo
       gooMax: root.motion.gooMax
@@ -471,6 +533,7 @@ Item {
       property bool resizing: false
       property bool pressMouth: false
       property bool pressGear: false
+      property bool pressMute: false
       property bool pressBubble: false
       property bool superHeld: false
       property int resizeStart: 240
@@ -496,6 +559,7 @@ Item {
           root.grabbed = true
           pressMouth = omi.mouthHit(mouse.x - omi.x, mouse.y - omi.y)
           pressGear = omi.gearVisible && omi.gearHit(mouse.x - omi.x, mouse.y - omi.y)
+          pressMute = omi.muteHit(mouse.x - omi.x, mouse.y - omi.y)
           precise = (mouse.modifiers & Qt.ControlModifier) !== 0
         } else if (mouse.button === Qt.RightButton) {
           resizeStart = root.omiSize
@@ -551,6 +615,9 @@ Item {
             } else if (pressGear) {
               // The spinning settings wheel is the settings close button.
               root.settingsOpen = false
+            } else if (pressMute) {
+              // The red mark is the unmute button.
+              client.setMuted(false, undefined)
             } else if (pressMouth) {
               omi.mouthBreath()
               if (root.chatOpen) root.closeChat()
@@ -664,7 +731,9 @@ Item {
       settingsOpen = true
       client.requestConfig()
     } else if (action === "about") {
-      openAbout()
+      settingsOpen = true
+      settingsCard.show("about")
+      client.requestConfig()
     } else if (action === "sleep") {
       client.send(JSON.stringify({cmd: "set",
         state: client.omiState === "sleeping" ? "idle" : "sleeping"}))
@@ -697,12 +766,12 @@ Item {
 
   // ---------------------------------------------------------------- settings
 
-  // Opening a panel (settings, chat, about) never wakes a sleeping Omi: the
-  // panels are faces, not turns. The settings window draws its cog on top of
-  // the sleeping face (OmiAvatar's `ambient`), the About window its
-  // mind-blown look, and closing any of them returns to the sleeping face.
-  // Only a real turn wakes him — sending a chat message (ask → thinking) or
-  // a successful listen — and the sleep's mutes ride along the whole time.
+  // Opening a panel (settings, chat) never wakes a sleeping Omi: the panels
+  // are faces, not turns. The settings window draws its cog on top of the
+  // sleeping face (OmiAvatar's `ambient`), and closing it returns to the
+  // sleeping face. Only a real turn wakes him — sending a chat message
+  // (ask → thinking) or a successful listen — and the sleep's mutes ride
+  // along the whole time.
 
   CardShell {
     id: settings
@@ -717,9 +786,12 @@ Item {
     onEscaped: root.settingsOpen = false
 
     SettingsCard {
+      id: settingsCard
       anchors.fill: parent
       config: client.settings
       agents: client.agents
+      version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
+      author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
       accent: Color.accent
       foreground: Color.foreground
       background: Color.background
@@ -731,9 +803,24 @@ Item {
       onTestVoice: client.testVoice()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onChatReset: client.chatReset()
+      onPickAgent: client.pickAgent()
       onVoxtypeConfig: Quickshell.execDetached(["bash", "-lc", "omarchy-voxtype-config"])
       onDemoMotion: root.demoMotion()
+      onPlayAnimation: function (id, times) { omi.playAnimation(id, times) }
+      onStopPlayback: omi.stopPlayback()
     }
+  }
+
+  // A pick made in Omarchy's menu runs outside the daemon and writes
+  // Omarchy's own default; Omi adopts it on the next resolve. While a panel
+  // is open and Omi still has no agent, poll the config so the pick lands
+  // without a restart.
+  Timer {
+    interval: 2000
+    repeat: true
+    running: (root.settingsOpen || root.setupOpen)
+             && String(client.settings["agent"] || "") === ""
+    onTriggered: client.requestConfig()
   }
 
   // ------------------------------------------------------------------ setup
@@ -761,35 +848,9 @@ Item {
       onPatch: function (value) { client.setConfig(value) }
       onTestVoice: client.testVoice()
       onDemoMotion: root.demoMotion()
+      onPickAgent: client.pickAgent()
       onFinish: root.finishSetup(false)
       onSkip: root.finishSetup(true)
-    }
-  }
-
-  // ------------------------------------------------------------------- about
-
-  CardShell {
-    id: aboutPanel
-    namespace: "omikomorebi-about"
-    open: root.aboutOpen
-    hostOpen: root.opened
-    vanished: client.vanish
-    marginX: root.panelLayout.aboutX
-    marginY: root.panelLayout.aboutY
-    cardW: root.panelLayout.aboutW
-    cardH: root.panelLayout.aboutH
-    onEscaped: root.closeAbout()
-
-    AboutCard {
-      anchors.fill: parent
-      version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
-      author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
-      accent: Color.accent
-      foreground: Color.foreground
-      background: Color.background
-      onCloseRequested: root.closeAbout()
-      onPlayAnimation: function (id, times) { omi.playAnimation(id, times) }
-      onStopRequested: omi.stopPlayback()
     }
   }
 

@@ -1,16 +1,14 @@
-# Voice output — the answer, inherited from KomorebiUltra and made concrete
+# Voice output — the answer, made concrete
 
-## The design we are mirroring
+## The design
 
-[KomorebiUltra](https://github.com/dexterfire/KomorebiUltra) puts voice
-management "on the desktop companion" rather than on the host: an explicit provider
+The companion manages voice itself rather than the host: an explicit provider
 enum with a default, per-provider knobs in the same settings object, a
 fire-and-forget speak path that can silently skip, and it hands a generated WAV
-to Omi with its envelope rather than trying to sync anything itself. Its
+to Omi with its envelope rather than trying to sync anything itself. The
 engine default is `piper`; the clone voice is an opt-in second engine; the
-LLM's own tokens are the only "voice" when TTS is off. We keep that shape and
-translate its Windows-side plumbing (WPF/MediaSuite, DirectML) onto this
-machine.
+LLM's own tokens are the only "voice" when TTS is off. The design is
+translated onto this machine's Linux plumbing.
 
 What we refuse to mirror: the OpenRouter remote path. A public plugin cannot
 assume an OpenRouter key, and remote TTS is exactly what a local-first
@@ -110,9 +108,8 @@ sleep) and by key — that is what the tests cover.
 
 ## The knobs
 
-In `~/.config/omikomorebi/config.json`, next to the provider enum, exactly as
-KomorebiUltra keeps them next to its provider field — the knobs belong to the
-provider the user chose, not to the product:
+In `~/.config/omikomorebi/config.json`, next to the provider enum — the knobs
+belong to the provider the user chose, not to the product:
 
 | Key | Meaning |
 | --- | --- |

@@ -23,6 +23,7 @@ Item {
   signal demoMotion()
   signal finish()
   signal skip()
+  signal pickAgent()
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
@@ -59,11 +60,32 @@ Item {
     return ""
   }
 
+  // What Omi is set to chat with; empty while no agent has been chosen.
+  readonly property string selectedAgentName: {
+    var selected = String(root.cfg("agent", ""))
+    if (selected === "") return ""
+    var list = root.agents || []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && String(list[i].id) === selected)
+        return String(list[i].name || list[i].id)
+    }
+    return selected
+  }
+
   readonly property string replyLanguage: String(root.cfg("language", ""))
+  readonly property string positionName: {
+    const mode = String(root.cfg("position_mode", "smart_follow"))
+    if (mode === "window_corners") return "window corners"
+    if (mode === "screen_corners") return "screen corners"
+    if (mode === "screen_perimeter") return "screen perimeter"
+    if (mode === "whitespace") return "whitespace"
+    if (mode === "free_placement") return "free placement"
+    return "smart follow"
+  }
   readonly property string summary:
     "Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
     + "  ·  Voice: " + String(root.cfg("tts", "off"))
-    + "  ·  Placement: " + String(root.cfg("position", "auto"))
+    + "  ·  Placement: " + root.positionName
 
   readonly property var languages: [
     { label: "English", code: "en" },
@@ -303,41 +325,57 @@ Item {
           }
         }
 
-        Section { text: "Motion"; width: parent.width }
+        Section { text: "Motion style"; width: parent.width }
         Row {
           spacing: 6
           Btn {
             label: "on"
-            active: root.cfg("motion.on", true) === true
-            onClicked: root.patch(root.nested("motion.on", true))
+            active: root.cfg("motion_on", true) === true
+            onClicked: root.patch(root.nested("motion_on", true))
           }
           Btn {
             label: "off"
-            active: root.cfg("motion.on", true) === false
-            onClicked: root.patch(root.nested("motion.on", false))
+            active: root.cfg("motion_on", true) === false
+            onClicked: root.patch(root.nested("motion_on", false))
           }
         }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           Btn {
             label: "calm"
-            active: String(root.cfg("motion.style", "calm")) === "calm"
-            onClicked: root.patch(root.nested("motion.style", "calm"))
+            active: String(root.cfg("motion_style", "calm")) === "calm"
+            onClicked: root.patch(root.nested("motion_style", "calm"))
           }
           Btn {
             label: "bouncy"
-            active: String(root.cfg("motion.style", "calm")) === "bouncy"
-            onClicked: root.patch(root.nested("motion.style", "bouncy"))
+            active: String(root.cfg("motion_style", "calm")) === "bouncy"
+            onClicked: root.patch(root.nested("motion_style", "bouncy"))
           }
           Btn {
             label: "jelly"
-            active: String(root.cfg("motion.style", "calm")) === "jelly"
-            onClicked: root.patch(root.nested("motion.style", "jelly"))
+            active: String(root.cfg("motion_style", "calm")) === "jelly"
+            onClicked: root.patch(root.nested("motion_style", "jelly"))
           }
           Btn {
             label: "rolling"
-            active: String(root.cfg("motion.style", "calm")) === "rolling"
-            onClicked: root.patch(root.nested("motion.style", "rolling"))
+            active: String(root.cfg("motion_style", "calm")) === "rolling"
+            onClicked: root.patch(root.nested("motion_style", "rolling"))
+          }
+          Btn {
+            label: "teleport"
+            active: String(root.cfg("motion_style", "calm")) === "teleport"
+            onClicked: root.patch(root.nested("motion_style", "teleport"))
+          }
+          Btn {
+            label: "matrix"
+            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
+            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
+          }
+          Btn {
+            label: "particles"
+            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
+            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
           }
           Btn { label: "preview"; onClicked: root.demoMotion() }
         }
@@ -350,53 +388,106 @@ Item {
         visible: root.step === 3
 
         Section { text: "Placement"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           Btn {
-            label: "auto (windows)"
-            active: String(root.cfg("position", "auto")) === "auto"
-            onClicked: root.patch(root.nested("position", "auto"))
+            label: "smart follow"
+            active: String(root.cfg("position_mode", "smart_follow")) === "smart_follow"
+            onClicked: root.patch(root.nested("position_mode", "smart_follow"))
           }
           Btn {
-            label: "corners"
-            active: String(root.cfg("position", "auto")) === "corners"
-            onClicked: root.patch(root.nested("position", "corners"))
+            label: "window corners"
+            active: String(root.cfg("position_mode", "smart_follow")) === "window_corners"
+            onClicked: root.patch(root.nested("position_mode", "window_corners"))
           }
           Btn {
-            label: "gaps (free space)"
-            active: String(root.cfg("position", "auto")) === "gaps"
-            onClicked: root.patch(root.nested("position", "gaps"))
+            label: "screen corners"
+            active: String(root.cfg("position_mode", "smart_follow")) === "screen_corners"
+            onClicked: root.patch(root.nested("position_mode", "screen_corners"))
           }
           Btn {
-            label: "still"
-            active: String(root.cfg("position", "auto")) === "still"
-            onClicked: root.patch(root.nested("position", "still"))
+            label: "screen perimeter"
+            active: String(root.cfg("position_mode", "smart_follow")) === "screen_perimeter"
+            onClicked: root.patch(root.nested("position_mode", "screen_perimeter"))
+          }
+          Btn {
+            label: "whitespace parking"
+            active: String(root.cfg("position_mode", "smart_follow")) === "whitespace"
+            onClicked: root.patch(root.nested("position_mode", "whitespace"))
+          }
+          Btn {
+            label: "free placement"
+            active: String(root.cfg("position_mode", "smart_follow")) === "free_placement"
+            onClicked: root.patch(root.nested("position_mode", "free_placement"))
           }
         }
         Help {
-          text: "Auto perches on the active window's edges, then the floor. "
-                + "Corners follows the window's nearest free corner. Gaps "
-                + "parks in the empty space between windows. Still never "
-                + "moves unless you move me."
+          text: "Follow perches on the active window's edges, then the floor. "
+                + "Window corners follows the window's nearest free corner; "
+                + "screen corners and perimeter walk the screen's rim clockwise; "
+                + "whitespace parks in the empty space between windows; free "
+                + "never moves unless you move me."
         }
 
-        Section { text: "Wander"; width: parent.width }
+        Section { text: "Roaming"; width: parent.width }
         Row {
           spacing: 6
           Btn {
-            label: "on"
-            active: root.cfg("world", true) === true
-            onClicked: root.patch(root.nested("world", true))
+            label: "off"
+            active: String(root.cfg("motion_profile", "normal")) === "off"
+            onClicked: root.patch(root.nested("motion_profile", "off"))
           }
           Btn {
-            label: "off"
-            active: root.cfg("world", true) === false
-            onClicked: root.patch(root.nested("world", false))
+            label: "calm 60 s"
+            active: String(root.cfg("motion_profile", "normal")) === "calm"
+            onClicked: root.patch(root.nested("motion_profile", "calm"))
+          }
+          Btn {
+            label: "normal 20 s"
+            active: String(root.cfg("motion_profile", "normal")) === "normal"
+            onClicked: root.patch(root.nested("motion_profile", "normal"))
+          }
+          Btn {
+            label: "energetic 8 s"
+            active: String(root.cfg("motion_profile", "normal")) === "energetic"
+            onClicked: root.patch(root.nested("motion_profile", "energetic"))
           }
         }
         Help {
-          text: "Wander lets me relocate while idle. Window switches and cursor "
-                + "moves still make me follow within a few seconds."
+          text: "The minimum gap between my own idle moves. Switching windows "
+                + "or moving the cursor still follows within a few seconds, "
+                + "even with roaming off."
+        }
+
+        Section { text: "Idle mood"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "off"
+            active: String(root.cfg("idle_activity", "balanced")) === "off"
+            onClicked: root.patch(root.nested("idle_activity", "off"))
+          }
+          Btn {
+            label: "calm"
+            active: String(root.cfg("idle_activity", "balanced")) === "calm"
+            onClicked: root.patch(root.nested("idle_activity", "calm"))
+          }
+          Btn {
+            label: "balanced"
+            active: String(root.cfg("idle_activity", "balanced")) === "balanced"
+            onClicked: root.patch(root.nested("idle_activity", "balanced"))
+          }
+          Btn {
+            label: "lively"
+            active: String(root.cfg("idle_activity", "balanced")) === "lively"
+            onClicked: root.patch(root.nested("idle_activity", "lively"))
+          }
+        }
+        Help {
+          text: "The moods I may show on my own. Calm is the quiet set, "
+                + "balanced adds the everyday expressions, lively unlocks the "
+                + "loud reactions; off keeps my state face."
         }
       }
 
@@ -458,14 +549,23 @@ Item {
           wrapMode: Text.WordWrap
           color: root.foreground
           font.pixelSize: 11
-          text: "I talk to Omarchy's default agent in my own session. "
-                + (root.defaultAgentName !== ""
-                   ? "Current default: " + root.defaultAgentName + "."
-                   : "No default agent is chosen yet.")
+          text: root.selectedAgentName !== ""
+              ? "I'll chat with " + root.selectedAgentName + " in my own session."
+              : "No agent is set yet — pick one and I'll take it on."
+        }
+        Row {
+          spacing: 6
+          visible: root.selectedAgentName === ""
+          Btn {
+            label: "pick one"
+            onClicked: root.pickAgent()
+          }
         }
         Help {
-          text: "Change it, or give me a different workspace, later in "
-                + "Settings → Agent. Voice, dictation and the chat all use it."
+          text: "Omarchy's default: "
+                + (root.defaultAgentName !== "" ? root.defaultAgentName : "none chosen")
+                + ". Until an agent is picked, I follow it; after that I own "
+                + "the choice. Voice, dictation and the chat all use it."
         }
 
         Section { text: "Ready"; width: parent.width }

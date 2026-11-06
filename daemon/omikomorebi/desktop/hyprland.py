@@ -1,12 +1,12 @@
 """Hyprland's geometry, read through `hyprctl`.
 
 Quickshell 0.3.2's toplevel API gives us app ids and activation but no
-geometry, so the stage's shape comes from Hyprland's own IPC (`hyprctl`
-JSON). This is Omarchy-on-Hyprland by design; elsewhere the daemon simply
-reports no world and Omi stays where the model puts him.
+geometry, so Omi's desktop comes from Hyprland's own IPC (`hyprctl` JSON).
+This is Omarchy-on-Hyprland by design; elsewhere the daemon simply has no
+desktop to read and Omi stays where the user put him.
 
 Only *reading* lives here: snapshots, monitors, windows, the cursor, and the
-geometry primitives the position modes share.
+change tracker that notices windows opening and closing.
 """
 
 from __future__ import annotations
@@ -16,10 +16,12 @@ import subprocess
 
 # The overlay's default box, in pixels (Overlay.qml's omiSize).
 OMI_BOX = 240
-# Room a bubble needs above Omi, used by the edge perches.
+# Room a bubble needs above Omi, used by the window-edge perches.
 BUBBLE_ROOM = 96
 # How far a window perch sits from the window's edge.
 MARGIN = 24
+# The shell bar's height: the very top of the screen is not free.
+BAR = 52
 
 
 def _json(*args: str) -> object:
@@ -65,7 +67,7 @@ def monitor(snap: dict) -> dict | None:
     return monitors[0] if monitors else None
 
 
-def windows(snap: dict) -> dict[str, str]:
+def window_titles(snap: dict) -> dict[str, str]:
     """Mapped, visible windows: address → title (or class)."""
     return {
         str(client.get("address")): str(client.get("title") or client.get("class") or "")
@@ -102,3 +104,30 @@ def window_at(snap: dict, point: tuple[int, int] | None) -> str:
                 return address
             fallback = fallback or address
     return fallback
+
+
+class HyprlandState:
+    """Polls Hyprland and remembers what changed since the last look."""
+
+    def __init__(self) -> None:
+        self.ready = False
+        self.windows: dict[str, str] = {}
+
+    def step(self) -> dict:
+        """One look: the window diff, the active/cursor windows, and the snapshot."""
+        snap = snapshot()
+        windows = window_titles(snap)
+        was_ready = self.ready
+        opened = [title for key, title in windows.items() if key not in self.windows]
+        closed = [title for key, title in self.windows.items() if key not in windows]
+        self.windows = windows
+        self.ready = True
+        active = snap.get("active") or {}
+        return {
+            "opened": opened if was_ready else [],
+            "closed": closed,
+            "active": str(active.get("address") or ""),
+            "cursor_window": window_at(snap, snap.get("cursor")),
+            "cursor": snap.get("cursor"),
+            "snap": snap,
+        }

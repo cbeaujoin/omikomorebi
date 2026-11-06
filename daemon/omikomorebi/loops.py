@@ -1,9 +1,9 @@
-"""The daemon's background loops: the world, always-listen, media.
+"""The daemon's background loops: activity, the world, always-listen, media.
 
 Plain functions of the daemon rather than methods: the server owns the socket
 and the shared state, these own the clocks. Each runs in its own thread,
 started by `Daemon.start()`, and degrades to a printed line when its
-subsystem (Hyprland, the mic, MPRIS) is unavailable.
+subsystem (the kit, Hyprland, the mic, MPRIS) is unavailable.
 """
 
 from __future__ import annotations
@@ -13,37 +13,48 @@ import threading
 import time
 
 from . import config
-from .desktop import behavior, media, motion
+from .desktop import media
 from .voice import ear
+
+
+# ------------------------------------------------------------------- activity
+
+
+def activity_loop(daemon) -> None:
+    """Rotate Omi's idle moods; sleeping stays quiet.
+
+    Its own clock, unconditional: the mood rotation is not tied to Hyprland
+    or to the world's 2 s cadence.
+    """
+    while True:
+        try:
+            daemon.activity.step(daemon, config.config(), time.time())
+        except Exception as error:  # noqa: BLE001 - the activity is optional
+            print(f"omikomorebi: activity stopped ({error})", flush=True)
+            return
+        time.sleep(1.0)
 
 
 # ---------------------------------------------------------------------- world
 
 
 def world_loop(daemon) -> None:
-    """Watch the desktop: react to windows, and let the motion policy move Omi.
+    """Watch the desktop and let the motion policy move Omi.
 
-    The clock owns only the cadence. `behavior` answers what changed,
-    `motion` decides whether this tick moves Omi and where, and the loop does
-    the daemon-side effects (push, last known spot).
+    The clock owns only the cadence. `HyprlandState` answers what changed,
+    `Motion` decides whether this tick moves Omi and where, and the loop does
+    the daemon-side effects (the push and the log line).
     """
     while True:
-        if not config.config().get("world", True):
-            time.sleep(2.0)
-            continue
         try:
             look = daemon.world.step()
         except Exception as error:  # noqa: BLE001 - the world is optional
             print(f"omikomorebi: world stopped ({error})", flush=True)
             return
-        settings = config.config()
-        now = time.time()
-        behavior.react(daemon, look, now)
-        move = motion.decide(daemon, look, settings, now)
+        move = daemon.motion.decide(daemon, look, config.config(), time.time())
         if move is not None:
             spot, reason = move
             daemon.push(f"move {spot[0]} {spot[1]}")
-            daemon.last_move = spot
             print(f"omikomorebi: {reason} {spot[0]},{spot[1]}", flush=True)
         time.sleep(2.0)
 

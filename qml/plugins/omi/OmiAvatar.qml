@@ -3,10 +3,11 @@ import "../../../vendor/omi-kit/omi.js" as OmiPlayer
 import "../../../vendor/omi-kit/omi-kit.js" as OmiKitData
 import "Animations.js" as Animations
 
-// Omi, drawn from the official omi-kit v1 (vendor/omi-kit/omi.json) with the
-// kit's reference player (omi/omi.js, written for Qt's JS engine). One Canvas,
-// one color: the kit's own rects, edges snapped to device pixels, exactly the
-// way the kit's README asks for crisp drawing.
+// Omi, drawn from the omi-kit (vendor/omi-kit/omi.json, the authoring data;
+// the player consumes the generated runtime, omi-kit.js) with the kit's
+// reference player (omi.js, written for Qt's JS engine). One Canvas,
+// one color: the kit's own rects, edges snapped to device pixels, exactly
+// the way the kit's README asks for crisp drawing.
 //
 // Modes are the kit's ids (idle, thinking, download-falling, working, peek,
 // success, sleeping, listening, …). `mode` morphs between them the way the
@@ -15,32 +16,45 @@ import "Animations.js" as Animations
 Item {
   id: root
 
-  // The status → kit-mode vocabulary lives in Animations.js, with the rest
-  // of the animation list. Speaking has no kit mode; the talking mouth is an
+  // The status → face vocabulary lives in Animations.js, with the rest
+  // of the animation list. Speaking has no kit face; the talking mouth is an
   // extension we draw on top, so it rides idle's body.
   property string status: "idle"
 
-  // A direct kit mode, used by the settings preview. Otherwise the face is
+  // A direct kit face, used by the settings preview. Otherwise the face is
   // derived from `status` — never from the previous `mode`, so a status change
-  // applies its own mode synchronously (sleeping on Sleep, not on Wake).
+  // applies its own face synchronously (sleeping on Sleep, not on Wake).
   property string overrideMode: ""
   readonly property string stateMode: Animations.modeFor(status)
   readonly property string mode: overrideMode !== "" ? overrideMode : stateMode
 
-  // Muted listening has its own face (the kit has no mute mode): flat
-  // closed-eye bars, higher than sleep's, plus the crossed-square badge.
-  // It is a look, not a mode: the body keeps its status animation and the
-  // daemon keeps speaking `idle`.
+  // Muted listening has its own face (the kit has no mute mode): the right
+  // eye becomes a "<|x" mute mark (a speaker and a cross); the left eye
+  // stays the face's own, so it still blinks. It is a look, not a mode: the
+  // body keeps its status animation and the daemon keeps speaking `idle`.
   property bool muted: false
+  // The mark is always red, whatever the theme ink: it is a warning, not an
+  // accent.
+  readonly property color muteInk: "#e5484d"
 
   // Ambient music gets a face of its own while Omi is otherwise idle; video
   // and fullscreen are handled by the overlay vanishing, not by a mode.
   property string media: ""
   property string musicMode: "party"
 
-  // Ambient face chosen by the open panels, in precedence order:
+  // The transit style and how fast the body is moving (0..1, smoothed). The
+  // matrix styles use the speed to glitch or dissolve the face while Omi
+  // travels; calm/bouncy/jelly/rolling/teleport leave it at 0.
+  property string motionStyle: ""
+  property real travel: 0
+  property real travelX: 0
+  property real travelY: 0
+  property real travelMs: 0
+  // Teleport: the face's height scale (1 = full, 0.04 = the CRT beam line).
+  property real crt: 1
+
+  // Ambient face chosen by the open panels:
   //   "settings" → the turning cog (settings open, whatever else is open)
-  //   "about"    → mind-blown (about open, settings closed)
   //   ""         → the ordinary status face (chat alone adds nothing)
   property string ambient: ""
 
@@ -51,8 +65,7 @@ Item {
   // made Sleep apply the *previous* face and play the sleep on Wake.
   function currentMode() {
     if (overrideMode !== "") return overrideMode
-    if (ambient === "settings") return "idle"   // the cog is drawn on top
-    if (ambient === "about") return "mind-blown"
+    if (ambient === "settings") return "omi"   // the cog is drawn on top
     if (status === "sleeping") return "sleeping"
     // Music is an idle face; a sleeping Omi stays asleep.
     if (media === "music" && status === "idle") return musicMode
@@ -179,8 +192,9 @@ Item {
     onTriggered: root.stepPulse()
   }
 
-  // Where the settings cog is, in item pixels: the left-eye socket. Used to
-  // make the spinning wheel itself close the settings window.
+  // Where the settings cog is, in item pixels: the left-eye socket, moved by
+  // the face's body track. Used to make the spinning wheel itself close the
+  // settings window.
   function gearHit(px, py) {
     if (!root.gearVisible) return false;
     var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
@@ -189,11 +203,50 @@ Item {
     var s = cell / g;
     var ox = (width - vw * s) / 2 - v[0] * s;
     var oy = (height - vh * s) / 2 - v[1] * s;
-    var gcx = 110 * s + ox;
-    var gcy = 130 * s + oy;
-    var r = 28 * s;
+    var p = internal.player;
+    var b = p ? p.body() : { tx: 0, ty: 0, sx: 1, sy: 1, cx: 150, cy: 150 };
+    var kx = b.cx + (110 - b.cx) * b.sx + b.tx;
+    var ky = b.cy + (130 - b.cy) * b.sy + b.ty;
+    var gcx = kx * s + ox;
+    var gcy = ky * s + oy;
+    var r = 28 * s * (b.sx + b.sy) / 2;
     var dx = px - gcx, dy = py - gcy;
     return dx * dx + dy * dy <= r * r;
+  }
+
+  // Where the mute mark is, in item pixels: the same anchor the canvas
+  // draws at, with a generous radius. A left click there unmutes, just as a
+  // click on the settings cog closes the settings card.
+  function muteHit(px, py) {
+    if (!root.muteVisible) return false;
+    var p = internal.player;
+    if (!p) return false;
+    var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
+    var vw = v[2], vh = v[3];
+    var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
+    var s = cell / g;
+    var ox = (width - vw * s) / 2 - v[0] * s;
+    var oy = (height - vh * s) / 2 - v[1] * s;
+    var a = muteAnchor(p.rects());
+    var gcx = a.cx * s + ox;
+    var gcy = a.cy * s + oy;
+    var r = 36 * s;
+    var dx = px - gcx, dy = py - gcy;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  // The mute mark's anchor: the union of the rendered eye pieces right of
+  // the face centre. The canvas and the hit test share this.
+  function muteAnchor(rects) {
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (var i = 0; i < rects.length; i++) {
+      var r = rects[i];
+      if (r.part !== "eye" || r.x + r.w / 2 <= 150) continue;
+      x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
+      y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
+    }
+    if (x0 === Infinity) return { cx: 190, cy: 130 };
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
   // Where the mouth is, in item pixels: the kit-space patch under the eyes
@@ -297,8 +350,15 @@ Item {
   function playNext() {
     if (playResetting) {
       playResetting = false
-      playedMode = ""
-      applyMode(currentMode())
+      if (root.playId === "settings" || root.playId === "mute") {
+        // An effect is an overlay on the idle body: keep it through the gap
+        // so its eye/cog does not blink out between shows.
+        playedMode = root.playId
+        applyMode(Animations.modeFor("idle"))
+      } else {
+        playedMode = ""
+        applyMode(currentMode())
+      }
       playTimer.interval = 120
       playTimer.restart()
       return
@@ -316,7 +376,7 @@ Item {
       applyMode(Animations.modeFor("idle"))
       playTimer.interval = 1500
     } else {
-      if (internal.player && internal.player.modes[playedMode]) {
+      if (internal.player && internal.player.faces[playedMode]) {
         internal.player.set(playedMode)
       }
       playTimer.interval = Math.max(600, (Animations.hold(playedMode) + 0.8) * 1000)
@@ -336,13 +396,14 @@ Item {
   readonly property bool gearVisible:
     (ambient === "settings" && !playActive) || playedMode === "settings"
 
-  // The mute face (closed-eye bars + badge) is visible when listening is
-  // muted and asleep is not: sleeping holds the listening mute itself, so
-  // the muted look would otherwise steal every sleeping frame. The hold is
-  // not the user's mute; it is the sleep. An About playback of any effect
-  // takes over the face while it runs.
+  // The mute face (a "<|x" mark in the right eye) is visible when
+  // listening is muted and asleep is not: sleeping holds the listening mute
+  // itself, so the muted look would otherwise steal every sleeping frame.
+  // The hold is not the user's mute; it is the sleep. A real mute is a
+  // state, so it is not suppressed by an About playback; the playback of the
+  // mute effect itself is the `playedMode` half.
   readonly property bool muteVisible:
-    (muted && status !== "sleeping" && !playActive) || playedMode === "mute"
+    (muted && status !== "sleeping") || playedMode === "mute"
 
   // Hovering the mouth area reveals the mouth (a closed bar that pulses a
   // little), so the click target is discoverable before the click.
@@ -430,7 +491,7 @@ Item {
   }
 
   function applyMode(id) {
-    if (!internal.player || !internal.player.modes[id]) return;
+    if (!internal.player || !internal.player.faces[id]) return;
     internal.player.set(id);
     canvas.requestPaint();
   }
@@ -444,12 +505,21 @@ Item {
       bodyMotion: root.bodyMotion,
       mode: root.effectiveMode
     });
+    root.travelX = root.x;
+    root.travelY = root.y;
+    root.travelMs = Date.now();
     canvas.requestPaint();
   }
 
   onStatusChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
   onOverrideModeChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
-  onMutedChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
+  onMutedChanged: {
+    if (root.pulseListening) root.stopPulse()
+    // A real mute change wins over an About playback of the mute effect:
+    // stop the demo so the face follows the state at once.
+    if (root.playActive && root.playId === "mute") root.stopPlayback()
+    else root.applyMode(root.currentMode())
+  }
   onMediaChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
   onMusicModeChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
   onAmbientChanged: {
@@ -511,54 +581,147 @@ Item {
       var px = width / 2, py = height;
       var sx = root.stretchX;
       var sy = root.stretchY * (1 + 0.014 * root.breath);
+      // Teleport: collapse everything to a horizontal line at the face's
+      // centre (the CRT off/on beam).
+      var crtOn = root.crt < 0.999;
+      if (crtOn) {
+        var ccx = width / 2;
+        var ccy = py + (150 * s + oy - py) * sy;
+        ctx.save();
+        ctx.translate(ccx, ccy);
+        ctx.scale(1, Math.max(0.02, root.crt));
+        ctx.translate(-ccx, -ccy);
+      }
 
       ctx.fillStyle = root.ink;
       var rects = p.rects();
+      var eye = root.muteVisible ? root.muteAnchor(rects) : null;
+      // Transit effects: the matrix styles read the body's speed and glitch
+      // or dissolve the face while Omi travels.
+      var glitch = root.motionStyle === "matrix-stylized" && root.travel > 0.03;
+      var glitchPhase = Date.now() / 1000;
+      var dissolve = root.motionStyle === "matrix-particle" && root.travel > 0.03;
+      var dissolveSeed = Math.floor(Date.now() / 90);
       for (var i = 0; i < rects.length; i++) {
         var r = rects[i];
         if (r.o <= 0.001 || r.w <= 0 || r.h <= 0) continue;
         // The gear takes the left eye's place.
         if (root.gearVisible &&
             Math.abs(r.x + r.w / 2 - 110) + Math.abs(r.y + r.h / 2 - 130) < 32) continue;
-        // The mute face takes both eyes' place. The L1-48 window around the
-        // idle sockets covers every eye the face can wear while muted —
-        // idle, listening, thinking's gaze, warning's offset, all the moods'
-        // brows and tears (40 at most) — while the listening waves, the
-        // warning placard and the thinking sparkles stay at least 80 clear.
-        if (root.muteVisible &&
-            (Math.abs(r.x + r.w / 2 - 110) + Math.abs(r.y + r.h / 2 - 130) < 48 ||
-             Math.abs(r.x + r.w / 2 - 190) + Math.abs(r.y + r.h / 2 - 130) < 48)) continue;
+        // The mute mark replaces the current face's right eye (and the brow
+        // or tear sitting on it); the left eye keeps its own blink.
+        if (eye) {
+          var rcx = r.x + r.w / 2, rcy = r.y + r.h / 2;
+          if (r.part === "eye" && rcx > 150) continue;
+          if ((r.part === "brow" || r.part === "tear") &&
+              Math.abs(rcx - eye.cx) + Math.abs(rcy - eye.cy) < 55) continue;
+        }
         var x0 = Math.round(px + (r.x * s + ox - px) * sx);
         var x1 = Math.round(px + ((r.x + r.w) * s + ox - px) * sx);
         var y0 = Math.round(py + (r.y * s + oy - py) * sy);
         var y1 = Math.round(py + ((r.y + r.h) * s + oy - py) * sy);
         if (x1 <= x0 || y1 <= y0) continue;
         ctx.globalAlpha = Math.min(1, r.o);
-        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        if (dissolve) {
+          // Scatter the ink into a grid of dots; the jitter and the holes
+          // close as the travel fades, so the face reassembles.
+          var step = 6;
+          var density = 0.30 + 0.70 * (1 - root.travel);
+          for (var yy = y0; yy < y1; yy += step) {
+            for (var xx = x0; xx < x1; xx += step) {
+              var h1 = Math.sin(xx * 12.9898 + yy * 78.233 + dissolveSeed) * 43758.5453;
+              h1 -= Math.floor(h1);
+              if (h1 > density) continue;
+              var h2 = Math.sin(xx * 39.3467 + yy * 11.1351 + dissolveSeed) * 24634.6345;
+              h2 -= Math.floor(h2);
+              var h3 = Math.sin(xx * 73.1564 + yy * 52.2351 + dissolveSeed) * 56445.2345;
+              h3 -= Math.floor(h3);
+              ctx.fillRect(xx + (h2 - 0.5) * root.travel * 14,
+                           yy + (h3 - 0.5) * root.travel * 14,
+                           Math.min(step, x1 - xx), Math.min(step, y1 - yy));
+            }
+          }
+        } else {
+          if (glitch) {
+            // Ripple the face into horizontal slices while it slides: a
+            // travelling sine, so the bands move as one wave.
+            var band = Math.floor(y0 / 8);
+            var shift = Math.round(Math.sin(band * 0.55 + glitchPhase * 9) * root.travel * 6);
+            x0 += shift;
+            x1 += shift;
+          }
+          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        }
       }
-      // The mute face: flat closed-eye bars where the eyes were — 15 units
-      // above sleep's, so a muted Omi reads as "off", not "asleep"; the
-      // badge below says why.
+      if (glitch) {
+        // A thin scanline sweeps the face while it travels.
+        var sl = px + (0 * s + ox - px) * sx;
+        var sr = px + (300 * s + ox - px) * sx;
+        var slY = Math.round(((glitchPhase * 120) % (height + 40)) - 20);
+        ctx.globalAlpha = 0.8;
+        ctx.fillRect(sl, slY, sr - sl, Math.max(1, Math.round(2 * s)));
+        ctx.globalAlpha = 1;
+      }
+      // The mute face: a speaker in the right eye — a small driver bar and
+      // a rounded cone, then a cross (mute). It follows the body animation
+      // (the bob) like the face pieces. The left eye is the face's own (so
+      // it still blinks), and the sockets are split so the settings cog can
+      // take the left one.
       if (root.muteVisible) {
         ctx.globalAlpha = 1;
-        var lx0 = Math.round(px + (95 * s + ox - px) * sx);
-        var lx1 = Math.round(px + (125 * s + ox - px) * sx);
-        var ly0 = Math.round(py + (125 * s + oy - py) * sy);
-        var ly1 = Math.round(py + (135 * s + oy - py) * sy);
-        if (lx1 > lx0 && ly1 > ly0) ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
-        var rx0 = Math.round(px + (175 * s + ox - px) * sx);
-        var rx1 = Math.round(px + (205 * s + ox - px) * sx);
-        var ry0 = Math.round(py + (125 * s + oy - py) * sy);
-        var ry1 = Math.round(py + (135 * s + oy - py) * sy);
-        if (rx1 > rx0 && ry1 > ry0) ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+        var e = eye || { cx: 190, cy: 130 };
+        var gdx = e.cx - 190, gdy = e.cy - 130;
+        // In kit coordinates so it scales with Omi; the anchor is already
+        // the rendered eye, so the mark follows the face's motion.
+        function mkx(x) { return px + ((x + gdx) * s + ox - px) * sx; }
+        function mky(y) { return py + ((y + gdy) * s + oy - py) * sy; }
+        // A rounded polygon: the cone reads as a speaker, not a sharp
+        // triangle, at this size.
+        function mround(pts, r) {
+          var n = pts.length;
+          ctx.beginPath();
+          for (var i = 0; i < n; i++) {
+            var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+            var d1 = Math.sqrt((p0[0] - p1[0]) * (p0[0] - p1[0]) + (p0[1] - p1[1]) * (p0[1] - p1[1]));
+            var d2 = Math.sqrt((p2[0] - p1[0]) * (p2[0] - p1[0]) + (p2[1] - p1[1]) * (p2[1] - p1[1]));
+            var rt = Math.min(r, d1 / 2, d2 / 2);
+            var qx = p1[0] + (p0[0] - p1[0]) / d1 * rt, qy = p1[1] + (p0[1] - p1[1]) / d1 * rt;
+            var rx = p1[0] + (p2[0] - p1[0]) / d2 * rt, ry = p1[1] + (p2[1] - p1[1]) / d2 * rt;
+            if (i === 0) ctx.moveTo(qx, qy);
+            else ctx.lineTo(qx, qy);
+            ctx.quadraticCurveTo(p1[0], p1[1], rx, ry);
+          }
+          ctx.closePath();
+        }
+        ctx.strokeStyle = root.muteInk;
+        ctx.lineWidth = Math.max(1, 5 * s);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        // the driver bar at the cone's throat
+        ctx.beginPath();
+        ctx.moveTo(mkx(162), mky(122));
+        ctx.lineTo(mkx(162), mky(138));
+        ctx.stroke();
+        // the cone: a rounded triangle opening right
+        mround([[mkx(166), mky(130)], [mkx(186), mky(110)], [mkx(186), mky(150)]], 5 * s);
+        ctx.stroke();
+        // "x" — the mute
+        ctx.beginPath();
+        ctx.moveTo(mkx(196), mky(120));
+        ctx.lineTo(mkx(206), mky(140));
+        ctx.moveTo(mkx(206), mky(120));
+        ctx.lineTo(mkx(196), mky(140));
+        ctx.stroke();
       }
       // Settings open alone: a traditional cog turns where the left eye was.
       // It is drawn in item space so the rotation is real; the kit's pixel
-      // look still holds because the canvas has antialiasing off.
+      // look still holds because the canvas has antialiasing off. It follows
+      // the face's body track (the bob) like the mute mark.
       if (root.gearVisible) {
-        var gcx = px + (110 * s + ox - px) * sx;
-        var gcy = py + (130 * s + oy - py) * sy;
-        var gr = 21 * s;
+        var gb = p.body();
+        var gcx = px + ((gb.cx + (110 - gb.cx) * gb.sx + gb.tx) * s + ox - px) * sx;
+        var gcy = py + ((gb.cy + (130 - gb.cy) * gb.sy + gb.ty) * s + oy - py) * sy;
+        var gr = 21 * s * (gb.sx + gb.sy) / 2;
         var ang = (Date.now() % 6000) / 6000 * Math.PI * 2;
         ctx.save();
         ctx.translate(gcx, gcy);
@@ -596,27 +759,26 @@ Item {
         var hy1 = Math.round(py + ((204 + 6 * root.hoverPulse) * s + oy - py) * sy);
         if (hx1 > hx0 && hy1 > hy0) ctx.fillRect(hx0, hy0, hx1 - hx0, hy1 - hy0);
       }
-      // The mute badge: a small crossed square at Omi's top-right, drawn
-      // in the same ink. With the mute face — and not while asleep, where
-      // the sleep itself holds the mute and the face already says so.
-      if (root.muteVisible) {
-        ctx.globalAlpha = 0.9;
-        ctx.strokeStyle = root.ink;
-        ctx.lineWidth = 2;
-        var bx = width - 30, by = 8, bs = 18;
-        ctx.strokeRect(bx, by, bs, bs);
-        ctx.beginPath();
-        ctx.moveTo(bx + 3, by + bs - 3);
-        ctx.lineTo(bx + bs - 3, by + 3);
-        ctx.stroke();
-      }
+      // The mute glyph says "not listening" on its own now; there is no
+      // separate badge (the right eye is the glyph).
       ctx.globalAlpha = 1;
+      if (crtOn) ctx.restore();
     }
   }
 
   FrameAnimation {
     running: true
     onTriggered: {
+      var now = Date.now();
+      var dt = root.travelMs > 0 ? Math.max(1, now - root.travelMs) : 16;
+      root.travelMs = now;
+      var vx = (root.x - root.travelX) / dt;
+      var vy = (root.y - root.travelY) / dt;
+      root.travelX = root.x;
+      root.travelY = root.y;
+      var speed = Math.sqrt(vx * vx + vy * vy) * 1000;
+      var want = Math.min(1, speed / 500);
+      root.travel += (want - root.travel) * Math.min(1, dt / 70);
       var p = internal.player;
       if (!p) return;
       if (internal.moodUntil > 0 && Date.now() >= internal.moodUntil) {

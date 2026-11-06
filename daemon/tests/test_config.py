@@ -1,10 +1,17 @@
-"""The settings file: defaults, merge, persistence, provider/world switches."""
+"""The settings file: defaults, merge, persistence, provider switches, and the
+one-time translation of the pre-layers position/world settings."""
 
 import json
 
 import pytest
 
 from omikomorebi import config
+
+
+def write_stored(payload: dict) -> None:
+    path = config.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload))
 
 
 def test_config_path_honours_xdg(sandbox):
@@ -14,8 +21,6 @@ def test_config_path_honours_xdg(sandbox):
 def test_defaults_when_no_file(sandbox):
     settings = config.config()
     assert settings["tts"] == "off"
-    assert settings["world"] is True
-    assert settings["world_dwell"] == 20.0
     assert settings["size"] == 240
     assert settings["listen"] == {
         "seconds": 4.0,
@@ -24,8 +29,17 @@ def test_defaults_when_no_file(sandbox):
         "always": False,
     }
     assert settings["muted"] == {"listen": False, "voice": False}
-    assert settings["motion"] == {"on": True, "speed": 1.0, "style": "calm"}
-    assert settings["position"] == "auto"
+    # The display layers, named as in the spec.
+    assert settings["position_mode"] == "smart_follow"
+    assert settings["idle_activity"] == "balanced"
+    assert settings["motion_profile"] == "normal"
+    assert settings["motion_style"] == "calm"
+    assert settings["motion_on"] is True
+    # The old switches are gone, not deprecated aliases.
+    assert "world" not in settings
+    assert "world_dwell" not in settings
+    assert "position" not in settings
+    assert "motion" not in settings
     assert settings["ink"] == "theme"
     assert settings["media"]["animation"] == "party"
     assert settings["media"]["hide_video"] is True
@@ -63,11 +77,11 @@ def test_broken_file_falls_back_to_defaults(sandbox):
 
 
 def test_update_deep_merges_and_persists(sandbox):
-    settings = config.update({"motion": {"style": "jelly"}, "size": 180})
-    assert settings["motion"]["style"] == "jelly"
-    assert settings["motion"]["on"] is True  # default preserved by the merge
+    settings = config.update({"motion_style": "jelly", "size": 180})
+    assert settings["motion_style"] == "jelly"
+    assert settings["motion_on"] is True  # default preserved by the merge
     assert settings["size"] == 180
-    assert config.config()["motion"]["style"] == "jelly"
+    assert config.config()["motion_style"] == "jelly"
 
 
 def test_set_provider(sandbox):
@@ -76,12 +90,6 @@ def test_set_provider(sandbox):
     assert config.set_provider("off")["tts"] == "off"
     with pytest.raises(ValueError):
         config.set_provider("sapi")
-
-
-def test_set_world(sandbox):
-    assert config.set_world(False)["world"] is False
-    assert config.config()["world"] is False
-    assert config.set_world(True)["world"] is True
 
 
 def test_enabled_matrix(sandbox):
@@ -97,14 +105,113 @@ def test_enabled_matrix(sandbox):
 
 
 def test_an_existing_config_counts_as_onboarded(sandbox):
-    path = config.config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"size": 300}))
+    write_stored({"size": 300})
     assert config.config()["onboarded"] is True
 
 
 def test_an_explicit_setup_flag_is_honoured(sandbox):
-    path = config.config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"onboarded": False}))
+    write_stored({"onboarded": False})
     assert config.config()["onboarded"] is False
+
+
+# ------------------------------------------------------------------ migration
+
+
+@pytest.mark.parametrize(
+    "legacy, mode",
+    [
+        ("auto", "smart_follow"),
+        ("corners", "window_corners"),
+        ("gaps", "whitespace"),
+        ("still", "free_placement"),
+    ],
+)
+def test_legacy_position_names_are_migrated(sandbox, legacy, mode):
+    write_stored({"position": legacy})
+    settings = config.config()
+    assert settings["position_mode"] == mode
+    assert "position" not in settings
+
+
+@pytest.mark.parametrize(
+    "dwell, profile",
+    [
+        (8, "energetic"),
+        (10, "energetic"),
+        (20, "normal"),
+        (45, "calm"),
+        (60, "calm"),
+    ],
+)
+def test_legacy_world_dwell_maps_to_the_nearest_profile(sandbox, dwell, profile):
+    write_stored({"world_dwell": dwell})
+    settings = config.config()
+    assert settings["motion_profile"] == profile
+    assert "world_dwell" not in settings
+
+
+def test_legacy_world_off_means_no_autonomous_moves(sandbox):
+    write_stored({"world": False, "world_dwell": 8})
+    settings = config.config()
+    assert settings["motion_profile"] == "off"
+    assert "world" not in settings
+
+
+def test_legacy_motion_object_migrates(sandbox):
+    write_stored({"motion": {"on": False, "speed": 1.0, "style": "jelly"}})
+    settings = config.config()
+    assert settings["motion_style"] == "jelly"
+    assert settings["motion_on"] is False
+    assert "motion" not in settings
+
+
+def test_new_keys_win_over_migrated_values(sandbox):
+    write_stored(
+        {
+            "position": "gaps",
+            "position_mode": "screen_corners",
+            "world_dwell": 60,
+            "motion_profile": "energetic",
+            "motion": {"on": False, "style": "jelly"},
+            "motion_style": "bouncy",
+            "motion_on": True,
+            "idle_activity": "lively",
+        }
+    )
+    settings = config.config()
+    assert settings["position_mode"] == "screen_corners"
+    assert settings["motion_profile"] == "energetic"
+    assert settings["motion_style"] == "bouncy"
+    assert settings["motion_on"] is True
+    assert settings["idle_activity"] == "lively"
+    assert "position" not in settings
+    assert "world_dwell" not in settings
+    assert "motion" not in settings
+
+
+def test_idle_activity_off_is_kept(sandbox):
+    config.update({"idle_activity": "off"})
+    assert config.config()["idle_activity"] == "off"
+
+
+def test_migration_is_idempotent_and_persists_on_the_first_write(sandbox):
+    write_stored({"position": "corners", "world_dwell": 60})
+    first = config.config()
+    second = config.config()
+    assert first == second
+    assert second["position_mode"] == "window_corners"
+    assert second["motion_profile"] == "calm"
+
+    config.update({})
+    raw = json.loads(config.config_path().read_text())
+    assert "position" not in raw
+    assert "world_dwell" not in raw
+    assert raw["position_mode"] == "window_corners"
+    assert raw["motion_profile"] == "calm"
+
+
+def test_save_leaves_no_temporary_file(sandbox):
+    path = config.config_path()
+    config.update({"size": 300})
+    assert path.exists()
+    assert not path.with_name(path.name + ".tmp").exists()

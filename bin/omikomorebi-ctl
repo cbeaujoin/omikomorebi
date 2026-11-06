@@ -5,6 +5,8 @@
     omikomorebi-ctl say "put the kettle on"
     omikomorebi-ctl status | cancel | reset | backend
     omikomorebi-ctl set idle        (force a state, for debugging)
+    omikomorebi-ctl config [set <key> <value>]   (read or change a setting)
+    omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
@@ -77,14 +79,14 @@ def show(reply: dict) -> int:
         print(reply["backend"] or "(none resolved)")
     elif "tts" in reply:
         print("voice: " + str(reply["tts"]))
-    elif "world" in reply:
-        print("world: " + ("on" if reply["world"] else "off"))
     elif "muted" in reply:
         muted = reply["muted"]
         print("muted — listening: " + ("on" if muted.get("listen") else "off") +
               ", voice: " + ("on" if muted.get("voice") else "off"))
     elif "size" in reply:
         print("size: " + str(reply["size"]))
+    elif "x" in reply and "y" in reply:
+        print("at " + str(reply["x"]) + "," + str(reply["y"]))
     return 0
 
 
@@ -133,11 +135,28 @@ def main(argv: list[str]) -> int:
         subprocess.run(["omarchy-shell", "shell", "toggle", PLUGIN_ID], check=False)
         return 0
     if cmd == "config":
+        if rest and rest[0] == "set":
+            if len(rest) < 3:
+                raise SystemExit("usage: omikomorebi-ctl config set <key> <value>")
+            key, raw = rest[1], " ".join(rest[2:])
+            try:
+                value = json.loads(raw)
+            except ValueError:
+                value = raw
+            reply = call({"cmd": "config set", "patch": {key: value}})
+            if reply.get("ok"):
+                print(json.dumps(reply.get("config") or {}, indent=2))
+                return 0
+            return show(reply)
         reply = call({"cmd": "config"})
         if reply.get("ok"):
             print(json.dumps(reply.get("config") or {}, indent=2))
             return 0
         return show(reply)
+    if cmd == "place":
+        if len(rest) != 2 or not all(r.lstrip("-").isdigit() for r in rest):
+            raise SystemExit("usage: omikomorebi-ctl place <x> <y>")
+        return show(call({"cmd": "place", "x": int(rest[0]), "y": int(rest[1])}))
     if cmd == "mute":
         target = (rest[0] if rest else "status").strip()
         if target == "status":
@@ -161,11 +180,6 @@ def main(argv: list[str]) -> int:
         return show(call({"cmd": "size", "size": int(rest[0])}))
     if cmd == "forge" or cmd == "forget":
         return show(call({"cmd": "forget"}))
-    if cmd == "world":
-        enabled = (rest[0] if rest else "status").strip()
-        if enabled == "status":
-            return show(call({"cmd": "status"}))
-        return show(call({"cmd": "world", "enabled": enabled in ("on", "true", "1")}))
     if cmd == "tts":
         provider = (rest[0] if rest else "status").strip()
         if provider == "on":

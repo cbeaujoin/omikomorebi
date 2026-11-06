@@ -14,7 +14,7 @@ import pytest
 
 from omikomorebi import config
 from omikomorebi.chat import agentchat
-from omikomorebi.desktop import media, stage
+from omikomorebi.desktop import hyprland, media
 from omikomorebi.server import Daemon, socket_path
 
 HELLO_LINES = [
@@ -45,13 +45,16 @@ def stub_agent(monkeypatch):
 
 @pytest.fixture
 def daemon(monkeypatch):
-    monkeypatch.setattr(stage, "available", lambda: False)
+    monkeypatch.setattr(hyprland, "available", lambda: False)
     monkeypatch.setattr(
         media,
         "status",
         lambda: {"kind": "none", "fullscreen": False, "players": []},
     )
     d = Daemon()
+    # The activity loop runs unconditionally; these tests read exact lines,
+    # so no idle mood may land on the wire while they run.
+    monkeypatch.setattr(d.activity, "step", lambda *args: None)
     d.start()
     yield d
     d.stop()
@@ -92,7 +95,7 @@ def test_hello_replays_the_full_state(daemon):
 
 def test_hello_replays_the_move_but_not_an_old_bubble(daemon):
     daemon.set_bubble("hey")
-    daemon.last_move = (123, 45)
+    daemon.motion.spot = (123, 45)
     conn, stream = open_client(hello=True)
     got = read_lines(stream, len(HELLO_LINES) + 1)
     assert got[0] == "state idle"
@@ -142,6 +145,22 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     reply = json.loads(stream.readline())
     assert reply["ok"] is True
     assert reply["config"]["size"] == 320
+    conn.close()
+
+
+def test_panel_verb_pauses_and_resumes_the_daemon(daemon):
+    conn, stream = open_client(hello=True)
+    read_lines(stream, len(HELLO_LINES))
+    conn.sendall(b'{"cmd": "panel", "name": "settings", "open": true}\n')
+    assert json.loads(stream.readline()) == {
+        "ok": True,
+        "panel": "settings",
+        "open": True,
+    }
+    assert daemon.panel_open is True
+    conn.sendall(b'{"cmd": "panel", "name": "settings", "open": false}\n')
+    assert json.loads(stream.readline())["open"] is False
+    assert daemon.panel_open is False
     conn.close()
 
 

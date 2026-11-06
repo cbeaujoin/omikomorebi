@@ -71,6 +71,12 @@ Item {
   // Socket's connection signal fires while the Loader has not handed out
   // `.item` yet, so sending from the handler writes into nothing.
   property bool registered: false
+  // True once the deferred hello has gone out. A ctl line sent before it
+  // would make the daemon treat this connection as a one-shot ctl client.
+  property bool announced: false
+  // The panel state is replayed after hello, so a reconnect never loses it.
+  property string panelName: "settings"
+  property bool panelOpen: false
 
   signal moved(real x, real y)
   signal bubbleReceived(string text)
@@ -90,6 +96,8 @@ Item {
   // Settings card helpers: the daemon answers JSON on this same connection.
   function requestConfig() { return send(JSON.stringify({cmd: "config"})) }
   function setConfig(patch) { return send(JSON.stringify({cmd: "config set", patch: patch})) }
+  // Open Omarchy's menu on the default-agent rows; the pick is made there.
+  function pickAgent() { return send(JSON.stringify({cmd: "agent pick"})) }
   function setMuted(listen, voice) {
     const payload = {cmd: "mute"}
     if (listen !== undefined) payload.listen = listen
@@ -97,6 +105,14 @@ Item {
     return send(JSON.stringify(payload))
   }
   function setSize(size) { return send(JSON.stringify({cmd: "size", size: size})) }
+  function setPanel(name, open) {
+    root.panelName = String(name)
+    root.panelOpen = open === true
+    return root.announced ? root.flushPanel() : false
+  }
+  function flushPanel() {
+    return send(JSON.stringify({cmd: "panel", name: root.panelName, open: root.panelOpen}))
+  }
   function testVoice() { return send(JSON.stringify({cmd: "tts test"})) }
   function place(x, y) {
     return send(JSON.stringify({cmd: "place", x: Math.round(x), y: Math.round(y)}))
@@ -240,10 +256,14 @@ Item {
               // The overlay needs the config (and the onboarding flag) before
               // it can decide whether to open the first-run wizard.
               root.send(JSON.stringify({cmd: "config"}))
+              // Only now is this an avatar connection; replay the panel state.
+              root.announced = true
+              root.flushPanel()
             })
           }
         } else {
           root.registered = false
+          root.announced = false
           if (root.wanted) root.omiState = "offline"
         }
       }
@@ -275,6 +295,7 @@ Item {
     if (!wanted) {
       socketLoader.active = false
       root.registered = false
+      root.announced = false
       root.omiState = "offline"
       root.bubble = ""
     }

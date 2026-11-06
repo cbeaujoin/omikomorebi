@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../omi/Animations.js" as Animations
 
-// Omi's settings card, now in four short pages instead of one long scroll:
-// Look / Behavior / Voice / Media. It is still a pure view: it reads the
-// daemon's config and emits intents; nothing here writes files or talks to the
-// socket directly.
+// Omi's settings card: a section menu on the left (Look, Behavior, Voice,
+// Media, Agent, Animations, About) and the active section on the right, in
+// the style of the Hyprdrive panel. It is still a pure view: it reads the
+// daemon's config and emits intents; nothing here writes files or talks to
+// the socket directly.
 Item {
   id: root
 
@@ -26,8 +28,11 @@ Item {
   signal testVoice()
   signal testListen()
   signal chatReset()
+  signal pickAgent()
   signal voxtypeConfig()
   signal demoMotion()
+  signal playAnimation(string id, int times)
+  signal stopPlayback()
 
   readonly property string defaultAgentName: {
     const list = root.agents || []
@@ -40,26 +45,120 @@ Item {
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
-  property int tab: 0
   property bool pickerOpen: false
+
+  // The left-nav section and the animation preview (the old About picker).
+  property string section: "look"
+  property string previewMode: "omi"
+  property string version: ""
+  property string author: ""
+  function show(name) { root.section = String(name || "look") }
+
+  readonly property color dimInk: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+
+  // The left menu: id, label, Nerd Font glyph.
+  readonly property var navSections: [
+    { id: "look", title: "Look", glyph: "󰏘" },
+    { id: "behavior", title: "Behavior", glyph: "󰒓" },
+    { id: "voice", title: "Voice", glyph: "󰍬" },
+    { id: "media", title: "Media", glyph: "󰝚" },
+    { id: "agent", title: "Agent", glyph: "󰚩" },
+    { id: "animations", title: "Animations", glyph: "󰐊" },
+    { id: "about", title: "About", glyph: "󰋽" }
+  ]
+
+  // One list, two vocabularies: the ears take voxtype's code, the mouth the
+  // reply language's display name.
+  readonly property var languages: [
+    { code: "en", name: "English" },
+    { code: "fr", name: "Français" },
+    { code: "de", name: "Deutsch" },
+    { code: "es", name: "Español" },
+    { code: "it", name: "Italiano" },
+    { code: "pt", name: "Português" },
+    { code: "nl", name: "Nederlands" },
+    { code: "pl", name: "Polski" },
+    { code: "sv", name: "Svenska" },
+    { code: "da", name: "Dansk" },
+    { code: "fi", name: "Suomi" },
+    { code: "no", name: "Norsk" },
+    { code: "tr", name: "Türkçe" },
+    { code: "ru", name: "Русский" },
+    { code: "uk", name: "Українська" },
+    { code: "ar", name: "العربية" },
+    { code: "hi", name: "हिन्दी" },
+    { code: "zh", name: "中文" },
+    { code: "ja", name: "日本語" },
+    { code: "ko", name: "한국어" }
+  ]
+
+  function hearingLanguages() {
+    var out = [{ id: "", text: "Auto (voxtype's default)" }]
+    for (var i = 0; i < root.languages.length; i++) {
+      var l = root.languages[i]
+      out.push({ id: l.code, text: l.name + "  (" + l.code + ")" })
+    }
+    return out
+  }
+
+  function replyLanguages() {
+    var out = [{ id: "", text: "Match the user" }]
+    for (var i = 0; i < root.languages.length; i++)
+      out.push({ id: root.languages[i].name, text: root.languages[i].name })
+    return out
+  }
+
+  function languageIndex(list, value) {
+    for (var i = 0; i < list.length; i++)
+      if (String(list[i].id) === String(value)) return i
+    return 0
+  }
+
+  function animationOptions() {
+    var list = Animations.sorted()
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i]
+      out.push({ id: String(m.id), text: String(m.name) + (m.group ? "  ·  " + m.group : "") })
+    }
+    return out
+  }
+
+  function animationIndex() {
+    var opts = root.animationOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (String(opts[i].id) === root.previewMode) return i
+    return 0
+  }
 
   readonly property string inkSetting: String(cfg("ink", "theme"))
   readonly property bool inkIsHex: /^#[0-9a-fA-F]{6}$/.test(inkSetting)
   readonly property color inkColor: inkIsHex ? inkSetting : accent
 
   readonly property string positionHelp: {
-    const mode = String(cfg("position", "auto"))
-    if (mode === "corners") return "Corners: follow the active window's nearest free corner. Idle moves alternate with a free screen corner."
-    if (mode === "gaps") return "Gaps: park in the empty space between windows. When no gap fits, the floor takes over."
-    if (mode === "still") return "Still: never move on his own; only you move him."
-    return "Auto: perch on the active window's edges, then the floor. A window switch or cursor move follows within ~3 s."
+    const mode = String(cfg("position_mode", "smart_follow"))
+    if (mode === "window_corners") return "Window corners: follow the active window's nearest free corner."
+    if (mode === "screen_corners") return "Screen corners: live in the screen's free corners; idle moves step to the next corner clockwise."
+    if (mode === "screen_perimeter") return "Screen perimeter: patrol the screen's rim; idle moves step to the next stop clockwise."
+    if (mode === "whitespace") return "Whitespace: park in the empty space between windows; the floor takes over when no gap fits."
+    if (mode === "free_placement") return "Free placement: never move on his own; only you move him."
+    return "Smart follow: perch on the active window's edges, then the floor. Window switches and cursor moves follow within ~3 s."
   }
 
-  readonly property string dwellHelp: {
-    const seconds = Number(cfg("world_dwell", 20))
-    if (seconds >= 60) return "Calm: at most one idle wander a minute. Window switches and cursor moves still follow within ~3 s."
-    if (seconds <= 8) return "Energetic: at most one idle wander every 8 seconds. Follows still happen within ~3 s."
-    return "Normal: at most one idle wander every 20 seconds. Follows still happen within ~3 s."
+  readonly property string moveHelp: {
+    const profile = String(cfg("motion_profile", "normal"))
+    if (profile === "off") return "Off: no idle moves at all. Window switches and cursor moves still make him follow within ~3 s."
+    if (profile === "calm") return "Calm: at most one idle move a minute. Follows still happen within ~3 s."
+    if (profile === "energetic") return "Energetic: at most one idle move every 8 seconds. Follows still happen within ~3 s."
+    return "Normal: at most one idle move every 20 seconds. Follows still happen within ~3 s."
+  }
+
+  readonly property string activityHelp: {
+    const level = String(cfg("idle_activity", "balanced"))
+    if (level === "off") return "Off: no idle moods at all; he keeps his state face. Agent reactions still show."
+    if (level === "calm") return "Calm: only the calm moods (4 in the rotation). Agent reactions outside this level are skipped."
+    if (level === "lively") return "Lively: every rotatable mood (23 in the rotation), including the loud reactions."
+    return "Balanced: calm and balanced moods (13 in the rotation). Agent reactions outside this level are skipped."
   }
 
   function cfg(path, fallback) {
@@ -134,6 +233,117 @@ Item {
     }
   }
 
+  // A dropdown that draws its own list (a ComboBox popup could not carry its
+  // delegate model across this component boundary). `openDown` says which
+  // side of the control the list grows on.
+  component Select: Item {
+    id: sel
+    property var options: []
+    property int currentIndex: 0
+    property bool openDown: true
+    signal activated(int index)
+
+    readonly property string currentText: {
+      if (currentIndex < 0 || currentIndex >= options.length) return ""
+      return String(options[currentIndex].text || "")
+    }
+
+    height: root.buttonHeight + 4
+    width: 200
+
+    Rectangle {
+      anchors.fill: parent
+      radius: 6
+      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+      border.width: 1
+      border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+
+      Text {
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.right: arrow.left
+        anchors.rightMargin: 4
+        anchors.verticalCenter: parent.verticalCenter
+        text: sel.currentText
+        color: root.foreground
+        font.pixelSize: 11
+        elide: Text.ElideRight
+      }
+      Text {
+        id: arrow
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        text: "v"
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+        font.pixelSize: 9
+      }
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: popup.opened ? popup.close() : popup.open()
+      }
+    }
+
+    Popup {
+      id: popup
+      x: 0
+      y: sel.openDown ? sel.height + 2 : -height - 2
+      width: sel.width
+      height: Math.min(list.contentHeight + 8, 280)
+      padding: 4
+      background: Rectangle {
+        radius: 8
+        color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.99)
+        border.width: 1
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+      }
+      contentItem: ListView {
+        id: list
+        clip: true
+        model: sel.options
+        currentIndex: sel.currentIndex
+        boundsBehavior: Flickable.StopAtBounds
+        delegate: Item {
+          id: row
+          required property int index
+          required property var modelData
+          width: list.width
+          height: 26
+          Rectangle {
+            anchors.fill: parent
+            radius: 5
+            color: hover.hovered
+              ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18)
+              : (row.index === sel.currentIndex
+                 ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
+                 : "transparent")
+          }
+          Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.modelData ? String(row.modelData.text || "") : ""
+            color: row.index === sel.currentIndex ? root.accent : root.foreground
+            font.pixelSize: 11
+            elide: Text.ElideRight
+          }
+          HoverHandler { id: hover }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              sel.activated(row.index)
+              popup.close()
+            }
+          }
+        }
+      }
+    }
+  }
+
   Rectangle {
     anchors.fill: parent
     radius: 12
@@ -166,40 +376,115 @@ Item {
       }
     }
 
-    // ------------------------------------------------------------------ tabs
+    // ------------------------------------------------------------------ body
     Row {
-      id: tabs
+      id: body
       anchors.top: header.bottom
-      anchors.topMargin: 8
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.leftMargin: 16
-      anchors.rightMargin: 16
-      spacing: 6
-      Btn { label: "Look"; active: root.tab === 0; onClicked: root.tab = 0 }
-      Btn { label: "Behavior"; active: root.tab === 1; onClicked: root.tab = 1 }
-      Btn { label: "Voice"; active: root.tab === 2; onClicked: root.tab = 2 }
-      Btn { label: "Media"; active: root.tab === 3; onClicked: root.tab = 3 }
-      Btn { label: "Agent"; active: root.tab === 4; onClicked: root.tab = 4 }
-    }
-
-    // ----------------------------------------------------------------- pages
-    Item {
-      id: pages
-      anchors.top: tabs.bottom
       anchors.topMargin: 10
       anchors.left: parent.left
       anchors.right: parent.right
+      anchors.bottom: footer.top
       anchors.leftMargin: 16
       anchors.rightMargin: 16
-      anchors.bottom: footer.top
       anchors.bottomMargin: 8
+      spacing: 12
+
+      // The sections, on the left.
+      Column {
+        id: nav
+        width: 132
+        spacing: 2
+        Repeater {
+          model: root.navSections
+          Item {
+            id: navRow
+            required property var modelData
+            readonly property bool active: root.section === modelData.id
+            width: nav.width
+            height: 32
+
+            Rectangle {
+              anchors.fill: parent
+              radius: 8
+              color: navRow.active
+                ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+                : (navHover.hovered ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.05) : "transparent")
+              Behavior on color { ColorAnimation { duration: 120 } }
+
+              Rectangle {
+                visible: navRow.active
+                width: 3
+                height: parent.height * 0.5
+                radius: 1.5
+                anchors.left: parent.left
+                anchors.leftMargin: 3
+                anchors.verticalCenter: parent.verticalCenter
+                color: root.accent
+              }
+            }
+            Text {
+              anchors.left: parent.left
+              anchors.leftMargin: 16
+              anchors.verticalCenter: parent.verticalCenter
+              width: 16
+              horizontalAlignment: Text.AlignHCenter
+              text: navRow.modelData.glyph
+              color: navRow.active ? root.accent : root.dimInk
+              font.pixelSize: 14
+            }
+            Text {
+              anchors.left: parent.left
+              anchors.leftMargin: 40
+              anchors.right: parent.right
+              anchors.rightMargin: 8
+              anchors.verticalCenter: parent.verticalCenter
+              text: navRow.modelData.title
+              elide: Text.ElideRight
+              color: navRow.active ? root.foreground : root.dimInk
+              font.pixelSize: 12
+              font.weight: navRow.active ? Font.DemiBold : Font.Normal
+            }
+            HoverHandler { id: navHover }
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.section = navRow.modelData.id
+            }
+          }
+        }
+      }
+
+      // The active section, on the right, in its own scroll.
+      Rectangle {
+        id: contentBox
+        width: body.width - nav.width - body.spacing
+        height: body.height
+        radius: 10
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.035)
+        border.width: 1
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.08)
+        clip: true
+
+        Flickable {
+          id: contentScroll
+          anchors.fill: parent
+          anchors.margins: 12
+          clip: true
+          contentWidth: width
+          contentHeight: contentColumn.height
+          boundsBehavior: Flickable.StopAtBounds
+          ScrollBar.vertical: ScrollBar { width: 6; policy: ScrollBar.AsNeeded }
+
+          Column {
+            id: contentColumn
+            width: contentScroll.width - 8
+            spacing: root.rowGap
 
       // ----------------------------------------------------------------- look
       Column {
-        anchors.fill: parent
+        width: parent.width
         spacing: root.rowGap
-        visible: root.tab === 0
+        visible: root.section === "look"
 
         Section { text: "Ink"; width: parent.width }
         Row {
@@ -238,41 +523,57 @@ Item {
           Btn { label: "320"; active: Number(root.cfg("size", 240)) === 320; onClicked: root.sizeRequested(320) }
         }
 
-        Section { text: "Motion"; width: parent.width }
+        Section { text: "Motion style"; width: parent.width }
         Row {
           spacing: 6
           Btn {
             label: "on"
-            active: root.cfg("motion.on", true) === true
-            onClicked: root.patch(root.nested("motion.on", true))
+            active: root.cfg("motion_on", true) === true
+            onClicked: root.patch(root.nested("motion_on", true))
           }
           Btn {
             label: "off"
-            active: root.cfg("motion.on", true) === false
-            onClicked: root.patch(root.nested("motion.on", false))
+            active: root.cfg("motion_on", true) === false
+            onClicked: root.patch(root.nested("motion_on", false))
           }
         }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           Btn {
             label: "calm"
-            active: String(root.cfg("motion.style", "calm")) === "calm"
-            onClicked: root.patch(root.nested("motion.style", "calm"))
+            active: String(root.cfg("motion_style", "calm")) === "calm"
+            onClicked: root.patch(root.nested("motion_style", "calm"))
           }
           Btn {
             label: "bouncy"
-            active: String(root.cfg("motion.style", "calm")) === "bouncy"
-            onClicked: root.patch(root.nested("motion.style", "bouncy"))
+            active: String(root.cfg("motion_style", "calm")) === "bouncy"
+            onClicked: root.patch(root.nested("motion_style", "bouncy"))
           }
           Btn {
             label: "jelly"
-            active: String(root.cfg("motion.style", "calm")) === "jelly"
-            onClicked: root.patch(root.nested("motion.style", "jelly"))
+            active: String(root.cfg("motion_style", "calm")) === "jelly"
+            onClicked: root.patch(root.nested("motion_style", "jelly"))
           }
           Btn {
             label: "rolling"
-            active: String(root.cfg("motion.style", "calm")) === "rolling"
-            onClicked: root.patch(root.nested("motion.style", "rolling"))
+            active: String(root.cfg("motion_style", "calm")) === "rolling"
+            onClicked: root.patch(root.nested("motion_style", "rolling"))
+          }
+          Btn {
+            label: "teleport"
+            active: String(root.cfg("motion_style", "calm")) === "teleport"
+            onClicked: root.patch(root.nested("motion_style", "teleport"))
+          }
+          Btn {
+            label: "matrix"
+            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
+            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
+          }
+          Btn {
+            label: "particles"
+            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
+            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
           }
           Btn { label: "demo"; onClicked: root.demoMotion() }
         }
@@ -280,32 +581,43 @@ Item {
 
       // ------------------------------------------------------------- behavior
       Column {
-        anchors.fill: parent
+        width: parent.width
         spacing: root.rowGap
-        visible: root.tab === 1
+        visible: root.section === "behavior"
 
         Section { text: "Position"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           Btn {
-            label: "auto (windows)"
-            active: String(root.cfg("position", "auto")) === "auto"
-            onClicked: root.patch(root.nested("position", "auto"))
+            label: "smart follow"
+            active: String(root.cfg("position_mode", "smart_follow")) === "smart_follow"
+            onClicked: root.patch(root.nested("position_mode", "smart_follow"))
           }
           Btn {
-            label: "corners"
-            active: String(root.cfg("position", "auto")) === "corners"
-            onClicked: root.patch(root.nested("position", "corners"))
+            label: "window corners"
+            active: String(root.cfg("position_mode", "smart_follow")) === "window_corners"
+            onClicked: root.patch(root.nested("position_mode", "window_corners"))
           }
           Btn {
-            label: "gaps (free space)"
-            active: String(root.cfg("position", "auto")) === "gaps"
-            onClicked: root.patch(root.nested("position", "gaps"))
+            label: "screen corners"
+            active: String(root.cfg("position_mode", "smart_follow")) === "screen_corners"
+            onClicked: root.patch(root.nested("position_mode", "screen_corners"))
           }
           Btn {
-            label: "still"
-            active: String(root.cfg("position", "auto")) === "still"
-            onClicked: root.patch(root.nested("position", "still"))
+            label: "screen perimeter"
+            active: String(root.cfg("position_mode", "smart_follow")) === "screen_perimeter"
+            onClicked: root.patch(root.nested("position_mode", "screen_perimeter"))
+          }
+          Btn {
+            label: "whitespace parking"
+            active: String(root.cfg("position_mode", "smart_follow")) === "whitespace"
+            onClicked: root.patch(root.nested("position_mode", "whitespace"))
+          }
+          Btn {
+            label: "free placement"
+            active: String(root.cfg("position_mode", "smart_follow")) === "free_placement"
+            onClicked: root.patch(root.nested("position_mode", "free_placement"))
           }
         }
         Text {
@@ -316,40 +628,68 @@ Item {
           text: root.positionHelp
         }
 
-        Section { text: "Wander"; width: parent.width }
+        Section { text: "Roaming"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Wander lets Omi relocate while idle. The timeout is the minimum gap between those moves; half stay on the active window, half may wander. Switching windows or moving the cursor follows within ~3 s regardless, and he never moves asleep, talking, or with a bubble up."
+          text: "The minimum gap between Omi's own idle moves. Switching windows or moving the cursor still follows within ~3 s, even with roaming off."
         }
+        Flow {
+          width: parent.width
+          spacing: 6
+          Btn {
+            label: "off"
+            active: String(root.cfg("motion_profile", "normal")) === "off"
+            onClicked: root.patch(root.nested("motion_profile", "off"))
+          }
+          Btn {
+            label: "calm 60 s"
+            active: String(root.cfg("motion_profile", "normal")) === "calm"
+            onClicked: root.patch(root.nested("motion_profile", "calm"))
+          }
+          Btn {
+            label: "normal 20 s"
+            active: String(root.cfg("motion_profile", "normal")) === "normal"
+            onClicked: root.patch(root.nested("motion_profile", "normal"))
+          }
+          Btn {
+            label: "energetic 8 s"
+            active: String(root.cfg("motion_profile", "normal")) === "energetic"
+            onClicked: root.patch(root.nested("motion_profile", "energetic"))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: root.moveHelp
+        }
+
+        Section { text: "Idle mood"; width: parent.width }
         Row {
           spacing: 6
           Btn {
-            label: "on"
-            active: root.cfg("world", true) === true
-            onClicked: root.patch(root.nested("world", true))
-          }
-          Btn {
             label: "off"
-            active: root.cfg("world", true) === false
-            onClicked: root.patch(root.nested("world", false))
+            active: String(root.cfg("idle_activity", "balanced")) === "off"
+            onClicked: root.patch(root.nested("idle_activity", "off"))
           }
           Btn {
-            label: "60 s · calm"
-            active: Number(root.cfg("world_dwell", 20)) === 60
-            onClicked: root.patch(root.nested("world_dwell", 60))
+            label: "calm"
+            active: String(root.cfg("idle_activity", "balanced")) === "calm"
+            onClicked: root.patch(root.nested("idle_activity", "calm"))
           }
           Btn {
-            label: "20 s · normal"
-            active: Number(root.cfg("world_dwell", 20)) === 20
-            onClicked: root.patch(root.nested("world_dwell", 20))
+            label: "balanced"
+            active: String(root.cfg("idle_activity", "balanced")) === "balanced"
+            onClicked: root.patch(root.nested("idle_activity", "balanced"))
           }
           Btn {
-            label: "8 s · energetic"
-            active: Number(root.cfg("world_dwell", 20)) === 8
-            onClicked: root.patch(root.nested("world_dwell", 8))
+            label: "lively"
+            active: String(root.cfg("idle_activity", "balanced")) === "lively"
+            onClicked: root.patch(root.nested("idle_activity", "lively"))
           }
         }
         Text {
@@ -357,7 +697,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: root.dwellHelp
+          text: root.activityHelp
         }
 
         Section { text: "At startup"; width: parent.width }
@@ -386,9 +726,9 @@ Item {
 
       // ---------------------------------------------------------------- voice
       Column {
-        anchors.fill: parent
+        width: parent.width
         spacing: root.rowGap
-        visible: root.tab === 2
+        visible: root.section === "voice"
 
         Section { text: "Mutes"; width: parent.width }
         Row {
@@ -418,12 +758,6 @@ Item {
           Btn { label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
           Btn { label: "4 s"; active: Number(root.cfg("listen.seconds", 4)) === 4; onClicked: root.patch(root.nested("listen.seconds", 4)) }
           Btn { label: "8 s"; active: Number(root.cfg("listen.seconds", 4)) === 8; onClicked: root.patch(root.nested("listen.seconds", 8)) }
-          Field {
-            width: 90
-            text: String(root.cfg("listen.language", ""))
-            placeholderText: "lang (auto)"
-            onEditingFinished: root.patch(root.nested("listen.language", text.trim()))
-          }
           Btn { label: "listen now"; onClicked: root.testListen() }
 
           // Same microphone as the bar's Dictate indicator (Nerd Font glyph).
@@ -454,13 +788,29 @@ Item {
             }
           }
         }
+        Select {
+          width: parent.width
+          options: root.hearingLanguages()
+          currentIndex: root.languageIndex(root.hearingLanguages(), String(root.cfg("listen.language", "")))
+          openDown: true
+          onActivated: function (index) {
+            var opts = root.hearingLanguages()
+            if (index < 0 || index >= opts.length) return
+            root.patch(root.nested("listen.language", String(opts[index].id)))
+          }
+        }
 
         Section { text: "Reply language"; width: parent.width }
-        Field {
+        Select {
           width: parent.width
-          text: String(root.cfg("language", ""))
-          placeholderText: "e.g. Français (empty = match the user)"
-          onEditingFinished: root.patch(root.nested("language", text.trim()))
+          options: root.replyLanguages()
+          currentIndex: root.languageIndex(root.replyLanguages(), String(root.cfg("language", "")))
+          openDown: false
+          onActivated: function (index) {
+            var opts = root.replyLanguages()
+            if (index < 0 || index >= opts.length) return
+            root.patch(root.nested("language", String(opts[index].id)))
+          }
         }
 
         Section { text: "Always listen"; width: parent.width }
@@ -531,9 +881,9 @@ Item {
 
       // ---------------------------------------------------------------- media
       Column {
-        anchors.fill: parent
+        width: parent.width
         spacing: root.rowGap
-        visible: root.tab === 3
+        visible: root.section === "media"
 
         Section { text: "Music"; width: parent.width }
         Row {
@@ -573,9 +923,9 @@ Item {
 
       // ----------------------------------------------------------------- agent
       Column {
-        anchors.fill: parent
+        width: parent.width
         spacing: root.rowGap
-        visible: root.tab === 4
+        visible: root.section === "agent"
 
         Section { text: "Chat agent"; width: parent.width }
         Text {
@@ -586,12 +936,15 @@ Item {
           text: "Omarchy's default: "
                 + (root.defaultAgentName !== "" ? root.defaultAgentName : "none chosen")
         }
+        // No agent set yet (Omarchy has no default of its own): the pick
+        // happens in Omarchy's menu, and Omi adopts the choice when the
+        // next config fetch resolves it.
         Row {
           spacing: 6
+          visible: String(root.cfg("agent", "")) === ""
           Btn {
-            label: "system default"
-            active: String(root.cfg("agent", "")) === ""
-            onClicked: root.patch(root.nested("agent", ""))
+            label: "no agent — pick one"
+            onClicked: root.pickAgent()
           }
         }
         Flow {
@@ -613,7 +966,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Omi chats in his own session: OpenCode gets a dedicated \u201cOmi\u201d session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Greyed agents have no headless mode or are not installed."
+          text: "Omi chats in his own session: OpenCode gets a dedicated \u201cOmi\u201d session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, Omi takes Omarchy\u2019s default; after that he owns the choice. Greyed agents have no headless mode or are not installed."
         }
 
         Section { text: "Workspace"; width: parent.width }
@@ -633,6 +986,94 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
+        }
+      }
+
+      // -------------------------------------------------------------- animations
+      Column {
+        width: parent.width
+        spacing: root.rowGap
+        visible: root.section === "animations"
+
+        Section { text: "Animation library"; width: parent.width }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Pick an animation; Omi plays it on the desktop, not in this window."
+        }
+        Select {
+          width: parent.width
+          options: root.animationOptions()
+          currentIndex: root.animationIndex()
+          openDown: true
+          onActivated: function (index) {
+            var opts = root.animationOptions()
+            if (index < 0 || index >= opts.length) return
+            root.previewMode = String(opts[index].id)
+            root.playAnimation(root.previewMode, 3)
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.pixelSize: 10
+          text: Animations.label(root.previewMode)
+        }
+        Row {
+          spacing: 6
+          Btn { label: "play"; onClicked: root.playAnimation(root.previewMode, 3) }
+          Btn { label: "stop"; onClicked: root.stopPlayback() }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Play runs the selected animation three times on Omi, with a short gap between. Stop returns him to his current face. Omi is one colour: the ink chosen in Look."
+        }
+      }
+
+      // ------------------------------------------------------------------- about
+      Column {
+        width: parent.width
+        spacing: root.rowGap
+        visible: root.section === "about"
+
+        Section { text: "Omikomorebi"; width: parent.width }
+        Text {
+          width: parent.width
+          color: root.foreground
+          font.pixelSize: 13
+          font.bold: true
+          text: "Omikomorebi" + (root.version !== "" ? "  " + root.version : "")
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.pixelSize: 10
+          text: "Omi by " + (root.author !== "" ? root.author : "…") + "  ·  omi-kit"
+        }
+        Section { text: "Omi"; width: parent.width }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.foreground
+          font.pixelSize: 11
+          text: "Omi, the Omarchy mascot by Taha Hossein Nejad."
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "The character, the kit and this daemon are one plugin. Every face is drawn in the shell's own QML, in the ink chosen in Look."
+        }
+      }
+          }
         }
       }
     }

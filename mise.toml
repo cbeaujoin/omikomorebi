@@ -60,7 +60,7 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
 '''
 
 [tasks.kit]
-description = "Regenerate the QML kit data from vendor/omi-kit/omi.json"
+description = "Regenerate the kit runtime (omi-kit.js) from the authoring file (omi.json)"
 run = "node tools/build-kit.js"
 
 [tasks.check-kit]
@@ -68,7 +68,7 @@ description = "Check the shipped player against the kit's conformance data"
 run = "node tools/check-kit.js"
 
 [tasks.check]
-description = "Everything: the test suite, the marketplace gate, and the kit check"
+description = "Everything: the test suite, the marketplace gate, and the kit conformance check"
 depends = ["test", "gate", "check-kit"]
 run = "echo all green"
 

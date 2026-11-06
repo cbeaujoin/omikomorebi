@@ -1,6 +1,8 @@
-"""The desktop as Omi's stage.
+"""The desktop as Omi's world.
 
-`stage` reads it (Hyprland geometry through `hyprctl`), `position` decides
-where Omi sits, `motion` decides when he moves, and `behavior` reacts to what
-changed. `media` watches MPRIS and fullscreen separately.
+`hyprland` reads it, `position` is the position_modes layer (where Omi sits),
+`motion` is the motion_profile layer (when he moves on his own, and what
+follows), and `activity` is the idle_activity layer (which face he shows on
+his own). The motion_style transit itself lives in `Overlay.qml`. `media`
+watches MPRIS and fullscreen separately.
 """

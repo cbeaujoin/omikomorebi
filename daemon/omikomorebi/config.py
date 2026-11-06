@@ -3,6 +3,11 @@
 `~/.config/omikomorebi/config.json` (or `$XDG_CONFIG_HOME/omikomorebi/config.json`),
 owned by the daemon. The settings card is a pure view that emits patches over
 the socket, and ctl speaks the same dialect — everything lands in `update()`.
+
+The display settings are `position_mode` (where Omi sits), `idle_activity`
+(how lively the idle mood rotation is, or off), `motion_profile` (how often
+he moves on his own), and `motion_style` (the visual transit); the animation
+library itself is the kit. `motion_on` toggles that transit independently.
 """
 
 from __future__ import annotations
@@ -13,6 +18,17 @@ from pathlib import Path
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
 
+# The old position names, mapped to the six position modes.
+POSITION_ALIASES = {
+    "auto": "smart_follow",
+    "corners": "window_corners",
+    "gaps": "whitespace",
+    "still": "free_placement",
+}
+
+# The dwell each motion_profile stands for, used to read an old world_dwell.
+PROFILE_SECONDS = {"calm": 60.0, "normal": 20.0, "energetic": 8.0}
+
 
 def config_path() -> Path:
     root = os.environ.get("XDG_CONFIG_HOME")
@@ -22,11 +38,11 @@ def config_path() -> Path:
 
 DEFAULTS = {
     "tts": "off",  # off | piper | sovits
-    "world": True,  # perch on windows / the floor, react to windows
-    "world_dwell": 20.0,  # seconds between autonomous moves
     "size": 240,  # Omi's box, px (Overlay's omiSize)
-    # The chat panel's agent: "" follows Omarchy's default agent. The folder is
-    # Omi's own session home (OpenCode gets a dedicated session there).
+    # The chat panel's agent. "" means "not chosen yet": while Omarchy has a
+    # default agent, Omi adopts it here once on his first resolve, after which
+    # this is Omi's own choice. The folder is Omi's own session home (OpenCode
+    # gets a dedicated session there).
     "agent": "",
     "agent_dir": str(Path.home() / ".local/share/omikomorebi/agent"),
     # Omi's reply language (a display name, e.g. "Français"); empty means
@@ -41,13 +57,19 @@ DEFAULTS = {
     # Whether the agent's reply is voiced when a TTS provider is on and the
     # voice is not muted. The bubble always shows the reply.
     "reply": {"speak": True},
-    "motion": {"on": True, "speed": 1.0, "style": "calm"},
-    "position": "auto",  # auto | corners | gaps | still
+    # The five display layers, named as in the spec: where Omi sits, the
+    # idle state's animation pool, the cadence of his own moves, and the
+    # visual transit style (plus the old on/off switch for that transit).
+    "position_mode": "smart_follow",  # the six position modes
+    "idle_activity": "balanced",  # off | calm | balanced | lively
+    "motion_profile": "normal",  # off | calm | normal | energetic
+    "motion_style": "calm",  # calm | bouncy | jelly | rolling | teleport | matrix…
+    "motion_on": True,  # the visual transit animation, independent of the cadence
     "media": {
         "mute_voice": False,
         "mute_listen": False,
         "hide_video": True,  # hide for video and fullscreen windows
-        "animation": "party",  # the kit mode while music plays
+        "animation": "party",  # the kit face while music plays
     },
     "ink": "theme",  # "theme" or a color
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
@@ -55,22 +77,62 @@ DEFAULTS = {
 }
 
 
+def _nearest_profile(seconds) -> str:
+    """The motion_profile closest to an old `world_dwell` value."""
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return "normal"
+    return min(PROFILE_SECONDS, key=lambda name: abs(PROFILE_SECONDS[name] - value))
+
+
+def _migrate(stored: dict) -> dict:
+    """Translate a pre-layers settings file, once.
+
+    The read is pure, so the old keys simply stop being merged. A new key
+    that is already present always wins over a mapped legacy value.
+    """
+    migrated = dict(stored)
+    dwell = migrated.pop("world_dwell", None)
+    world = migrated.pop("world", None)
+    position = migrated.pop("position", None)
+    motion = migrated.pop("motion", None)
+
+    if position is not None and "position_mode" not in migrated:
+        migrated["position_mode"] = POSITION_ALIASES.get(str(position), "smart_follow")
+    if "motion_profile" not in migrated:
+        if world is False:
+            # The old `world` switch turned off autonomous moves; that is
+            # exactly what motion_profile "off" means today.
+            migrated["motion_profile"] = "off"
+        elif dwell is not None:
+            migrated["motion_profile"] = _nearest_profile(dwell)
+    if isinstance(motion, dict):
+        # The visual transit used to live in a nested object; `speed` was
+        # never read, so it is simply dropped.
+        if "motion_style" not in migrated and motion.get("style"):
+            migrated["motion_style"] = str(motion["style"])
+        if "motion_on" not in migrated and motion.get("on") is not None:
+            migrated["motion_on"] = bool(motion["on"])
+    return migrated
+
+
 def config() -> dict:
     merged = json.loads(json.dumps(DEFAULTS))
     try:
-        stored = json.loads(config_path().read_text())
+        raw = json.loads(config_path().read_text())
     except (OSError, ValueError):
         return merged
-    if not isinstance(stored, dict):
+    if not isinstance(raw, dict):
         return merged
-    for key, value in stored.items():
+    for key, value in _migrate(raw).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
         else:
             merged[key] = value
     # An existing install predates the wizard; only a file written by this
     # version (which always carries the flag) can be "setup pending".
-    if "onboarded" not in stored and stored:
+    if "onboarded" not in raw and raw:
         merged["onboarded"] = True
     return merged
 
@@ -78,7 +140,9 @@ def config() -> dict:
 def save(settings: dict) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(settings, indent=2) + "\n")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(settings, indent=2) + "\n")
+    os.replace(tmp, path)
 
 
 def update(patch: dict) -> dict:
@@ -100,10 +164,6 @@ def set_provider(name: str) -> dict:
     current["tts"] = name
     save(current)
     return current
-
-
-def set_world(on: bool) -> dict:
-    return update({"world": bool(on)})
 
 
 def enabled() -> bool:

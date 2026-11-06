@@ -111,6 +111,26 @@ def test_config_set_rejects_a_non_object_patch(d):
     }
 
 
+def test_config_set_rejects_an_unknown_key(d):
+    """A typo is an error, not a silent setting nothing reads."""
+    assert call(d, {"cmd": "config set", "patch": {"wobble": 3}}) == {
+        "ok": False,
+        "error": "unknown setting 'wobble'",
+    }
+    assert "wobble" not in config.config()
+
+
+def test_config_set_refuses_the_companion_owned_keys(d):
+    assert call(d, {"cmd": "config set", "patch": {"agent_dir": "/tmp/x"}}) == {
+        "ok": False,
+        "error": "setting 'agent_dir' is read-only",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"onboarded": False}}) == {
+        "ok": False,
+        "error": "setting 'onboarded' is read-only",
+    }
+
+
 def test_mute_updates_the_config_and_pushes(d):
     reply = call(d, {"cmd": "mute", "listen": True, "voice": True})
     assert reply["ok"] is True
@@ -133,8 +153,7 @@ def test_mute_during_sleep_reports_the_effective_and_survives_the_wake(d):
 def test_place_adopts_the_spot_and_echoes_it(d):
     reply = call(d, {"cmd": "place", "x": 111, "y": 222})
     assert reply == {"ok": True, "x": 111, "y": 222}
-    assert d.last_move == (111, 222)
-    assert d._world_spot == (111, 222)
+    assert d.motion.spot == (111, 222)
     assert "move 111 222" in d.pushes
 
 
@@ -161,12 +180,6 @@ def test_tts_validates_the_provider(d):
     }
     assert call(d, {"cmd": "tts", "provider": "piper"}) == {"ok": True, "tts": "piper"}
     assert config.config()["tts"] == "piper"
-
-
-def test_world_toggles_the_setting(d):
-    assert call(d, {"cmd": "world", "enabled": False}) == {"ok": True, "world": False}
-    assert config.config()["world"] is False
-    assert call(d, {"cmd": "world", "enabled": True}) == {"ok": True, "world": True}
 
 
 def test_set_moves_to_a_valid_state(d):
@@ -204,10 +217,25 @@ def test_status_reports_the_fresh_daemon(d):
         "position": None,
         "media": "none",
         "vanish": False,
-        "motion": "calm",
-        "placement": "auto",
+        "motion_style": "calm",
+        "position_mode": "smart_follow",
         "turns": 0,
     }
+
+
+def test_panel_pauses_and_resumes(d):
+    assert call(d, {"cmd": "panel", "name": "settings", "open": True}) == {
+        "ok": True,
+        "panel": "settings",
+        "open": True,
+    }
+    assert d.panel_open is True
+    assert call(d, {"cmd": "panel", "name": "settings", "open": False}) == {
+        "ok": True,
+        "panel": "settings",
+        "open": False,
+    }
+    assert d.panel_open is False
 
 
 def test_backend_reports_no_resolution(d):
@@ -262,6 +290,71 @@ def test_ask_delivers_the_agent_envelope(d, monkeypatch):
         "expression": "speaking",
     }
     assert "mood wink" in d.pushes
+
+
+def test_ask_keeps_a_sleeping_expression_asleep(d, monkeypatch):
+    """The agent puts him to sleep during the turn; delivering the answer
+    must not wake him back up on the way out."""
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": '{"bubble":"Zzz…","expression":"sleeping"}',
+            "sent": True,
+        },
+    )
+    reply = call(d, {"cmd": "ask", "text": "go to sleep"})
+    assert reply["expression"] == "sleeping"
+    assert d.state == "sleeping"
+    assert "state sleeping" in d.pushes
+
+
+def test_ask_drops_a_mood_the_activity_level_does_not_allow(d, monkeypatch):
+    config.update({"idle_activity": "calm"})
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": '{"bubble":"hi","mood":"laughing"}',
+            "sent": True,
+        },
+    )
+    reply = call(d, {"cmd": "ask", "text": "hey"})
+    assert reply["mood"] == "laughing"  # the model's answer is still reported
+    assert "mood laughing" not in d.pushes  # but the face refuses it
+
+
+def test_ask_shows_a_mood_the_activity_level_allows(d, monkeypatch):
+    config.update({"idle_activity": "calm"})
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": '{"bubble":"hi","mood":"wink"}',
+            "sent": True,
+        },
+    )
+    call(d, {"cmd": "ask", "text": "hey"})
+    assert "mood wink" in d.pushes
+
+
+def test_ask_keeps_reactions_when_idle_moods_are_off(d, monkeypatch):
+    # "Off" silences Omi's own rotation, not an explicit reaction.
+    config.update({"idle_activity": "off"})
+    monkeypatch.setattr(
+        commands.agentchat,
+        "ask",
+        lambda text, **kwargs: {
+            "ok": True,
+            "text": '{"bubble":"hi","mood":"laughing"}',
+            "sent": True,
+        },
+    )
+    call(d, {"cmd": "ask", "text": "hey"})
+    assert "mood laughing" in d.pushes
 
 
 def test_ask_falls_back_to_plain_when_the_agent_ignores_the_format(d, monkeypatch):
@@ -401,12 +494,24 @@ def test_chat_reset_starts_a_fresh_session(d, monkeypatch):
     }
 
 
-def test_config_replies_carry_the_agent_catalogue(d, monkeypatch):
+def test_config_replies_carry_the_agent_catalogue(d, monkeypatch, sandbox):
+    # A minimal menu keeps the roster (and the one-time adoption) hermetic.
+    base = sandbox / "omarchy-share"
+    (base / "default" / "omarchy").mkdir(parents=True)
+    (base / "default" / "omarchy" / "omarchy-menu.jsonc").write_text(
+        '{"setup.default.agent.opencode": {"label": "OpenCode"},'
+        ' "setup.default.agent.claude": {"label": "Claude"}}\n'
+    )
+    monkeypatch.setenv("OMARCHY_PATH", str(base))
     monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
     reply = call(d, {"cmd": "config"})
-    assert reply["config"]["agent"] == ""  # the setting follows the system default
-    default = [row for row in reply["agents"] if row["default"]]
-    assert default and default[0]["id"] == "opencode"
+    # The empty agent setting is "not chosen yet": the first config reply
+    # adopts the system default into Omi's own config and reports it.
+    assert reply["config"]["agent"] == "opencode"
+    by_id = {row["id"]: row for row in reply["agents"]}
+    assert by_id["opencode"]["default"] is True
+    assert by_id["opencode"]["selected"] is True
+    assert by_id["claude"]["selected"] is False
     assert all(
         {"id", "name", "installed", "drivable", "default", "selected"} <= set(row)
         for row in reply["agents"]

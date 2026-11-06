@@ -1,20 +1,16 @@
-"""Gaps: park in the empty space between the windows.
+"""Whitespace: park in the empty space between the windows.
 
 Every maximal empty rectangle that can hold the box is a candidate. Inside
-the winning rectangle Omi sits at `current` clamped into it, so he stays
-put while his gap still fits; the rectangle closest to him wins, the biggest
-gap breaking ties, and a gap whose anchor covers the cursor loses to any
-clean one. When no gap is big enough, the shared floor takes over.
+the winning rectangle Omi sits at `current` clamped into it, so he stays put
+while his gap still fits; the rectangle closest to him wins, the biggest gap
+breaking ties, and a gap whose anchor covers the cursor loses to any clean
+one. A tick re-runs the same choice, so a parked Omi stays parked.
 """
 
 from __future__ import annotations
 
-from ..stage import inside
+from ..hyprland import BAR, inside
 from . import common
-
-# The shell bar's height: the very top of the screen is not free (see
-# common.clamp, which keeps the box below it).
-BAR = 52
 
 
 def _obstacles(
@@ -75,7 +71,7 @@ def _gaps(
     return gaps
 
 
-def sticky(
+def _best(
     active: dict,
     box: int,
     mx: int,
@@ -84,7 +80,7 @@ def sticky(
     mh: int,
     others: list[dict],
     cursor: tuple[int, int] | None,
-    current: tuple[int, int] | None = None,
+    current: tuple[int, int] | None,
 ) -> tuple[int, int] | None:
     gaps = _gaps(_obstacles(others, mx, my, mw, mh), mx, my, mw, mh, box)
     if not gaps:
@@ -109,3 +105,31 @@ def sticky(
         if best is None or score < best[0]:
             best = (score, (x, y))
     return best[1] if best else None
+
+
+def spot(
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+    others: list[dict],
+    cursor: tuple[int, int] | None,
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    return _best(active, box, mx, my, mw, mh, others, cursor, current)
+
+
+def tick(
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+    others: list[dict],
+    cursor: tuple[int, int] | None,
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    return _best(active, box, mx, my, mw, mh, others, cursor, current)

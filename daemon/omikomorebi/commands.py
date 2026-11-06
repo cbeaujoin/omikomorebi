@@ -9,8 +9,8 @@ whole surface, and `handle` is the only entry point.
 from __future__ import annotations
 
 import json
+import subprocess
 import threading
-import time
 
 from . import schema
 from .chat import agentchat, agents
@@ -36,28 +36,72 @@ def _say(daemon, message: dict) -> dict:
 
 def _config(daemon, message: dict) -> dict:
     settings = configmod.config()
+    return _config_reply(settings)
+
+
+def _config_reply(settings: dict) -> dict:
+    """The config and the agent list, adoption-aware.
+
+    Building the catalogue resolves the agent, and resolving an empty
+    setting adopts Omarchy's default into the config — so when the copy we
+    were handed predates that write, report what actually landed instead.
+    """
+    before = str(settings.get("agent") or "")
+    catalogue = agents.catalogue(before)
+    if before == "":
+        settings = configmod.config()
     return {
         "ok": True,
         "config": settings,
-        "agents": agents.catalogue(str(settings.get("agent") or "")),
+        "agents": catalogue,
     }
+
+
+# Everything in DEFAULTS may be patched, except the two keys that belong to
+# the companion itself: the agent's folder and the first-run flag.
+_READ_ONLY = ("agent_dir", "onboarded")
 
 
 def _config_set(daemon, message: dict) -> dict:
     patch = message.get("patch")
     if not isinstance(patch, dict):
         return {"ok": False, "error": "patch must be an object"}
+    # Reject a typo instead of storing a key nothing reads (the agent speaks
+    # this dialect too; a silent no-op would look like success).
+    unknown = sorted(key for key in patch if key not in configmod.DEFAULTS)
+    if unknown:
+        return {"ok": False, "error": f"unknown setting {unknown[0]!r}"}
+    read_only = sorted(key for key in patch if key in _READ_ONLY)
+    if read_only:
+        return {"ok": False, "error": f"setting {read_only[0]!r} is read-only"}
     settings = configmod.update(patch)
     daemon._apply_config(settings)
     # Editing never wakes: a sleeping Omi stays asleep while the settings
     # window is open (the gear is a face the QML side draws, not a state),
     # so closing the window returns to the sleeping face. Only a real turn
     # (ask, a successful listen) wakes him.
-    return {
-        "ok": True,
-        "config": settings,
-        "agents": agents.catalogue(str(settings.get("agent") or "")),
-    }
+    return _config_reply(settings)
+
+
+def _agent_pick(daemon, message: dict) -> dict:
+    """Open Omarchy's menu on the default-agent rows: the pick is made there.
+
+    The menu runs in the shell, outside the daemon, and its action writes
+    Omarchy's own default. Omi adopts it on his next resolve (his setting is
+    still empty), so the settings card polls the config while the agent is
+    unset and the pick lands without a restart.
+    """
+    try:
+        result = subprocess.run(
+            ["omarchy-menu", "summon", "setup.default.agent"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"ok": False, "error": f"cannot open the agent pick: {error}"}
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        return {"ok": False, "error": f"agent pick failed: {detail}"}
+    return {"ok": True}
 
 
 def _mute(daemon, message: dict) -> dict:
@@ -76,15 +120,13 @@ def _mute(daemon, message: dict) -> dict:
 
 
 def _place(daemon, message: dict) -> dict:
-    # The user dragged Omi there: adopt that spot, so the world does not
-    # yank him back on its next dwell tick.
+    # The user dragged Omi there: adopt that spot, so the motion layer does
+    # not yank him back on its next tick.
     try:
         x, y = int(message.get("x")), int(message.get("y"))
     except (TypeError, ValueError):
         return {"ok": False, "error": "place needs integer x and y"}
-    daemon.last_move = (x, y)
-    daemon._world_spot = (x, y)
-    daemon._world_move_at = time.time()
+    daemon.motion.on_move(x, y)
     # Echo the spot so an external caller (a script, a future layout
     # command) can put Omi somewhere without a drag. The overlay's own
     # drag release sends the same coordinates, so this is a no-op there.
@@ -129,13 +171,20 @@ def _status(daemon, message: dict) -> dict:
         "tts": settings.get("tts", "off"),
         "size": int(settings.get("size") or 240),
         "muted": daemon.effective_muted(),
-        "position": list(daemon.last_move) if daemon.last_move else None,
+        "position": list(daemon.motion.spot) if daemon.motion.spot else None,
         "media": daemon.media,
         "vanish": daemon.vanish,
-        "motion": (settings.get("motion") or {}).get("style", "calm"),
-        "placement": settings.get("position", "auto"),
+        "motion_style": settings.get("motion_style", "calm"),
+        "position_mode": settings.get("position_mode", "smart_follow"),
         "turns": daemon.turns,
     }
+
+
+def _panel(daemon, message: dict) -> dict:
+    """An overlay panel opened or closed: pause autonomous life while it is up."""
+    name = str(message.get("name") or "settings")
+    daemon.set_panel(name, bool(message.get("open")))
+    return {"ok": True, "panel": name, "open": daemon.has_panel(name)}
 
 
 def _cancel(daemon, message: dict) -> dict:
@@ -145,16 +194,11 @@ def _cancel(daemon, message: dict) -> dict:
     return {"ok": True}
 
 
-def _world(daemon, message: dict) -> dict:
-    settings = configmod.set_world(bool(message.get("enabled")))
-    return {"ok": True, "world": settings.get("world")}
-
-
 def _size(daemon, message: dict) -> dict:
     size = max(120, min(480, int(message.get("size") or 240)))
     configmod.update({"size": size})
     daemon.push(f"size {size}")
-    daemon._world_move_at = 0.0
+    daemon.motion.reset_dwell()
     return {"ok": True, "size": size}
 
 
@@ -196,6 +240,7 @@ _VERBS = {
     "say": _say,
     "config": _config,
     "config set": _config_set,
+    "agent pick": _agent_pick,
     "mute": _mute,
     "place": _place,
     "chat": _chat,
@@ -203,7 +248,7 @@ _VERBS = {
     "tts test": _tts_test,
     "status": _status,
     "cancel": _cancel,
-    "world": _world,
+    "panel": _panel,
     "size": _size,
     "tts": _tts,
     "reset": _clear,

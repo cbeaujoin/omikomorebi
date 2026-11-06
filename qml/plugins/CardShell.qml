@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// The shell shared by the three keyboard panels (settings, about, chat): one
+// The shell shared by the keyboard panels (settings, chat): one
 // overlay-layer PanelWindow that can take keyboard focus without swallowing
 // the pointer.
 //

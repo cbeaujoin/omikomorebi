@@ -5,11 +5,11 @@
 
      const omi = new Omi(canvas, kit);    // kit = the parsed omi.json
      omi.set("thinking");                 // morph there from wherever Omi is
-     omi.set("idle", { instant: true });  // or jump
-     omi.set("idle", { since: 1767225600000 });  // a change made at that
+     omi.set("omi", { instant: true });  // or jump
+     omi.set("omi", { since: 1767225600000 });  // a change made at that
                                           // Unix time (ms): shared state
      omi.on("settled", () => …);          // a morph landed
-     omi.loopSeconds("idle");             // 4: how long until every piece of
+     omi.loopSeconds("omi");            // 4: how long until every piece of
                                           // a mode has played its loop once
      omi.look(0, -1);                     // the eyes look up, on top of any
                                           // mode; omi.look(0, 0) looks ahead
@@ -18,6 +18,8 @@
      omi.kind("success");                 // "reaction" (or "state")
      omi.label("thinking");               // "Omi is thinking": what a screen
                                           // reader says for the mode
+     omi.body();                          // the body bob at the current time,
+                                          // for an overlay in kit coordinates
 
    Options (also settable later as properties):
      color        fill color; null follows the canvas's CSS `color`
@@ -197,17 +199,17 @@ var Omi = (function () {
     constructor(kit) {
       const m = kit.morph;
       this.reach2 = m.splitReach ** 2;
-      this.penalty = m.rolePenalty ** 2;
-      this.roleIx = fromEntries(kit.roles.map((r, i) => [r, i]));
-      // the logo itself: the plain "logo" mode
-      const plain = kit.modes.find((d) => d.id === "logo");
+      this.penalty = m.partPenalty ** 2;
+      this.partIx = fromEntries(kit.parts.map((r, i) => [r, i]));
+      // the logo itself: the plain "logo" face
+      const plain = kit.faces.find((d) => d.id === "logo");
       this.logo = plain ? plain.pieces : [];
     }
-    rolePenalty(a, b) {
-      if (a.role === b.role) return 0;
+    partPenalty(a, b) {
+      if (a.part === b.part) return 0;
       if (
-        (a.role === "frame" && FACE.has(b.role)) ||
-        (b.role === "frame" && FACE.has(a.role))
+        (a.part === "frame" && FACE.has(b.part)) ||
+        (b.part === "frame" && FACE.has(a.part))
       )
         return BAN;
       return this.penalty;
@@ -249,13 +251,13 @@ var Omi = (function () {
       return out;
     }
     // A number that is equal for two rects in the same place, of the same
-    // size and role (half-unit precision).
+    // size and part (half-unit precision).
     key(r, dx = 0, dy = 0) {
       const q = (v) => Math.round(v * 2) + 4096;
       return (
         (((q(r.x + dx) * 8192 + q(r.y + dy)) * 4096 + q(r.w)) * 4096 + q(r.h)) *
           8 +
-        (this.roleIx[r.role] || 0)
+        (this.partIx[r.part] || 0)
       );
     }
     nearest(r, list) {
@@ -263,7 +265,7 @@ var Omi = (function () {
         k = Infinity,
         score = Infinity;
       for (const c of list) {
-        const pen = this.rolePenalty(r, c);
+        const pen = this.partPenalty(r, c);
         if (pen >= BAN) continue;
         const d = dist2(r, c);
         if (d + pen < score) ((score = d + pen), (k = d), (best = c));
@@ -294,12 +296,12 @@ var Omi = (function () {
           }
           return n;
         };
-        // offsets proposed by same-size, same-role pairs
+        // offsets proposed by same-size, same-part pairs
         const votes = new Map();
         for (const s of S)
           for (const d of D) {
             if (
-              s.role !== d.role ||
+              s.part !== d.part ||
               Math.abs(s.w - d.w) > 0.5 ||
               Math.abs(s.h - d.h) > 0.5
             )
@@ -344,11 +346,11 @@ var Omi = (function () {
         if (!shared) break;
       }
       // 2. The rest travel to their cheapest partner, by distance, size and
-      //    role. Frame and face never pair.
+      //    part. Frame and face never pair.
       const cost = (a, b) =>
         dist2(a, b) +
         0.5 * ((a.w - b.w) ** 2 + (a.h - b.h) ** 2) +
-        this.rolePenalty(a, b);
+        this.partPenalty(a, b);
       const rowsSrc = S.length <= D.length,
         R = rowsSrc ? S : D,
         C = rowsSrc ? D : S,
@@ -357,7 +359,7 @@ var Omi = (function () {
       if (R.length && C.length) {
         const match = assign(R.map((r) => C.map((c) => cost(r, c))));
         match.forEach((j, i) => {
-          if (j < 0 || this.rolePenalty(R[i], C[j]) >= BAN) return;
+          if (j < 0 || this.partPenalty(R[i], C[j]) >= BAN) return;
           const a = rowsSrc ? R[i] : C[j],
             b = rowsSrc ? C[j] : R[i];
           steps.push({ a, b });
@@ -373,13 +375,13 @@ var Omi = (function () {
         const n = this.nearest(d, S);
         steps.push(
           n.k < this.reach2
-            ? { a: Object.assign({}, n.c, { role: d.role }), b: d }
+            ? { a: Object.assign({}, n.c, { part: d.part }), b: d }
             : {
                 a: Object.assign({}, center(d), {
                   w: 0,
                   h: 0,
                   o: 0,
-                  role: d.role,
+                  part: d.part,
                 }),
                 b: d,
                 pop: true,
@@ -417,15 +419,14 @@ var Omi = (function () {
   class Omi {
     constructor(canvas, kit, opts = {}) {
       this._listeners = {};
-      if (!kit || kit.format !== "omi-kit" || kit.version !== 1)
-        throw new Error("Omi: expected an Omi kit, format version 1");
+      if (!kit) throw new Error("Omi: expected an Omi kit");
       this.canvas = canvas;
       this.ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
       this.kit = kit;
       this.anims = {};
       for (const [k, a] of Object.entries(kit.animations))
         this.anims[k] = prepare(Object.assign({}, a));
-      this.modes = fromEntries(kit.modes.map((m) => [m.id, m]));
+      this.faces = fromEntries(kit.faces.map((m) => [m.id, m]));
       this.planner = new Planner(kit);
       this.morphEase = bezier(kit.morph.ease);
       // Gaze: where the eyes look, on top of the mode (look()). Optional in
@@ -441,7 +442,7 @@ var Omi = (function () {
       this._bodyMotion = opts.bodyMotion ?? true;
       this.even = opts.even ?? true;
       this._label = opts.label ?? true;
-      this.mode = this.modes[opts.mode] ? opts.mode : "logo";
+      this.mode = this.faces[opts.mode] ? opts.mode : "logo";
       this.name();
       this.t = 0; // seconds into the current mode's loops
       this.morph = null;
@@ -508,7 +509,7 @@ var Omi = (function () {
        state protocol): the morph is that far along already, or has landed
        and its loops are that far in, so every app shows the same frame. */
     set(id, { instant = false, since = null } = {}) {
-      const mode = this.modes[id];
+      const mode = this.faces[id];
       if (!mode) throw new Error(`Omi: no mode "${id}"`);
       const late =
           since == null
@@ -588,7 +589,7 @@ var Omi = (function () {
        mode. For tours and demos: show a mode at least this long after its
        morph lands. */
     loopSeconds(id) {
-      const mode = this.modes[id];
+      const mode = this.faces[id];
       if (!mode) return 0;
       const A = this.kit.animations,
         scale = this._restScale();
@@ -610,7 +611,7 @@ var Omi = (function () {
 
     /* Gaze. look(dx, dy) turns the eyes toward a direction, each axis -1..1
        (dx right, dy down), eased over the kit's gaze.duration from wherever
-       they are. It moves the pieces whose role is in gaze.roles by
+       they are. It moves the pieces whose part is in gaze.parts by
        gaze.reach grid units at full tilt, on top of any mode, its loops and
        morphs included. look(0, 0) looks straight ahead again. */
     look(dx, dy) {
@@ -633,7 +634,7 @@ var Omi = (function () {
     get gazing() {
       return this._gaze.p < 1;
     }
-    // Moves the gaze roles' rects by the current gaze, kept inside
+    // Moves the gaze parts' rects by the current gaze, kept inside
     // gaze.inside: over the gazing rects that fit in the box on an axis, the
     // move is at most the smallest room on the far side and at least the
     // largest on the near side; limits that cross mean no room on that axis.
@@ -642,7 +643,7 @@ var Omi = (function () {
       if (!G) return list;
       const [gx, gy] = this.gaze();
       if (!gx && !gy) return list;
-      const eyes = list.filter((r) => G.roles.indexOf(r.role) >= 0);
+      const eyes = list.filter((r) => G.parts.indexOf(r.part) >= 0);
       if (!eyes.length) return list;
       const room = (d, lo, hi, at, size) => {
         if (!G.inside) return d;
@@ -661,7 +662,7 @@ var Omi = (function () {
         dy = room(gy * G.reach[1], by, by + bh, "y", "h");
       if (!dx && !dy) return list;
       return list.map((r) =>
-        G.roles.indexOf(r.role) >= 0
+        G.parts.indexOf(r.part) >= 0
           ? Object.assign({}, r, { x: r.x + dx, y: r.y + dy })
           : r,
       );
@@ -671,7 +672,7 @@ var Omi = (function () {
        thinking"): its label, or its name in a kit without labels. Give it
        to your toolkit as the picture's accessible name. */
     label(id) {
-      const mode = this.modes[id];
+      const mode = this.faces[id];
       return mode ? mode.label || mode.name || id : "";
     }
     // On a page, the canvas says what Omi is doing (unless `label` is off).
@@ -684,7 +685,7 @@ var Omi = (function () {
 
     /* A mode's kind, "state" or "reaction", from the kit. */
     kind(id) {
-      const mode = this.modes[id];
+      const mode = this.faces[id];
       return mode && mode.kind === "reaction" ? "reaction" : "state";
     }
 
@@ -692,9 +693,33 @@ var Omi = (function () {
        seconds: its `hold`, or its loop time kept between 1.2 and 2.5 s. Add
        the morph time (duration + stagger) to time the whole reaction. */
     hold(id) {
-      const mode = this.modes[id];
+      const mode = this.faces[id];
       if (mode && typeof mode.hold === "number") return mode.hold;
       return Math.min(2.5, Math.max(1.2, this.loopSeconds(id)));
+    }
+
+    /* The body animation at the current time, for an overlay drawn in kit
+       coordinates: the face's bounds center and the translate/scale every
+       piece gets. Identity when the face has no body track or bodyMotion is
+       off. */
+    body() {
+      const mode = this.faces[this.mode],
+        b = mode ? mode.bounds : [0, 0, 300, 300],
+        out = {
+          tx: 0,
+          ty: 0,
+          sx: 1,
+          sy: 1,
+          cx: b[0] + b[2] / 2,
+          cy: b[1] + b[3] / 2,
+        };
+      if (!mode || !this._bodyMotion || !mode.anim) return out;
+      const m = look(this.anims[mode.anim], this.t, {}, this._restScale());
+      out.tx = m.tx;
+      out.ty = m.ty;
+      out.sx = m.sx;
+      out.sy = m.sy;
+      return out;
     }
 
     // The rects of a mode t seconds into its loops (t = 0: at rest).
@@ -728,7 +753,7 @@ var Omi = (function () {
           w,
           h,
           o: (p.opacity ?? 1) * m.op,
-          role: p.role,
+          part: p.part,
         };
         if (p.clip && win) {
           if (layer) ((r.x += layer.tx), (r.y += layer.ty));
@@ -753,10 +778,10 @@ var Omi = (function () {
     rawRects() {
       if (this.morph)
         return this.morph.steps.map((s) =>
-          Object.assign({}, s.now, { role: s.b.role || s.a.role }),
+          Object.assign({}, s.now, { part: s.b.part || s.a.part }),
         );
       return this.modeRects(
-        this.modes[this.mode],
+        this.faces[this.mode],
         this._animate ? this.t : 0,
       ).filter((r) => r.o > 0.001);
     }
