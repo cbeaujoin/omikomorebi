@@ -1,4 +1,4 @@
-"""The daemon's background loops: activity, the world, always-listen, media.
+"""The daemon's background loops: activity, the desktop, always-listen, media.
 
 Plain functions of the daemon rather than methods: the server owns the socket
 and the shared state, these own the clocks. Each runs in its own thread,
@@ -24,7 +24,7 @@ def activity_loop(daemon) -> None:
     """Rotate Omi's idle moods; sleeping stays quiet.
 
     Its own clock, unconditional: the mood rotation is not tied to Hyprland
-    or to the world's 2 s cadence.
+    or to the desktop's 2 s cadence.
     """
     while not daemon.stop_event.is_set():
         try:
@@ -71,10 +71,10 @@ def gaze_loop(daemon) -> None:
         daemon.stop_event.wait(0.25)
 
 
-# ---------------------------------------------------------------------- world
+# -------------------------------------------------------------------- desktop
 
 
-def world_loop(daemon) -> None:
+def desktop_loop(daemon) -> None:
     """Watch the desktop and let the roaming policy move Omi.
 
     The clock owns only the cadence. The placement layer answers where the
@@ -85,8 +85,8 @@ def world_loop(daemon) -> None:
     while not daemon.stop_event.is_set():
         try:
             snap = hyprland.snapshot()
-        except Exception as error:  # noqa: BLE001 - the world is optional
-            print(f"omikomorebi: world stopped ({error})", flush=True)
+        except Exception as error:  # noqa: BLE001 - the desktop is optional
+            print(f"omikomorebi: desktop loop stopped ({error})", flush=True)
             return
         settings = config.config()
         entry = placement.get(str(settings.get("position_mode") or "smart_follow"))

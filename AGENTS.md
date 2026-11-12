@@ -143,7 +143,7 @@ Editing the checkout does **not** change the running shell until
 2. Add it to `PLACEMENTS` in `placement/__init__.py`.
 3. Add the button in the Movement section of `SettingsCard.qml`, and the wizard
    option in `SetupCard.qml` if it is a first-run choice.
-4. Add pins to `daemon/tests/test_world.py` for the candidate order, the
+4. Add pins to `daemon/tests/test_desktop.py` for the candidate order, the
    follow, and the roam.
 5. A place owns only its ordered candidates. **Do not** add a `tick()` or a
    shared wander fallback; `roaming.py` owns every move decision.
@@ -280,4 +280,4 @@ Editing the checkout does **not** change the running shell until
 - `tools/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings
   search index and the anchor checks.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
-  4 Hz) next to the world, activity, media and listen loops.
+  4 Hz) next to the desktop, activity, media and listen loops.

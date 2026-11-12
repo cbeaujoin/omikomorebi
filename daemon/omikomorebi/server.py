@@ -115,11 +115,11 @@ class Daemon:
         self._apply_policy(config.config())
         self._apply_skills(config.config())
         # The mood rotation is not tied to Hyprland: it runs even when there
-        # is no desktop to read. The world clock only needs a compositor.
+        # is no desktop to read. The desktop clock only needs a compositor.
         self._spawn(lambda: loops.activity_loop(self), "activity")
         if hyprland.available():
             self._spawn(lambda: loops.gaze_loop(self), "gaze")
-            self._spawn(lambda: loops.world_loop(self), "world")
+            self._spawn(lambda: loops.desktop_loop(self), "desktop")
         self._spawn(lambda: loops.media_loop(self), "media")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
 

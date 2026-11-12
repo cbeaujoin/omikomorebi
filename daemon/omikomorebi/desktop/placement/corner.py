@@ -17,6 +17,11 @@ members of the pair are inside the window (the right/left edge of a full-height
 window has no other option). Smart follow keeps it as a tie-break — the pointer
 still decides between two equally covered positions. The window perimeter pass
 can opt into the same flag.
+
+It stays its own module rather than living in ``common.py``: it needs
+``whitespace.free_area_at`` and ``whitespace`` already imports ``common``, so
+merging the two would close an import cycle — and the choice is a policy, not
+geometry.
 """
 
 from __future__ import annotations

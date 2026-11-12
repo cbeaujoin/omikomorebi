@@ -22,7 +22,7 @@ from .. import hyprland
 from . import (
     common,
     corner,
-    free_placement,
+    manual,
     screen_corners,
     screen_perimeter,
     smart_follow,
@@ -39,6 +39,15 @@ class Placement:
     follows_windows: bool
     follows_cursor: bool
     roams: bool
+
+    @property
+    def floor_fallback(self) -> bool:
+        """Whether the floor is used when the place has no candidate.
+
+        Manual is the only place with no follow trigger and no roam, so it has
+        nowhere to fall back to.
+        """
+        return self.follows_windows or self.follows_cursor or self.roams
 
     @property
     def follow_policy(self) -> str:
@@ -68,6 +77,8 @@ def _placement(module: ModuleType, mode: str) -> Placement:
     )
 
 
+_MANUAL = _placement(manual, "free_placement")
+
 PLACEMENTS: dict[str, Placement] = {
     "smart_follow": _placement(smart_follow, "smart_follow"),
     "window_corners": _placement(window_corners, "window_corners"),
@@ -75,7 +86,10 @@ PLACEMENTS: dict[str, Placement] = {
     "screen_corners": _placement(screen_corners, "screen_corners"),
     "screen_perimeter": _placement(screen_perimeter, "screen_perimeter"),
     "whitespace": _placement(whitespace, "whitespace"),
-    "free_placement": _placement(free_placement, "free_placement"),
+    # `free_placement` is the published config value; `manual` is accepted too
+    # so a hand-edited config can use the name shown in the Movement UI.
+    "free_placement": _MANUAL,
+    "manual": _MANUAL,
 }
 
 
@@ -84,7 +98,8 @@ def get(mode: str) -> Placement:
     return PLACEMENTS.get(str(mode or ""), PLACEMENTS["smart_follow"])
 
 
-def _world(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | None:
+def _layout(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | None:
+    """The focused monitor, the mapped windows and the active window."""
     entry = hyprland.monitor(snap)
     if not entry:
         return None
@@ -111,10 +126,10 @@ def candidates(
     current: tuple[int, int] | None = None,
 ) -> list[tuple[int, int]]:
     """The placement's spots, on this monitor and on screen, in order."""
-    world = _world(snap)
-    if world is None:
+    layout = _layout(snap)
+    if layout is None:
         return []
-    active, others, mx, my, mw, mh, _ = world
+    active, others, mx, my, mw, mh, _ = layout
     module = get(mode).module
     found = module.candidates(active, box, mx, my, mw, mh, others, current)
     # Gaps can share an anchor (two free rectangles touching the same clamped
@@ -138,10 +153,10 @@ def follow(
     reanchor: bool = False,
 ) -> tuple[int, int] | None:
     """The spot for a reactive follow, or the floor fallback."""
-    world = _world(snap)
-    if world is None:
+    layout = _layout(snap)
+    if layout is None:
         return None
-    active, others, mx, my, mw, mh, active_address = world
+    active, others, mx, my, mw, mh, active_address = layout
     placement = get(mode)
     spots = candidates(snap, box, mode, current)
     if placement.follows_cursor:
@@ -255,7 +270,7 @@ def follow(
             cursor,
         )
     if found is None:
-        if not placement.roams and not placement.follows_windows and not placement.follows_cursor:
+        if not placement.floor_fallback:
             return None
         found = common.floor_spot(
             mx, my, mw, mh, box, others, active_address, current
@@ -273,10 +288,10 @@ def next(
     placement = get(mode)
     if not placement.roams:
         return None
-    world = _world(snap)
-    if world is None:
+    layout = _layout(snap)
+    if layout is None:
         return None
-    _, others, mx, my, mw, mh, active_address = world
+    _, others, mx, my, mw, mh, active_address = layout
     spots = candidates(snap, box, mode, current)
     if mode in (
         "window_corners",

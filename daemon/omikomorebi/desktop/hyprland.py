@@ -51,7 +51,7 @@ def cursor() -> tuple[int, int] | None:
 
 
 def snapshot() -> dict:
-    """The world the placement layer reads: windows, monitors, active."""
+    """The desktop snapshot the placement layer reads: windows, monitors, active."""
     return {
         "clients": _json("clients", "-j") or [],
         "monitors": _json("monitors", "-j") or [],

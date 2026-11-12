@@ -2,7 +2,7 @@
 
 Each corner has two outside choices (side-aligned or edge-aligned); the same
 weighted choice as smart follow picks one per corner. The choice depends only
-on the world, never on the character's current spot: the four corners must not
+on the snapshot, never on the character's current spot: the four corners must not
 move under a roam. Outside the active window is a **hard rule** here: a spot
 clamped inside it is used only when both choices are inside (the edge of a
 full-height window). A follow always goes to TL; roaming steps through the four
@@ -29,7 +29,7 @@ def candidates(
     current: tuple[int, int] | None = None,
 ) -> list[tuple[int, int]]:
     # `current` is unused on purpose: the corner choice is stable for a given
-    # world, so the roam always visits the same four spots.
+    # snapshot, so the roam always visits the same four spots.
     chosen: list[tuple[int, int]] = []
     for zone, row in (
         ("left", "top"),

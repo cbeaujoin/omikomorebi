@@ -463,7 +463,7 @@ independent of the pack's geometry.
 | Layer | Question it answers | Setting | Values |
 | --- | --- | --- | --- |
 | `animation_library` | Which modes exist? | `avatar` + the pack's kit | Ghostmi's 20 modes; Omi's official 30 modes |
-| `placement` | Where can the character sit? | `position_mode` | smart_follow, window_corners, window_perimeter, screen_corners, screen_perimeter, whitespace, free_placement |
+| `placement` | Where can the character sit? | `position_mode` | smart_follow, window_corners, window_perimeter, screen_corners, screen_perimeter, whitespace, free_placement (or manual) |
 | `roaming` | Does it move on its own? | `motion_profile` | off, calm 60 s, normal 20 s, energetic 8 s (not smart follow/manual) |
 | `activity` | Which face does it show on its own? | `idle_activity` | off, calm, balanced, lively |
 | `transit` | How does a move look? | `motion_style` (+ `motion_on`) | calm, bouncy, jelly, rolling, teleport, matrix-stylized, matrix-particle; or instant |
@@ -618,7 +618,7 @@ writes contact sheets and per-mode strips to `/tmp/omikomorebi-previews`.
 
 The package is grouped by feature: **`chat/`** is the conversation stack,
 **`voice/`** is hearing, speaking, and their mute composition, and **`desktop/`**
-is the world — reading it (`hyprland`), placing Omi (`position`), deciding when
+is the desktop layer — reading it (`hyprland`), placing Omi (`position`), deciding when
 he moves (`motion`), and deciding which face he shows on his own (`activity`).
 The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 
@@ -628,7 +628,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
 | `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` gates the first-run wizard. The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
 | `avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
-| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `world_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
+| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
 | `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
@@ -690,7 +690,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── omikomorebi/                # the package
 │       ├── server.py               # socket, clients, hello replay, lifecycle, ask/listen
 │       ├── commands.py             # the ctl verb table (one handle())
-│       ├── loops.py                # the clocks: activity / world / always-listen / media
+│       ├── loops.py                # the clocks: activity / desktop / always-listen / media
 │       ├── config.py               # ~/.config/omikomorebi/config.json, the source of truth
 │       ├── avatars.py              # the installed character packs: state faces, idle tiers, holds
 │       ├── schema.py               # the model→Omi gate (normalize)
@@ -706,7 +706,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
 │       │   ├── speak.py            # piper, envelope, playback
 │       │   └── mutes.py            # baseline + holders (sleep, media)
-│       └── desktop/                # the world the character moves in
+│       └── desktop/                # the desktop the character moves in
 │           ├── hyprland.py         # hyprctl geometry + the cursor
 │           ├── placement/          # where the character can sit (one file per place)
 │           │   ├── __init__.py     # candidates()/follow()/next() + the registry
@@ -718,7 +718,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │           │   ├── screen_corners.py
 │           │   ├── screen_perimeter.py
 │           │   ├── whitespace.py   # the empty space between windows
-│           │   └── free_placement.py
+│           │   └── manual.py       # only the user moves him
 │           ├── roaming.py          # when: the dwell, the follows, the click-safe guard
 │           ├── activity.py         # the idle mood rotation by level
 │           └── media.py            # MPRIS + fullscreen

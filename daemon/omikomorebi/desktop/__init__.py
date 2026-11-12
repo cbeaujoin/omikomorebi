@@ -1,4 +1,4 @@
-"""The desktop as Omi's world.
+"""The desktop layer: the windows, monitors and pointer Omi moves in.
 
 `hyprland` reads it, `position` is the position_modes layer (where Omi sits),
 `motion` is the motion_profile layer (when he moves on his own, and what

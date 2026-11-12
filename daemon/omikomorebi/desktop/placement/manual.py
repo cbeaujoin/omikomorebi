@@ -1,4 +1,9 @@
-"""Manual placement: only the user moves the character."""
+"""Manual: only the user moves the character.
+
+The config mode string stays ``free_placement`` (the published name, with the
+old ``still`` alias) so an existing config keeps working; the module is named
+for what the Movement UI calls it.
+"""
 
 from __future__ import annotations
 

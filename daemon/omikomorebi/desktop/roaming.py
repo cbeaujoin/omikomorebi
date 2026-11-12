@@ -77,7 +77,7 @@ class Roaming:
         self._move_at = time.time()
 
     def reset_dwell(self) -> None:
-        """Make the next world tick eligible to move Omi (a settings change)."""
+        """Make the next tick eligible to move Omi (a settings change)."""
         self._move_at = 0.0
 
     def defer(self) -> None:

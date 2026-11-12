@@ -91,7 +91,7 @@ Item {
     if (mode === "screen_corners") return "screen corners"
     if (mode === "screen_perimeter") return "screen perimeter"
     if (mode === "whitespace") return "whitespace"
-    if (mode === "free_placement") return "free placement"
+    if (mode === "free_placement") return "manual"
     return "smart follow"
   }
   readonly property string summary:

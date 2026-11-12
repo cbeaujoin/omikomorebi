@@ -51,12 +51,16 @@ def window_snap():
 
 def test_manual_has_no_candidates_and_never_moves():
     s = window_snap()
-    assert placement.candidates(s, BOX, "free_placement") == []
-    assert placement.follow(s, BOX, "free_placement", (100, 100)) is None
-    assert placement.next(s, BOX, "free_placement", (100, 100)) is None
+    # `free_placement` is the published config value; `manual` is the alias the
+    # Movement UI's name suggests.
+    assert placement.get("manual") is placement.get("free_placement")
+    for mode in ("free_placement", "manual"):
+        assert placement.candidates(s, BOX, mode) == []
+        assert placement.follow(s, BOX, mode, (100, 100)) is None
+        assert placement.next(s, BOX, mode, (100, 100)) is None
 
 
-def test_no_monitor_means_no_world():
+def test_no_monitor_means_no_layout():
     s = snap(monitors=[])
     assert placement.candidates(s, BOX, "smart_follow") == []
     assert placement.follow(s, BOX, "smart_follow") is None

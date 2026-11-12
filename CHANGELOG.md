@@ -3,6 +3,29 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.16 — 2026-11-12
+
+Cleanups: the Manual module, the corner policy, and the desktop vocabulary.
+
+- `free_placement.py` is now `manual.py`, the name the Movement UI and the
+  module docstring already used. The config value stays `free_placement` (the
+  published name, still translated from the old `still`), and `manual` is
+  accepted as an alias so a hand-edited config cannot fall back to smart follow.
+- `Placement.floor_fallback` replaces the implicit "no flags at all" test in
+  `follow()`: Manual is the only place with nowhere to fall back to, and it now
+  says so.
+- `corner.py` stays separate from `common.py`: it needs
+  `whitespace.free_area_at`, and `whitespace` imports `common`, so merging would
+  close an import cycle — and the corner choice is a policy, not geometry. The
+  docstring records the reason.
+- "World" is gone from the code and docs as a name for the Hyprland state:
+  `_world()` is `_layout()`, `loops.world_loop` is `desktop_loop`, and the
+  docstrings, the READMEs, `AGENTS.md` and `tests/test_world.py`
+  (`test_desktop.py`) say desktop/snapshot. The old config keys `world` and
+  `world_dwell` remain as one-time migrations.
+- The wizard summary says "manual" instead of "free placement".
+
+Tests: 353.
 ## 0.18.15 — 2026-11-12
 
 Whitespace falls back to screen corners.

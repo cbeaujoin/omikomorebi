@@ -26,5 +26,5 @@ def candidates(
     others: list[dict],
     current: tuple[int, int] | None = None,
 ) -> list[tuple[int, int]]:
-    # `current` is unused: the eight stops depend on the world alone.
+    # `current` is unused: the eight stops depend on the snapshot alone.
     return common.clamped_window_frame(active, box, mx, my, mw, mh)

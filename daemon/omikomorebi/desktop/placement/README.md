@@ -2,12 +2,12 @@
 
 Seven places, one module each, and one dispatcher. A place says **where the
 spots are**; `../roaming.py` says **whether and when** to take one.
-`../hyprland.py` supplies the world (the `hyprctl` snapshot).
+`../hyprland.py` supplies the snapshot (the `hyprctl` state).
 
 ```
 roaming.decide()  ──>  placement.follow(snap, box, mode, current, cursor, reanchor)
                   ──>  placement.next(snap, box, mode, current)
-loops.world_loop ──>  "move x y" over the socket
+loops.desktop_loop ──>  "move x y" over the socket
 ```
 
 ## The dispatcher
@@ -159,7 +159,7 @@ lower wins) only decides when both members are on the same side — both outside
 (a normal window) or both inside (the edge of a full-height window, where the
 pair has no outside option). This keeps the character off the followed
 window's content even when a clamped-inside spot would overlap less. The choice
-**depends on the world only**, never on the current spot: on a fully tiled
+**depends on the snapshot only**, never on the current spot: on a fully tiled
 desktop every position is covered and the score ties, so letting the current
 spot decide made TL flip to the inside position mid-roam. The chosen spot keeps
 the corner's slot, so the order stays TL → TR → BR → BL.
@@ -188,7 +188,7 @@ another is dropped by the dispatcher's dedupe.
   wrapping, without the "avoid other windows" clear filter — every stop of the
   frame is visited in order. This happens while `follow_active` is on too.
 - The stops do not depend on the current spot, so the ring is stable for a
-  given world.
+  given snapshot.
 
 ## Screen places
 
@@ -236,7 +236,7 @@ corner ring instead of dropping to the floor.
 `choose(pair, box, ..., others, active=None, current=None, cursor=None,
 outside_first=False)` is the single corner scorer. Smart follow passes the
 pointer and keeps `outside_first` off (outside is only a tie-break); window
-corners passes only the world with `outside_first=True`. The window perimeter
+corners passes only the snapshot with `outside_first=True`. The window perimeter
 pass can opt into the same flag.
 
 Constants: `OMI_BOX` = 240 px, `BAR` = 52 px, `EDGE` = 8 px, `PERCH` = 16 px,
@@ -265,5 +265,5 @@ pushed. There is no cursor-window trigger and no pointer-avoidance penalty.
 2. One entry in `PLACEMENTS` in `__init__.py`.
 3. One Movement button in `SettingsCard.qml`, and the wizard option in
    `SetupCard.qml` if it is a first-run choice.
-4. A line in `test_world.py` for the order, the follow, and the roam.
+4. A line in `test_desktop.py` for the order, the follow, and the roam.
 5. The README table and the Movement help.
