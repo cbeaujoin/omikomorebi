@@ -144,6 +144,16 @@ def follow(
             and zone == "center"
             and row == "center"
         ):
+            # Coming from a diagonal corner adjusts to that side's middle
+            # (BL/TL -> ML, BR/TR -> MR). Coming from a side or top/bottom
+            # middle stays where it is.
+            side = common.corner_side(current, active, box, mx, my, mw, mh)
+            if side is not None:
+                middle = common.side_middle(
+                    side, active, box, mx, my, mw, mh
+                )
+                if middle is not None:
+                    return middle
             return current
 
         def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:

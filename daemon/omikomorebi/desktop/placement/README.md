@@ -87,10 +87,13 @@ bottom  LB / BL     B        RB / BR
 ```
 
 - The pointer's cell selects the position.
-- The **centre cell has no frame stop** and is a **dead zone**: the character
-  stays until the pointer enters another cell. A window/monitor change still
-  re-anchors (`reanchor=True`), and a first placement has no current spot;
-  both use the nearest of the four side middles.
+- The **centre cell has no frame stop** and is a **dead zone**: entering it
+  from a side or top/bottom middle keeps the current spot. A window/monitor
+  change still re-anchors (`reanchor=True`), and a first placement has no
+  current spot; both use the nearest of the four side middles.
+- Entering the centre from a **diagonal corner** adjusts vertically to that
+  side's middle: BL/TL → ML, BR/TR → MR. `corner_side` identifies the corner
+  the character is on and `side_middle` gives the middle-left/right perch.
 - The four **corner cells have two outside choices**: side-aligned
   (`Left-Bottom`) or edge-aligned (`Bottom-Left`). The pair is clamped to the
   screen, then scored.
@@ -134,6 +137,8 @@ distance.
   clamped to the screen (`EDGE`/`BAR`) when its outside position does not fit.
 - `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
   corner, clamped to the screen.
+- `corner_side(current, ...)` / `side_middle(side, ...)` — the diagonal-to-
+  centre adjustment (BL/TL → ML, BR/TR → MR).
 - `window_corners(active, box)` — the four corner perches from the raw frame.
 - `screen_corners(...)` / `perimeter_waypoints(...)` — the screen stops.
 - `horizontal_zone` / `vertical_zone` — the pointer's cell in the 3×3.

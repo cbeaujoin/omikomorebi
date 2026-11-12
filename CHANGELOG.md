@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.8 — 2026-11-12
+
+Smart follow: entering the centre from a diagonal.
+
+- When the pointer enters the centre cell from a diagonal corner, the
+  character adjusts vertically to that side's middle: BL/TL → ML, BR/TR → MR.
+- Entering the centre from a side middle or a top/bottom middle keeps the
+  current spot; the centre is still a dead zone otherwise.
+- `corner_side` identifies the corner the character is on; `side_middle`
+  returns the clamped ML/MR perch. The placement README documents both.
+
+Tests: 343.
 ## 0.18.7 — 2026-11-12
 
 Smart follow corners, weighted.

@@ -265,6 +265,26 @@ def test_smart_follow_center_cell_stays_put():
     assert placement.follow(s, BOX, "smart_follow", current, (800, 600)) == current
 
 
+def test_smart_follow_center_from_a_corner_moves_to_that_side_middle():
+    s = window_snap()
+    # BL/TL diagonal -> ML; BR/TR -> MR.
+    assert placement.follow(s, BOX, "smart_follow", (144, 560), (800, 600)) == (144, 480)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 600)) == (144, 480)
+    assert placement.follow(s, BOX, "smart_follow", (1216, 560), (800, 600)) == (1216, 480)
+    assert placement.follow(s, BOX, "smart_follow", (1216, 400), (800, 600)) == (1216, 480)
+    # The vertical corner alternatives use the same side.
+    assert placement.follow(s, BOX, "smart_follow", (400, 816), (800, 600)) == (144, 480)
+    assert placement.follow(s, BOX, "smart_follow", (960, 144), (800, 600)) == (1216, 480)
+
+
+def test_smart_follow_center_from_a_side_or_top_bottom_stays():
+    s = window_snap()
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (800, 600)) == (144, 480)
+    assert placement.follow(s, BOX, "smart_follow", (680, 144), (800, 600)) == (680, 144)
+    assert placement.follow(s, BOX, "smart_follow", (680, 816), (800, 600)) == (680, 816)
+    assert placement.follow(s, BOX, "smart_follow", (1216, 480), (800, 600)) == (1216, 480)
+
+
 def test_smart_follow_center_cell_uses_the_nearest_side_when_forced():
     s = window_snap()
     # A first placement or a window/monitor change has no current to keep; the

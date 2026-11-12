@@ -50,11 +50,13 @@ __all__ = [
     "stop_zone",
     "pick_next",
     "screen_corners",
+    "side_middle",
     "usable",
     "CORNER_FREE_WEIGHT",
     "CORNER_OVERLAP_WEIGHT",
     "clamped_window_frame",
     "corner_pair",
+    "corner_side",
     "window_corners",
     "window_frame",
 ]
@@ -184,6 +186,56 @@ def corner_pair(
     else:
         return []
     return [clamp(spot, mx, my, mw, mh, box) for spot in pair]
+
+
+def corner_side(
+    current: tuple[int, int] | None,
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+) -> str | None:
+    """The side of the corner the character is on, if `current` is a corner.
+
+    Used when the pointer enters the centre cell from a diagonal: the character
+    moves to the middle of the same side (ML from BL/TL, MR from BR/TR).
+    """
+    if current is None:
+        return None
+    for zone, row in (
+        ("left", "top"),
+        ("right", "top"),
+        ("left", "bottom"),
+        ("right", "bottom"),
+    ):
+        if current in corner_pair(active, box, mx, my, mw, mh, zone, row):
+            return zone
+    return None
+
+
+def side_middle(
+    side: str,
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+) -> tuple[int, int] | None:
+    """The middle-left or middle-right perch, clamped to the screen."""
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return None
+    wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
+    mid_y = wy + wh // 2 - box // 2
+    if side == "left":
+        return clamp((wx - box - PERCH, mid_y), mx, my, mw, mh, box)
+    if side == "right":
+        return clamp((wx + ww + PERCH, mid_y), mx, my, mw, mh, box)
+    return None
 
 
 def window_corners(active: dict, box: int) -> list[tuple[int, int]]:
