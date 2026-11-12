@@ -305,7 +305,7 @@ header's search box filters an index of every setting heading and jumps to it.
 
 | Section | What is there |
 | --- | --- |
-| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (160/210/260/320), eyes follow the pointer (on/off), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
+| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (160/210/260/320), eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |

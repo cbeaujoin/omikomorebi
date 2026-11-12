@@ -866,7 +866,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The eyes turn toward the cursor, inside the kit's own gaze box. Off keeps them on the face's animation."
+          text: "The eyes turn toward the cursor, inside the kit\u2019s own gaze box. Off keeps them on the face\u2019s animation. A card (settings, chat, the first-run wizard), the menu, or sleep rests the gaze until it closes."
         }
 
         Section { text: "Motion style"; objectName: "sec-motion-style"; width: parent.width }

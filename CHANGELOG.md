@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.16.2 — 2026-11-12
+
+The eyes rest when the face is not the point.
+
+- Pointer-following pauses while a card is open (settings, chat — docked or
+  popped out — and the first-run wizard), while the menu is open, and while
+  the character sleeps. The gaze centers the moment one starts, and re-aims at
+  the last known pointer when the last one closes, instead of waiting for the
+  next 4 Hz feed.
+- The rule lives in `Gaze.js` next to the mapping, with cases in
+  `tools/avatars/gaze.js`, so the list of "resting" states is tested.
+
 ## 0.16.1 — 2026-11-12
 
 The About card catches up.

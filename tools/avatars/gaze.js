@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, "../..");
 const source = fs
   .readFileSync(path.join(root, "qml/plugins/omi/Gaze.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
-const Gaze = new Function(source + "\n;return { aim };")();
+const Gaze = new Function(source + "\n;return { aim, paused };")();
 
 function same(got, want) {
   return Math.abs(got[0] - want[0]) < 0.0001 && Math.abs(got[1] - want[1]) < 0.0001;
@@ -50,6 +50,18 @@ const CASES = [
     aim(1920 + 820, 380, { screenX: 1920, x: 420 }), [1, 0]],
 ];
 
+// When the gaze is allowed at all: a card, the menu or a sleep rests the eyes.
+const PAUSE_CASES = [
+  ["idle and alone", [false, false, false, false, "idle"], false],
+  ["settings open", [true, false, false, false, "idle"], true],
+  ["chat open", [false, true, false, false, "idle"], true],
+  ["menu open", [false, false, true, false, "idle"], true],
+  ["the first-run wizard", [false, false, false, true, "idle"], true],
+  ["sleeping", [false, false, false, false, "sleeping"], true],
+  ["sleeping with a card open", [true, false, false, false, "sleeping"], true],
+  ["listening is not sleep", [false, false, false, false, "listening"], false],
+];
+
 function checkGaze(fail) {
   let cases = 0;
   for (const [name, run, want] of CASES) {
@@ -57,6 +69,13 @@ function checkGaze(fail) {
     const got = run();
     if (!same(got, want)) {
       fail(`gaze: ${name}: expected [${want}], got [${got}]`);
+    }
+  }
+  for (const [name, args, want] of PAUSE_CASES) {
+    cases++;
+    const got = Gaze.paused.apply(null, args);
+    if (got !== want) {
+      fail(`gaze: ${name}: expected ${want}, got ${got}`);
     }
   }
   return cases;

@@ -36,6 +36,7 @@ import "qml/plugins"
 import "qml/plugins/omi"
 import "qml/plugins/cards"
 import "qml/plugins/PanelLayout.js" as PanelLayout
+import "qml/plugins/omi/Gaze.js" as Gaze
 
 Item {
   id: root
@@ -176,6 +177,12 @@ Item {
     const settings = client.settings || {}
     return settings.eyes_follow !== false
   }
+  // A card (settings, chat, the wizard), the menu, or sleep replaces/hides the
+  // face the eyes are drawn on. The gaze rests while any of them holds instead
+  // of tracking a pointer the user is not looking at.
+  readonly property bool gazePaused:
+    Gaze.paused(root.settingsOpen, root.chatOpen, root.menuOpen,
+                root.setupOpen, client.omiState)
   // What actually moves him. A stored non-compliant style falls back to the
   // nearest position spring for Omi without rewriting the setting.
   readonly property string motionName: {
@@ -493,15 +500,24 @@ Item {
     omi.hoverMouth = omi.mouthHit(px - omi.x, py - omi.y)
   }
 
-  // The eyes look toward the global pointer. Settings replaces the face with
-  // the cog, so the eyes rest until it closes.
+  // The eyes look toward the global pointer. A card, the menu or sleep rests
+  // them (the face is a cog, covered, or asleep); the handler below re-aims
+  // the moment the last of those releases, without waiting for the next push.
   function aimGaze(px, py) {
-    if (!root.eyesFollow || root.settingsOpen) {
+    if (!root.eyesFollow || root.gazePaused) {
       omi.lookCenter()
       return
     }
     omi.lookAtPoint(px, py, root.screenX, root.screenY,
                     Math.max(240, root.omiSize * 1.4))
+  }
+
+  onGazePausedChanged: {
+    if (root.gazePaused) {
+      omi.lookCenter()
+    } else if (client.pointerX >= 0 && client.pointerY >= 0) {
+      root.aimGaze(client.pointerX, client.pointerY)
+    }
   }
 
   function applySize(px) {

@@ -18,4 +18,16 @@ function aim(pointerX, pointerY, screenX, screenY, x, y, width, height, reach) {
   ]
 }
 
-if (typeof module !== "undefined") module.exports = { aim: aim };
+// The pointer cue belongs to an idle, alone character. A card (settings,
+// chat, the first-run wizard) or the menu replaces the face the eyes are
+// drawn on, and a sleeping Omi has its eyes closed; the overlay rests the
+// gaze while any of them holds, and re-aims when they release.
+function paused(settingsOpen, chatOpen, menuOpen, setupOpen, state) {
+  return settingsOpen === true
+    || chatOpen === true
+    || menuOpen === true
+    || setupOpen === true
+    || String(state) === "sleeping"
+}
+
+if (typeof module !== "undefined") module.exports = { aim: aim, paused: paused };
