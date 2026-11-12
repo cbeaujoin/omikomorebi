@@ -170,18 +170,21 @@ The short version is printed at the bottom of Settings:
 
 ### The menu
 
-| Row | What it does |
-| --- | --- |
-| Chat | Opens the conversation. |
-| Explain selection | Asks the agent about the text you highlighted (primary selection). |
-| Summarize selection | The same, asking for a few sentences instead. |
-| Unmute / Mute listening | The standing listening mute. |
-| Unmute / Mute voice | The standing voice mute. |
-| Settings… | Opens the settings card. |
-| About | Version, credits, and the character/kit note. |
-| Sleep / Wake up | Closes the ears and the mouth; wakes it. |
-| Hide | Hides the overlay (the daemon keeps running). |
-| Quit | Stops the daemon to free it; summoning starts it again. |
+| Row | Tag | What it does |
+| --- | --- | --- |
+| Chat | agent | Opens the conversation. |
+| Explain selection | agent | Asks the agent about the text you highlighted (primary selection). |
+| Summarize selection | agent | The same, asking for a few sentences instead. |
+| Unmute / Mute voice | voice | The standing voice mute. Only shown when a TTS provider is on. |
+| Unmute / Mute listening | voice | The standing listening mute. Only shown when Always listen is on. |
+| Sleep / Wake up | | Closes the ears and the mouth; wakes it. |
+| Hide | | Hides the overlay (the daemon keeps running). |
+| Settings… | | Opens the settings card. |
+| About | | Version, credits, and the character/kit note. |
+| Quit | | Stops the daemon to free it; summoning starts it again. |
+
+The tag on the right names the group (`agent`, `voice`). With voice off and
+Always listen off, both mute rows are hidden.
 
 ### The bar widget
 

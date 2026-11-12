@@ -29,9 +29,14 @@ Item {
   }
 
   Text {
+    id: labelText
     anchors.left: parent.left
     anchors.leftMargin: 10
     anchors.verticalCenter: parent.verticalCenter
+    // Keep clear of the hint: a wide label elides instead of colliding with
+    // the right-side tag.
+    width: parent.width - 20 - hintText.width - (hintText.text === "" ? 0 : 8)
+    elide: Text.ElideRight
     text: root.label
     color: root.active ? root.foreground
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
@@ -39,6 +44,7 @@ Item {
   }
 
   Text {
+    id: hintText
     anchors.right: parent.right
     anchors.rightMargin: 10
     anchors.verticalCenter: parent.verticalCenter

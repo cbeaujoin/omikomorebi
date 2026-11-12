@@ -868,22 +868,37 @@ Item {
   // -------------------------------------------------------------------- menu
 
   function menuModel() {
-    // While Omi sleeps the two mute rows are held by the sleep itself, so they
-    // are shown but not clickable (the sleep's mutes win; see the daemon's
-    // voice/mutes.py composition).
+    // Order: agent turns, voice, status, then the app rows. The right-side
+    // hint names the group ("agent", "voice"), as the old menu did for the
+    // agent turns.
+    //
+    // The mute rows only exist for a path that is on: Mute voice needs a TTS
+    // provider, and Mute listening needs Always listen. While Omi sleeps the
+    // rows that remain are held by the sleep itself, so they are shown but not
+    // clickable (the sleep's mutes win; see the daemon's voice/mutes.py).
     const sleeping = client.omiState === "sleeping"
-    return [
+    // Read the config the settings card renders, not a separate live flag:
+    // the two must agree about which paths are on.
+    const cfg = client.settings || ({})
+    const voiceOn = cfg["tts"] !== "off"
+    const listening = (cfg["listen"] || ({}))["always"] === true
+    const rows = [
       {label: "Chat", hint: "agent", action: "chat"},
       {label: "Explain selection", hint: "agent", action: "explainSelection"},
-      {label: "Summarize selection", hint: "agent", action: "summarizeSelection"},
-      {label: client.mutedListen ? "Unmute listening" : "Mute listening", hint: "", action: "toggleListen", enabled: !sleeping},
-      {label: client.mutedVoice ? "Unmute voice" : "Mute voice", hint: "", action: "toggleVoice", enabled: !sleeping},
-      {label: "Settings…", hint: "", action: "settings"},
-      {label: "About", hint: "", action: "about"},
-      {label: sleeping ? "Wake up" : "Sleep", hint: "", action: "sleep"},
-      {label: "Hide", hint: "", action: "hide"},
-      {label: "Quit", hint: "free", action: "quit"}
+      {label: "Summarize selection", hint: "agent", action: "summarizeSelection"}
     ]
+    if (voiceOn)
+      rows.push({label: client.mutedVoice ? "Unmute voice" : "Mute voice",
+                 hint: "voice", action: "toggleVoice", enabled: !sleeping})
+    if (listening)
+      rows.push({label: client.mutedListen ? "Unmute listening" : "Mute listening",
+                 hint: "voice", action: "toggleListen", enabled: !sleeping})
+    rows.push({label: sleeping ? "Wake up" : "Sleep", action: "sleep"})
+    rows.push({label: "Hide", action: "hide"})
+    rows.push({label: "Settings…", action: "settings"})
+    rows.push({label: "About", action: "about"})
+    rows.push({label: "Quit", action: "quit"})
+    return rows
   }
 
   function menuAction(action) {
@@ -919,6 +934,11 @@ Item {
   // The rows and their actions are decided here (the controller knows the
   // client's state and the open/close functions); the window itself is the
   // pure view OmiMenu.
+  // Each open re-reads the config so the voice rows match the settings card.
+  onMenuOpenChanged: {
+    if (root.menuOpen) client.requestConfig()
+  }
+
   OmiMenu {
     id: menu
     open: root.menuOpen

@@ -71,8 +71,12 @@ PanelWindow {
     height: root._screenH
   }
 
-  readonly property int menuWidth: 172
-  readonly property int menuHeight: 8 * 30 + 16
+  readonly property int menuWidth: 200
+  // The card must cover every row: the model decides (the voice rows come and
+  // go), with the Column's 8 px top/bottom margins. A fixed height left the
+  // last rows outside the background.
+  readonly property int menuHeight:
+    Math.max(1, root.model ? root.model.length : 0) * 30 + 16
 
   // The card's position: beside Omi's box, flipping to the left when it
   // would run off the right edge, pinned near the bottom of the box.
@@ -128,7 +132,9 @@ PanelWindow {
           required property var modelData
           width: parent.width
           label: modelData.label
-          hint: modelData.hint
+          // Rows without a tag omit the key; coerce so the Text never gets an
+          // undefined QString (a QML warning).
+          hint: modelData.hint || ""
           active: modelData.enabled !== false
           foreground: root.foreground
           accent: root.accent

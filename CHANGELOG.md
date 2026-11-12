@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.17 — 2026-11-12
+
+The right-click menu: covered background and a grouped order.
+
+- The menu card's height is the row count now (30 px per row plus the 8 px
+  margins), not a fixed eight rows. With ten rows the last two — Sleep and
+  Hide/Quit — were drawn outside the background; they are covered again.
+- Rows are grouped and reordered: agent turns (Chat, Explain selection,
+  Summarize selection), voice (Mute voice, Mute listening), status (Sleep,
+  Hide), then Settings, About and Quit.
+- The three agent rows keep their `agent` tag; the two voice rows now carry a
+  `voice` tag on the right, mirroring them.
+- The mute rows are only shown for a path that is on: Mute voice needs a TTS
+  provider (`tts != off`), Mute listening needs Always listen. While sleeping
+  they stay visible but disabled, as before.
+- The README menu table lists the new order and the tags.
+- Rows without a tag coerce a missing `hint` to `""`, so opening the menu no
+  longer logs a QML "assign undefined to QString" warning.
+
+Tests: 353.
 ## 0.18.16 — 2026-11-12
 
 Cleanups: the Manual module, the corner policy, and the desktop vocabulary.
