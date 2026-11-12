@@ -397,6 +397,24 @@ Item {
     }
   }
 
+  // One line in the About card's credit list. The arrow is the only clickable
+  // part, so a stray click in the card never opens a browser.
+  component CreditLine: Text {
+    property string who: ""
+    property string detail: ""
+    property string url: ""
+    width: parent.width
+    wrapMode: Text.WordWrap
+    color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+    font.pixelSize: 10
+    textFormat: Text.RichText
+    linkColor: root.accent
+    text: "<b>" + who + "</b>"
+          + (detail !== "" ? " — " + detail : "")
+          + (url !== "" ? " <a href=\"" + url + "\">↗</a>" : "")
+    onLinkActivated: function (target) { Qt.openUrlExternally(target) }
+  }
+
   // A dropdown that draws its own list (a ComboBox popup could not carry its
   // delegate model across this component boundary). `openDown` says which
   // side of the control the list grows on.
@@ -1625,7 +1643,12 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
           font.pixelSize: 10
           text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
-                + "  ·  Ghostmi + Omi"
+                + "  ·  MIT  ·  Ghostmi + Omi"
+        }
+        CreditLine {
+          who: "Source"
+          detail: "github.com/cbeaujoin/omikomorebi"
+          url: "https://github.com/cbeaujoin/omikomorebi"
         }
         Section { text: "Character"; objectName: "sec-about-character"; width: parent.width }
         Text {
@@ -1644,6 +1667,30 @@ Item {
           text: "Ghostmi is an original MIT character. Omi is the Omarchy mascot by "
                 + "Taha Hossein Nejad; the Omi design keeps its own license. "
                 + "Every face is drawn in the shell's own QML, in the ink chosen in Look."
+        }
+
+        Section { text: "Credits"; objectName: "sec-about-credits"; width: parent.width }
+        CreditLine {
+          who: "Omarchy"
+          detail: "the shell, voxtype and the agent registry this builds on"
+          url: "https://omarchy.org"
+        }
+        CreditLine {
+          who: "Pawmpt"
+          detail: "qempexe's desktop pal; its feature set shaped the roadmap. "
+                  + "No code is vendored"
+          url: "https://github.com/qempexe/omarchy-pawmpt"
+        }
+        CreditLine {
+          who: "Mocchi"
+          detail: "Signal Directive's optional triage skill pack, installed "
+                  + "from your checkout and never vendored"
+          url: "https://github.com/signaldirective/mocchi"
+        }
+        CreditLine {
+          who: "Dragosol"
+          detail: "ideas and support"
+          url: "https://github.com/dragosol"
         }
       }
           }

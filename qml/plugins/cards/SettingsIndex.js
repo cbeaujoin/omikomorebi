@@ -69,6 +69,8 @@ var entries = [
     keywords: "about version credits license" },
   { section: "about", anchor: "sec-about-character", label: "Character and kit",
     keywords: "character kit license credits ghostmi omi design" },
+  { section: "about", anchor: "sec-about-credits", label: "Credits",
+    keywords: "credits thanks omarchy pawmpt mocchi dragosol inspiration source" },
 ];
 
 function text(value) {

@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.16.1 — 2026-11-12
+
+The About card catches up.
+
+- Settings → About shows the running version (it reads the manifest, so the
+  stale 0.15.0 was the installed copy lagging behind), MIT, the repository
+  link, and the **same credits as the README**: Omarchy, Pawmpt, Mocchi and
+  Dragosol, each with a clickable source link.
+- README credits now name Omarchy's agent skills and say that Mocchi is an
+  optional, files-only install; the About card mirrors that list.
+- Search: `credits` lands on the new About section.
+
+UI and docs only; 322 tests, gate and settings index green.
+
 ## 0.16.0 — 2026-11-12
 
 Skills, and a dependency-free handshake.

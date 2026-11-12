@@ -851,22 +851,25 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
   `omi-kit` code is MIT; the Omi design is a derivative of the Omarchy logo and
   keeps its own reservation (see `vendor/avatars/omi/LICENSE`).
 - **[Omarchy](https://omarchy.org)** ([omacom/omarchy](https://github.com/omacom/omarchy)):
-  the shell, the plugin system, voxtype and the agent registry the companion
-  builds on.
+  the shell, the plugin system, voxtype, the agent registry and the agent
+  skills (`omarchy`, `diagnose-crash`, `omarchy-app`) the companion builds on.
 - **[Pawmpt](https://github.com/qempexe/omarchy-pawmpt)** by
   [qempexe](https://github.com/qempexe): another desktop pal for Omarchy. Its
   feature set — chat actions and stop, approval cards, selection prompts,
   settings search, a popout window, quiet sleep, and eyes that follow the
   pointer — shaped this project's roadmap. No Pawmpt code is vendored here;
   Pawmpt is MIT.
-- **[Mocchi](https://github.com/signaldirective/mocchi)** by Signal Directive:
-  the optional desktop triage skill this plugin can link into
-  `~/.agents/skills`, and the model for the first-load wiring (symlink, never
-  copy). It is installed from your own checkout, never vendored here; MIT.
-  Its triage workflow builds on [omarchy-triage](https://github.com/Deoxizn/omarchy-triage)
-  by Deoxizn and Omarchy's own `omarchy` skill.
+- **[Mocchi](https://github.com/signaldirective/mocchi)** by
+  [Signal Directive](https://github.com/signaldirective): the **optional**
+  desktop triage skill this plugin can link into `~/.agents/skills`, and the
+  model for the first-load wiring (symlink, never copy). It is installed from
+  your own checkout, never vendored here; MIT. Its triage workflow builds on
+  [omarchy-triage](https://github.com/Deoxizn/omarchy-triage) by Deoxizn and
+  Omarchy's own `omarchy` skill.
 - **[Dragosol](https://github.com/dragosol)** (Dragos Robu) for the ideas and
   the support that shaped the project.
+
+Settings → **About** shows the same list in short form.
 
 The plugin's own code and Ghostmi are MIT — see [LICENSE](LICENSE) and
 [THIRD_PARTY.md](THIRD_PARTY.md). Omi and its design are Taha Hossein Nejad's

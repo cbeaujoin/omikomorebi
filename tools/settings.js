@@ -41,6 +41,7 @@ function checkSettings(fail) {
     ["colour", "sec-ink"],
     ["systemd", "sec-service"],
     ["mocchi", "sec-skills"],
+    ["credits", "sec-about-credits"],
   ];
   for (const [query, anchor] of finds) {
     cases++;
