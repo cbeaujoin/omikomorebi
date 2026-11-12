@@ -108,7 +108,9 @@ def candidates(
 ) -> list[tuple[int, int]]:
     gaps = _gaps(_obstacles(others, mx, my, mw, mh), mx, my, mw, mh, box)
     if not gaps:
-        return []
+        # No free gap fits the box: behave as screen corners instead of the
+        # floor, so the character still has a ring to follow and roam.
+        return common.screen_corners(mx, my, mw, mh, box)
     aim = current
     if aim is None:
         at = active.get("at") or []

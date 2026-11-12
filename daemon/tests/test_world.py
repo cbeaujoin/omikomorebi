@@ -498,7 +498,9 @@ def test_whitespace_orders_the_free_gaps_by_distance():
     assert placement.follow(s, BOX, "whitespace", (100, 100)) == (500, 100)
 
 
-def test_whitespace_falls_to_the_floor_when_no_gap_fits():
+def test_whitespace_uses_screen_corners_when_no_gap_fits():
+    # Two full-height windows leave only a 200 px gap: no box fits, so the
+    # placement behaves as screen corners instead of falling to the floor.
     active = {"address": "c:1", "at": [0, 52], "size": [900, 1028]}
     s = snap(
         active=active,
@@ -507,7 +509,16 @@ def test_whitespace_falls_to_the_floor_when_no_gap_fits():
             win("c:2", "B", [1100, 52], [820, 1028]),
         ],
     )
-    assert placement.follow(s, BOX, "whitespace", (100, 100)) == (168, 832)
+    assert placement.candidates(s, BOX, "whitespace") == [
+        (8, 56),
+        (1672, 56),
+        (1672, 832),
+        (8, 832),
+    ]
+    # Follow lands on TL, then the roam walks the corner ring clockwise.
+    assert placement.follow(s, BOX, "whitespace", (900, 500)) == (8, 56)
+    assert placement.next(s, BOX, "whitespace", (8, 56)) == (1672, 56)
+    assert placement.next(s, BOX, "whitespace", (8, 832)) == (8, 56)
 
 
 def test_sleep_tucks_to_the_farthest_empty_corner():

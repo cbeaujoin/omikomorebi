@@ -376,7 +376,7 @@ Item {
     if (mode === "screen_perimeter")
       return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Screen-based: window switches never move it; a monitor change or first placement lands on TL. Roaming walks all eight stops in order, including a stop a window covers."
     if (mode === "whitespace")
-      return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
+      return "The empty space between windows. Follows re-park when the gaps change; roaming moves between gaps. When no gap fits, it behaves as screen corners: a follow lands on TL and the roam walks the four-corner ring."
     if (mode === "free_placement")
       return "Manual: only you move him."
     return "The active window's outer frame, split into a 3×3 grid: three vertical columns and three horizontal rows. The pointer's cell picks the frame position. That position is used outside the window when it fits on the screen; when it does not fit (the window touches a screen edge), it is clamped inside at the screen edge. At a corner there are two outside choices (side-aligned or edge-aligned); the one with less overlap and more free gap wins. The centre cell is a dead zone: entering it from a diagonal corner adjusts to that side's middle (BL/TL → ML, BR/TR → MR); entering from a side or top/bottom middle stays put, and it never wanders. A window/monitor change still re-anchors. Follows window switches; no autonomous roaming — the pointer is the clock."

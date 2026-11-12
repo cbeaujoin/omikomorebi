@@ -3,6 +3,22 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.15 — 2026-11-12
+
+Whitespace falls back to screen corners.
+
+- When no free gap fits the box, whitespace now returns the screen's four
+  corners instead of the floor: a follow lands on **TL**, then the roam walks
+  the **TL → TR → BR → BL** ring. The floor is no longer used by whitespace.
+- With gaps available nothing changes: the gaps stay ordered by distance to the
+  current spot, then size, and a follow re-parks to the nearest one.
+- Whitespace now uses the ordered follow and the unfiltered roam step. Both are
+  no-ops for real gaps (they are clear by construction) and make the corner
+  fallback follow/roam like the screen places.
+- Placement README, the README table and the Movement help document the
+  fallback.
+
+Tests: 353.
 ## 0.18.14 — 2026-11-12
 
 Screen perimeter: follow TL, walk all eight.

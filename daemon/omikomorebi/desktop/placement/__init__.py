@@ -49,8 +49,12 @@ class Placement:
             "window_perimeter",
             "screen_corners",
             "screen_perimeter",
+            # Whitespace orders its gaps by distance to the current spot, so the
+            # first candidate is the nearest gap; with no gap it is TL of the
+            # screen-corner fallback.
+            "whitespace",
         ):
-            return "ordered"   # follow always goes to the first stop (TL)
+            return "ordered"
         return "nearest"
 
 
@@ -279,6 +283,10 @@ def next(
         "window_perimeter",
         "screen_corners",
         "screen_perimeter",
+        # Whitespace gaps are clear by construction, so stepping without the
+        # clear filter is the same walk; in the no-gap fallback it walks the
+        # screen-corner ring.
+        "whitespace",
     ):
         # The chosen stops are the ring; step to the next one even when a
         # neighbouring window touches it (the placement chose it).

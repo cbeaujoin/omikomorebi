@@ -56,7 +56,7 @@ smart follow works over a neighbouring window when its frame position is there.
 | Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes (follow goes to TL) | TL → TR → BR → BL |
 | Screen perimeter | no | no | yes (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
-| Whitespace | yes | no | yes | gaps by distance, then size |
+| Whitespace | yes | no | yes | gaps by distance, then size; screen corners when no gap fits |
 | Manual | no | no | no | — |
 
 - **Window perimeter** walks the active window's frame (see below). A follow
@@ -71,7 +71,9 @@ smart follow works over a neighbouring window when its frame position is there.
   windows" clear filter, so a window-covered stop is still visited.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
   the current spot (or the active window's centre on first placement), then by
-  size.
+  size. When no gap fits the box it returns the **screen corners** instead, so
+  the follow lands on TL and the roam walks the four-corner ring; it never
+  reaches the floor.
 - **Manual** returns no candidates; the sleep tuck and the user's drags are the
   only moves.
 
@@ -202,7 +204,9 @@ change re-places them, and the follow lands on **TL**.
 
 Both roam with `pick_next_any`, so the ring is walked in order even where a
 window covers a stop. Their stops depend on the monitor alone, never on the
-current spot, so the ring is stable.
+current spot, so the ring is stable. **Whitespace** borrows this fallback: when
+no free gap fits, it returns `screen_corners`, so it follows TL and roams the
+corner ring instead of dropping to the floor.
 
 ## Shared geometry: `common.py`
 
