@@ -70,6 +70,32 @@ def _gaps(
     return gaps
 
 
+def free_area_at(
+    spot: tuple[int, int],
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+    others: list[dict],
+) -> int:
+    """Area of the free rectangle that contains the box at ``spot``.
+
+    Smart follow uses this only to break the corner choice between the two
+    outside positions: a larger empty rectangle means more free space around
+    the corner. Zero when the box is not fully in a free gap.
+    """
+    for x0, y0, w, h in _gaps(_obstacles(others, mx, my, mw, mh), mx, my, mw, mh, box):
+        if (
+            x0 <= spot[0]
+            and spot[0] + box <= x0 + w
+            and y0 <= spot[1]
+            and spot[1] + box <= y0 + h
+        ):
+            return w * h
+    return 0
+
+
 def candidates(
     active: dict,
     box: int,

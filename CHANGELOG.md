@@ -3,6 +3,27 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.7 — 2026-11-12
+
+Smart follow corners, weighted.
+
+- At a corner the 3×3 cell has two outside choices: side-aligned
+  (Left-Bottom) or edge-aligned (Bottom-Left), and the same for the other
+  three corners. Both are clamped to the screen, then scored.
+- The score is `overlap% * CORNER_OVERLAP_WEIGHT - free% *
+  CORNER_FREE_WEIGHT`; lower wins, and the pointer distance only breaks a tie.
+  `overlap%` is the box's overlap with every mapped window; `free%` is the
+  free-screen gap containing the box divided by the monitor area. The weights
+  are constants in `common.py`.
+- This makes a screen-edge corner go outside above/below when that space is
+  free (the horizontal side is clamped inside and overlaps the active window),
+  and makes a corner covered by a neighbour choose the free side. With both
+  corners free, the larger gap wins before the pointer distance.
+- The 3×3 cells, the centre dead zone, the outside/clamped rule and the
+  no-autonomous-roam rule are unchanged. The placement README now documents
+  the whole smart-follow model and the corner weight.
+
+Tests: 341.
 ## 0.18.6 — 2026-11-12
 
 Smart follow: outside when possible, inside at the edge.

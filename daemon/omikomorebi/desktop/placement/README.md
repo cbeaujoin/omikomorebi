@@ -1,37 +1,35 @@
 # Placement: where the character can sit
 
 Seven places, one module each, and one dispatcher. A place says **where the
-spots are, in order**; `../roaming.py` says **whether and when** to take one.
+spots are**; `../roaming.py` says **whether and when** to take one.
 `../hyprland.py` supplies the world (the `hyprctl` snapshot).
 
 ```
-roaming.decide()  ──>  placement.follow(snap, box, mode, current, cursor)  # reactive
-                  ──>  placement.next(snap, box, mode, current)          # roam
-loops.world_loop  ──>  "move x y" over the socket
+roaming.decide()  ──>  placement.follow(snap, box, mode, current, cursor, reanchor)
+                  ──>  placement.next(snap, box, mode, current)
+loops.world_loop ──>  "move x y" over the socket
 ```
 
 ## The dispatcher
 
 ```python
 candidates(snap, box, mode, current=None) -> list[Spot]
-follow(snap, box, mode, current, cursor=None) -> Spot | None
+follow(snap, box, mode, current, cursor=None, reanchor=False) -> Spot | None
 next(snap, box, mode, current) -> Spot | None
 ```
 
-`candidates` resolves the focused monitor, clips the mapped windows, calls the
-place's `candidates`, and keeps only on-screen spots. `follow` picks the clear
-spot nearest the current one (or the cursor, for smart follow); `next` takes
-the next clear spot in the declared order, wrapping. If no candidate is clear,
-both fall back to the floor (except Manual, which has no spots).
+`candidates` resolves the focused monitor, calls the place's `candidates`, and
+keeps only on-screen spots. `follow` picks the place's follow decision; `next`
+takes the next roam candidate. If a place has no candidate, the floor is the
+fallback (except Manual, which has no spots).
 
 There is no `tick()` in a place. The roaming policy owns every move decision.
 
 ## The place contract
 
 ```python
-# a module in this folder
 FOLLOWS_WINDOWS = True   # active-window changes are a reactive trigger
-FOLLOWS_CURSOR = False   # the pointer chooses the stop (smart follow only)
+FOLLOWS_CURSOR = False   # the pointer chooses the spot (smart follow only)
 ROAMS = True             # the motion profile may step to the next candidate
 
 def candidates(active, box, mx, my, mw, mh, others, current=None) -> list[Spot]:
@@ -42,18 +40,16 @@ def candidates(active, box, mx, my, mw, mh, others, current=None) -> list[Spot]:
 - `mx, my, mw, mh` — the monitor rectangle.
 - `others` — all mapped, not-hidden windows (the active one is in there).
 - `current` — the character's current top-left, or `None` on first placement.
-- Return the spots in the order this place means: preference, clockwise, or
-  distance. Do not clamp; the dispatcher does.
 
-The dispatcher allows overlap with the **active** window (the character can
-work over it) but treats every other mapped window as a hard obstacle when a
-clear spot exists. If no candidate is clear, the floor is the fallback.
+The dispatcher keeps overlap with the active window possible. The non-cursor
+places avoid non-active windows where they can; **smart follow does not**, so
+it can work over a neighbouring window when the frame position is there.
 
 ## The places and their orders
 
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
-| Smart follow | yes | **yes** (inside the active window) | no | window frame, cursor-nearest inside it |
+| Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair |
 | Window corners | yes | no | yes (not while follow is on) | TL → TR → BR → BL |
 | Window perimeter | yes | no | yes (not while follow is on) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes | TL → TR → BR → BL |
@@ -61,55 +57,96 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
 
-- **Smart follow** uses the window's outer frame, clamped to the screen where
-  the window meets an edge. The edge test uses the **actual gap** to the usable
-  screen edge (threshold: the fixed `EDGE`), not anything derived from the
-  window size. It may sit over a neighbouring window: the frame is the anchor,
-  so `pick_cursor`/`pick_nearest` do not apply the other-window filter. It
-  follows window switches; when the pointer is **inside the active window** it
-  splits the window into a **3×3 grid** (three vertical columns, three
-  horizontal rows). The pointer's cell picks the stop. The centre cell has no
-  frame stop and is a **dead zone**: the character stays until the pointer
-  enters another cell; a window/monitor change still re-anchors to the nearest
-  side middle. The character's
-  centre is compared with the thirds, so a clamped edge stop keeps its
-  intended side and row. The position is used **outside** the window when it
-  fits on the screen; when it does not fit (the window touches a screen edge),
-  it is **clamped inside** at the screen edge for the same position. There is
-  no free-gap or neighbour priority. Outside the window the pointer does not
-  steer. While the pointer is on the character, `roaming.py` waits (click
-  safety). No autonomous roam: the pointer is the clock.
 - **Window perimeter** walks the active window's frame; **window corners** is
   its four-corner subset. Both stay on the followed stop while
-  `follow_active` is on; turn it off to roam. Smart follow never roams.
+  `follow_active` is on; turn it off to roam.
 - **Screen corners/perimeter** are screen-anchored: a window switch can never
   move them. A monitor change still re-places every place.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
   the current spot (or the active window's centre on first placement), then by
-  size. No gap that fits means the floor.
+  size.
 - **Manual** returns no candidates; the sleep tuck and the user's drags are the
   only moves.
 
+## Smart follow in detail
+
+Smart follow is the only cursor-steered place. Its anchor is the active
+window's outer frame; `clamped_window_frame` turns the eight outside perches
+into a usable set: a perch is used **outside** the window when the box fits on
+the screen, and **clamped inside** at the screen edge for the same position
+when it does not (typically a window against a screen edge). No empty-gap or
+neighbour priority is applied.
+
+The active window is split into a **3×3 grid**:
+
+```
+        left      centre     right
+top     LT / TL     T        RT / TR
+middle     L                  R
+bottom  LB / BL     B        RB / BR
+```
+
+- The pointer's cell selects the position.
+- The **centre cell has no frame stop** and is a **dead zone**: the character
+  stays until the pointer enters another cell. A window/monitor change still
+  re-anchors (`reanchor=True`), and a first placement has no current spot;
+  both use the nearest of the four side middles.
+- The four **corner cells have two outside choices**: side-aligned
+  (`Left-Bottom`) or edge-aligned (`Bottom-Left`). The pair is clamped to the
+  screen, then scored.
+
+### Corner weight
+
+For the two corner positions:
+
+```
+overlap% = area(box ∩ every mapped window) / box²
+free%    = area of the free-screen gap containing the box / monitor area
+score    = overlap% * CORNER_OVERLAP_WEIGHT
+         - free%    * CORNER_FREE_WEIGHT
+```
+
+The lower score wins; the pointer distance is only a tie-break. In
+`common.py`:
+
+```python
+CORNER_OVERLAP_WEIGHT = 1.0
+CORNER_FREE_WEIGHT = 1.0
+```
+
+This is why a corner at a screen edge goes **outside above/below** when that
+space is free (the horizontal side is clamped inside and overlaps the active
+window), and why a corner occupied by a neighbouring window picks the free
+side. With both corners free, the larger free gap wins before the pointer
+distance.
+
+- The pointer steering applies only while it is **inside the active window**.
+- While the pointer is on the character, `roaming.py` waits (click safety).
+- No autonomous roam: the pointer is the clock. Smart follow never uses the
+  motion profile.
+
 ## Shared geometry: `common.py`
 
-- `window_frame(active, box)` — the eight perches around the active window,
-  clockwise from TL: TL, top-middle, TR, right-middle, BR, bottom-middle, BL,
-  left-middle. Each sits `PERCH` (16 px) outside the frame.
-- `window_corners(active, box)` — the four corner perches from that frame.
-- `screen_corners(mx, my, mw, mh, box)` — the four screen corners, clockwise.
-- `perimeter_waypoints(...)` — the eight screen stops, clockwise.
-- `on_screen(spot, ...)` — below the shell bar and inside the edges.
-- `usable(spot, ...)` — on screen **and** clear of every non-active window.
-- `pick_follow(...)` — `nearest` or `cursor` (with `HYSTERESIS`), never a
-  pointer-avoidance rule.
-- `pick_next(...)` — the next clear candidate clockwise/declared order.
-- `floor_spot(...)` — the least-occupied bottom-edge spot; the active window
-  may be crossed, other windows are avoided.
-- `empty_corner(snap, box, current)` — the sleep tuck: the emptiest corner (or
-  floor), farthest from where the character is; all windows avoided.
+- `window_frame(active, box)` — the eight outside perches, clockwise from TL:
+  TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
+  sits `PERCH` (16 px) outside the frame.
+- `clamped_window_frame(...)` — smart follow's frame: each of those eight is
+  clamped to the screen (`EDGE`/`BAR`) when its outside position does not fit.
+- `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
+  corner, clamped to the screen.
+- `window_corners(active, box)` — the four corner perches from the raw frame.
+- `screen_corners(...)` / `perimeter_waypoints(...)` — the screen stops.
+- `horizontal_zone` / `vertical_zone` — the pointer's cell in the 3×3.
+- `stop_zone` / `stop_row` — a perch's column and row, using the character's
+  centre against the window's thirds.
+- `on_screen`, `clamp`, `distance`, `pick_cursor`, `pick_nearest`,
+  `pick_follow`, `pick_next`, `floor_spot`, `empty_corner`.
+- `whitespace.free_area_at(...)` — the free-screen rectangle containing a box,
+  used only by the corner weight.
 
 Constants: `OMI_BOX` = 240 px, `BAR` = 52 px, `EDGE` = 8 px, `PERCH` = 16 px,
-`HYSTERESIS` = 24 px.
+`HYSTERESIS` = 24 px, `CORNER_OVERLAP_WEIGHT` = 1.0,
+`CORNER_FREE_WEIGHT` = 1.0.
 
 ## Triggers, not ticks
 
@@ -118,14 +155,14 @@ Constants: `OMI_BOX` = 240 px, `BAR` = 52 px, `EDGE` = 8 px, `PERCH` = 16 px,
 - **follow:window** — active window changed, only when the place declares
   `FOLLOWS_WINDOWS` and `follow_active` is on.
 - **follow:monitor** — the focused monitor/geometry changed; every place.
-- **follow:cursor** — smart follow's target stop changed.
+- **follow:cursor** — smart follow's cell/position changed.
 - **roam** — the motion profile's dwell elapsed; the place declares `ROAMS`
   and its `next` candidate differs.
 
 A change that happens while a panel is open, asleep or with a bubble up is
 **not consumed**; it is followed when the character is eligible again, after
 the panel's deferred dwell. A move under `MIN_MOVE` (48 px on both axes) is not
-pushed. No cursor-window trigger and no pointer-avoidance penalties exist.
+pushed. There is no cursor-window trigger and no pointer-avoidance penalty.
 
 ## Adding a place
 

@@ -187,11 +187,32 @@ def follow(
                     ]
             return pool
 
-        pool = narrow(spots)
-        if cursor is not None:
-            found = common.pick_cursor(pool, cursor, current)
+        corner = zone in ("left", "right") and row in ("top", "bottom")
+        if corner and cursor is not None:
+            pair = common.corner_pair(active, box, mx, my, mw, mh, zone, row)
+            if pair:
+                def corner_key(spot: tuple[int, int]) -> tuple[float, float]:
+                    overlap = common.overlap_area(spot, box, others) / float(box * box)
+                    free = whitespace.free_area_at(
+                        spot, box, mx, my, mw, mh, others
+                    ) / float(mw * mh)
+                    distance = common.distance(spot, cursor) / float(mw + mh)
+                    return (
+                        overlap * common.CORNER_OVERLAP_WEIGHT
+                        - free * common.CORNER_FREE_WEIGHT,
+                        distance,
+                    )
+
+                found = min(pair, key=corner_key)
+            else:
+                pool = narrow(spots)
+                found = common.pick_cursor(pool, cursor, current)
         else:
-            found = common.pick_nearest(pool, current)
+            pool = narrow(spots)
+            if cursor is not None:
+                found = common.pick_cursor(pool, cursor, current)
+            else:
+                found = common.pick_nearest(pool, current)
     else:
         found = common.pick_follow(
             spots,

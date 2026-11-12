@@ -21,6 +21,10 @@ PERCH = 16
 
 # How much a candidate may lose to the current stop and still keep it.
 HYSTERESIS = 24
+# Smart follow's corner choice: lower overlap wins, a larger free gap helps,
+# and the pointer distance only breaks a tie. Adjust the weights to bias it.
+CORNER_OVERLAP_WEIGHT = 1.0
+CORNER_FREE_WEIGHT = 1.0
 
 __all__ = [
     "BAR",
@@ -47,7 +51,10 @@ __all__ = [
     "pick_next",
     "screen_corners",
     "usable",
+    "CORNER_FREE_WEIGHT",
+    "CORNER_OVERLAP_WEIGHT",
     "clamped_window_frame",
+    "corner_pair",
     "window_corners",
     "window_frame",
 ]
@@ -142,6 +149,41 @@ def clamped_window_frame(
         clamp(spot, mx, my, mw, mh, box)
         for spot in window_frame(active, box)
     ]
+
+
+def corner_pair(
+    active: dict,
+    box: int,
+    mx: int,
+    my: int,
+    mw: int,
+    mh: int,
+    zone: str,
+    row: str,
+) -> list[tuple[int, int]]:
+    """The two outside choices at a corner: side-aligned or edge-aligned.
+
+    For BL this is Left-Bottom (beside the left edge) and Bottom-Left (below
+    the bottom edge). Both are clamped to the screen; the smart follow picks
+    one by the corner score.
+    """
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return []
+    wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
+    pair: list[tuple[int, int]]
+    if zone == "left" and row == "top":
+        pair = [(wx - box - PERCH, wy), (wx, wy - box - PERCH)]
+    elif zone == "right" and row == "top":
+        pair = [(wx + ww + PERCH, wy), (wx + ww - box, wy - box - PERCH)]
+    elif zone == "left" and row == "bottom":
+        pair = [(wx - box - PERCH, wy + wh - box), (wx, wy + wh + PERCH)]
+    elif zone == "right" and row == "bottom":
+        pair = [(wx + ww + PERCH, wy + wh - box), (wx + ww - box, wy + wh + PERCH)]
+    else:
+        return []
+    return [clamp(spot, mx, my, mw, mh, box) for spot in pair]
 
 
 def window_corners(active: dict, box: int) -> list[tuple[int, int]]:

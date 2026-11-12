@@ -117,21 +117,22 @@ def test_screen_perimeter_is_the_eight_stop_rim():
     ]
 
 
-def test_smart_follow_takes_the_stop_nearest_the_cursor():
+def test_smart_follow_corners_use_the_weighted_free_side():
     s = window_snap()
-    # Cursor in the window's top-left corner.
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (420, 420)) == (144, 400)
-    # Cursor in the bottom-right corner.
+    # Top-left corner: the full-width top gap is larger than the left band, so
+    # the above-window (Top-Left) position wins.
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (420, 420)) == (400, 144)
+    # Bottom-right corner: the right band is larger than the bottom band with
+    # no other window, so the outside right position wins.
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (1216, 560)
-    # Cursor at the top middle.
+    # Centre top: one position, no corner weight.
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (680, 144)
 
 
-def test_smart_follow_left_third_stays_on_the_left_column():
+def test_smart_follow_left_third_center_uses_the_left_column():
     s = window_snap()
-    # The raw nearest stop is the bottom middle, but the cursor is in the left
-    # third: the left column wins.
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (500, 700)) == (144, 560)
+    # Middle row of the left third: one position (left middle), no corner pair.
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (500, 600)) == (144, 480)
 
 
 def test_smart_follow_center_third_uses_the_top_and_bottom_middle():
@@ -201,18 +202,19 @@ def test_smart_follow_maximized_uses_the_screen_rim_thirds():
     assert right == (1672, 446)
 
 
-def test_smart_follow_screen_edge_keeps_the_left_column_inside():
-    # The window is against the left edge: there is no outside left position,
-    # so the left column's inside positions at the screen edge are used.
+def test_smart_follow_screen_edge_corner_goes_outside():
+    # The window is against the left edge. At a corner, the vertical outside
+    # position is free even though the left horizontal one is clamped inside,
+    # so the corner weight picks above/below.
     active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
     s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
-    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 450)) == (8, 400)
-    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 750)) == (8, 560)
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 450)) == (12, 144)
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 750)) == (12, 816)
 
 
-def test_smart_follow_uses_the_outside_frame_over_a_neighbouring_window():
-    # The browser covers the right perches; the outside frame position is still
-    # the right one. There is no separate free-space priority.
+def test_smart_follow_corner_prefers_free_space_over_a_neighbours_window():
+    # The browser covers the right side; at the bottom-right corner the
+    # bottom-right outside position is free and wins over the right one.
     active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
     s = snap(
         active=active,
@@ -221,7 +223,7 @@ def test_smart_follow_uses_the_outside_frame_over_a_neighbouring_window():
             win("c:2", "B", [1200, 400], [400, 400]),
         ],
     )
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (1216, 560)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (960, 816)
 
 
 def test_smart_follow_inside_at_the_edge_when_outside_has_no_room():
@@ -561,7 +563,7 @@ def test_smart_follow_moves_to_the_cursor_stop():
 
 def test_smart_follow_does_not_roam():
     m = primed(mode="smart_follow", active="c:1")
-    m._cursor_target = (144, 400)
+    m._cursor_target = (400, 144)  # the weighted top-left corner
     assert m.decide(
         window_snap(), settings(position_mode="smart_follow"), 1e9, True,
         cursor=(420, 420),
