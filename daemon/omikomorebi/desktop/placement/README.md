@@ -50,16 +50,19 @@ it can work over a neighbouring window when the frame position is there.
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
 | Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair |
-| Window corners | yes | no | yes (not while follow is on) | TL → TR → BR → BL |
+| Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
 | Window perimeter | yes | no | yes (not while follow is on) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes | TL → TR → BR → BL |
 | Screen perimeter | no | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
 
-- **Window perimeter** walks the active window's frame; **window corners** is
-  its four-corner subset. Both stay on the followed stop while
-  `follow_active` is on; turn it off to roam.
+- **Window perimeter** walks the active window's frame; it stays on the
+  followed stop while `follow_active` is on (turn it off to walk the frame).
+- **Window corners** is the frame's four-corner subset but chooses one weighted
+  spot per corner (see below). A follow always goes to **TL**; roaming steps
+  TL → TR → BR → BL on the current active window **even while
+  `follow_active` is on**. `roaming.py` only suppresses the perimeter now.
 - **Screen corners/perimeter** are screen-anchored: a window switch can never
   move them. A monitor change still re-places every place.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
@@ -128,6 +131,33 @@ distance.
 - No autonomous roam: the pointer is the clock. Smart follow never uses the
   motion profile.
 
+## Window corners in detail
+
+Window corners is the active window's four corners, clockwise from TL. Each
+corner has two outside choices, the same pair smart follow scores:
+
+| Corner | Pair |
+|---|---|
+| TL | Left-Top (beside the left edge) / Top-Left (above the top edge) |
+| TR | Right-Top / Top-Right |
+| BR | Right-Bottom / Bottom-Right |
+| BL | Left-Bottom / Bottom-Left |
+
+`common.corner_pair` builds the pair for a corner and clamps both members to
+the screen; `corner.choose` picks one with the shared weight
+(`overlap% * CORNER_OVERLAP_WEIGHT - free% * CORNER_FREE_WEIGHT`, lower wins).
+The current spot only breaks a tie (smart follow uses the pointer instead).
+The chosen spot keeps the corner's slot, so the order stays TL → TR → BR → BL.
+
+- **Follow** (`follow_policy == "ordered"`): always the first spot, **TL**. A
+  window switch therefore lands on TL no matter where the character was.
+- **Roam** (`placement.next`): `pick_next_any` steps to the next chosen corner
+  in order, wrapping, without the "avoid other windows" clear filter — the
+  corner weight already decided the spot. Unlike the perimeter, this happens
+  while `follow_active` is on, on the current active window.
+- The dispatcher keeps only on-screen spots, so every chosen corner is
+  reachable.
+
 ## Shared geometry: `common.py`
 
 - `window_frame(active, box)` — the eight outside perches, clockwise from TL:
@@ -139,6 +169,8 @@ distance.
   corner, clamped to the screen.
 - `corner_side(current, ...)` / `side_middle(side, ...)` — the diagonal-to-
   centre adjustment (BL/TL → ML, BR/TR → MR).
+- `pick_next_any(candidates, current)` — window corners' roam step: the next
+  candidate in order, wrapping, with no window clear filter.
 - `window_corners(active, box)` — the four corner perches from the raw frame.
 - `screen_corners(...)` / `perimeter_waypoints(...)` — the screen stops.
 - `horizontal_zone` / `vertical_zone` — the pointer's cell in the 3×3.
@@ -148,6 +180,11 @@ distance.
   `pick_follow`, `pick_next`, `floor_spot`, `empty_corner`.
 - `whitespace.free_area_at(...)` — the free-screen rectangle containing a box,
   used only by the corner weight.
+
+`corner.py` sits beside `common.py`: `choose(pair, box, ..., others,
+current=None, cursor=None)` is the single corner scorer both smart follow and
+window corners call. The reference for the tie-break is the pointer for smart
+follow and the current spot for window corners.
 
 Constants: `OMI_BOX` = 240 px, `BAR` = 52 px, `EDGE` = 8 px, `PERCH` = 16 px,
 `HYSTERESIS` = 24 px, `CORNER_OVERLAP_WEIGHT` = 1.0,

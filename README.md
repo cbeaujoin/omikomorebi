@@ -334,7 +334,7 @@ Movement has four layers, and **Idle mood is not one of them**.
 | Place | Behaviour |
 | --- | --- |
 | Smart follow | The active window's **outer frame** (TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle), split into a **3×3 grid** of three vertical columns and three horizontal rows. The pointer's cell picks the frame position. That position is outside the window when it fits on the screen; when it does not fit (the window touches a screen edge), it is clamped inside at the screen edge. A corner has two outside choices (side-aligned or edge-aligned); the one with **less overlap and more free gap** wins, with the pointer distance as the tie-break. The centre cell is a dead zone: entering it from a diagonal corner adjusts to that side's middle (BL/TL → ML, BR/TR → MR); entering from a side or top/bottom middle stays put. A window/monitor change still re-anchors. Follows window switches; no autonomous roaming — the pointer is the clock. |
-| Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**. While **Follow window switches** is on it stays on the followed corner; turn follow off to roam the four corners. |
+| Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**. Each corner has two outside choices (side-aligned or edge-aligned); the one with **less overlap and more free gap** wins, clamped inside at a screen edge. A window switch follows to **TL**, then roaming steps through the four corners of the current active window — even while **Follow window switches** is on. |
 | Window perimeter | The active window's eight frame stops, clockwise. While follow is on it stays on the followed stop; turn follow off to walk the frame. |
 | Screen corners | The screen's four corners, clockwise **TL → TR → BR → BL**. Screen-based: window switches never move it. |
 | Screen perimeter | The screen's eight rim stops: **TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle**. |
@@ -356,11 +356,13 @@ safety keeps the mouth and the menu reachable while it is on the character.
 | normal | 20 s |
 | energetic | 8 s |
 
-Roaming takes the **next** spot in the place's order. Window corners and
-window perimeter do not roam while **Follow window switches** is on: they
-stay on the followed stop. Turn follow off to roam the frame. Smart follow is
-**cursor-steered**: the pointer moves it between the frame stops while it is
-inside the active window, with no clock. Manual never roams.
+Roaming takes the **next** spot in the place's order. The **window perimeter**
+does not roam while **Follow window switches** is on: it stays on the followed
+stop (turn follow off to walk the frame). **Window corners** does roam then: a
+window switch follows to TL, and the next dwell steps to the next corner of the
+current active window. Smart follow is **cursor-steered**: the pointer moves it
+between the frame stops while it is inside the active window, with no clock.
+Manual never roams.
 
 **How it moves** (`motion_on` + `motion_style`) — the visual transit only:
 

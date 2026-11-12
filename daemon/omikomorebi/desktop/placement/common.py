@@ -49,6 +49,7 @@ __all__ = [
     "pick_nearest",
     "stop_zone",
     "pick_next",
+    "pick_next_any",
     "screen_corners",
     "side_middle",
     "usable",
@@ -486,6 +487,17 @@ def pick_nearest(
     if current is None:
         return candidates[0]
     return min(candidates, key=lambda spot: distance(spot, current))
+
+
+def pick_next_any(
+    candidates: list[tuple[int, int]],
+    current: tuple[int, int] | None,
+) -> tuple[int, int] | None:
+    """The next candidate in order, wrapping, without the window clear filter."""
+    if not candidates:
+        return None
+    start = nearest_index(candidates, current) if current is not None else -1
+    return candidates[(start + 1) % len(candidates)]
 
 
 def pick_next(

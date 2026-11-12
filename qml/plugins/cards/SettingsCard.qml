@@ -329,8 +329,9 @@ Item {
   function placementRoams(mode) {
     const id = String(mode)
     if (["free_placement", "smart_follow"].indexOf(id) >= 0) return false
-    if (["window_corners", "window_perimeter"].indexOf(id) >= 0
-        && root.cfg("follow_active", true) === true) return false
+    // Window corners roams the active window even while following; only the
+    // window perimeter stays on the followed stop.
+    if (id === "window_perimeter" && root.cfg("follow_active", true) === true) return false
     return true
   }
 
@@ -368,7 +369,7 @@ Item {
   readonly property string positionHelp: {
     const mode = root.placementMode
     if (mode === "window_corners")
-      return "The active window's four corners, clockwise (TL → TR → BR → BL). It follows window switches; roaming steps to the next corner."
+      return "The active window's four corners, clockwise (TL → TR → BR → BL). At each corner there are two outside choices (side-aligned or edge-aligned); the one with less overlap and more free gap wins, and it is clamped inside at a screen edge. A window switch follows to TL, then roaming steps through the four corners of the current active window — even while Follow window switches is on."
     if (mode === "window_perimeter")
       return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Follows re-anchor to the nearest stop; roaming walks the frame."
     if (mode === "screen_corners")

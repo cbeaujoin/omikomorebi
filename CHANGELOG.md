@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.9 — 2026-11-12
+
+Window corners: weighted, follow to TL, roam while following.
+
+- Each corner now has two outside choices, side-aligned (`Left-Top`) or
+  edge-aligned (`Top-Left`), and so on for the other three. The same scorer as
+  smart follow picks one: `overlap% * CORNER_OVERLAP_WEIGHT - free% *
+  CORNER_FREE_WEIGHT`, lower wins, with the current spot as the tie-break and
+  both members clamped to the screen. The scorer lives in the new
+  `placement/corner.py`, shared with smart follow.
+- A window switch **follows to TL** — previously the nearest corner.
+- Roaming steps **TL → TR → BR → BL** on the current active window even while
+  **Follow window switches** is on. `roaming.py` now only suppresses the window
+  perimeter's roam; window corners roams regardless.
+- The roam step uses `pick_next_any`, so a chosen corner is visited even when a
+  neighbouring window touches it; the corner weight already chose it.
+- The placement README documents the corner pairs, the follow policy and the
+  roam, and the Movement/wizard help follow suit.
+
+Tests: 348.
 ## 0.18.8 — 2026-11-12
 
 Smart follow: entering the centre from a diagonal.

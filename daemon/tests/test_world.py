@@ -76,14 +76,55 @@ def test_window_frame_is_eight_stops_clockwise():
     ]
 
 
-def test_window_corners_are_four_stops_clockwise():
+def test_window_corners_choose_one_spot_per_corner():
+    # Each corner has two outside choices (side-aligned or edge-aligned); the
+    # weighted choice keeps one. Clockwise from TL: above TL, right TR,
+    # right BR, below BL.
     s = window_snap()
     assert placement.candidates(s, BOX, "window_corners") == [
-        (144, 400),
+        (400, 144),
         (1216, 400),
         (1216, 560),
-        (144, 560),
+        (400, 816),
     ]
+
+
+def test_window_corners_avoid_a_neighbouring_window():
+    # The browser covers the right band, so TR/BR take their free top/bottom
+    # positions instead of the right-aligned ones.
+    active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [400, 400], [800, 400]),
+            win("c:2", "B", [1200, 400], [400, 400]),
+        ],
+    )
+    assert placement.candidates(s, BOX, "window_corners") == [
+        (400, 144),
+        (960, 144),
+        (960, 816),
+        (400, 816),
+    ]
+
+
+def test_window_corners_clamp_at_the_screen_edge():
+    # A window against the left edge has no outside left band, so TL/BL take
+    # their above/below positions; the right corners keep the right band.
+    active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
+    assert placement.candidates(s, BOX, "window_corners") == [
+        (12, 144),
+        (828, 400),
+        (828, 560),
+        (12, 816),
+    ]
+
+
+def test_window_corners_follow_always_goes_to_tl():
+    s = window_snap()
+    for current in ((400, 144), (1216, 400), (1216, 560), (400, 816), (0, 0)):
+        assert placement.follow(s, BOX, "window_corners", current) == (400, 144)
 
 
 def test_window_perimeter_is_the_eight_stop_frame():
@@ -346,8 +387,10 @@ def test_roam_steps_to_the_next_stop_clockwise():
 
 def test_window_roam_steps_clockwise():
     s = window_snap()
-    assert placement.next(s, BOX, "window_corners", (144, 400)) == (1216, 400)
-    assert placement.next(s, BOX, "window_corners", (144, 560)) == (144, 400)
+    assert placement.next(s, BOX, "window_corners", (400, 144)) == (1216, 400)
+    assert placement.next(s, BOX, "window_corners", (1216, 400)) == (1216, 560)
+    assert placement.next(s, BOX, "window_corners", (1216, 560)) == (400, 816)
+    assert placement.next(s, BOX, "window_corners", (400, 816)) == (400, 144)
     assert placement.next(s, BOX, "window_perimeter", (144, 400)) == (680, 144)
     assert placement.next(s, BOX, "window_perimeter", (144, 480)) == (144, 400)
 
@@ -507,16 +550,46 @@ def test_the_dwell_roams_to_the_next_stop():
     assert move.spot == (840, 60)
 
 
-def test_window_orbits_stay_put_while_following():
+def test_window_perimeter_stays_put_while_following():
     m = primed(spot=(144, 400))
     s = window_snap()
-    # Follow is on: the window orbit does not roam.
+    # Follow is on: the perimeter does not roam.
     assert m.decide(s, settings(), 1e9, True) is None
     # Follow off: it roams the frame again.
     m._move_at = 0.0
     move = m.decide(s, settings(follow_active=False), 1e9, True)
     assert move is not None
     assert move.reason == "roam"
+
+
+def test_window_corners_roam_while_following():
+    m = primed(mode="window_corners", spot=(400, 144))
+    s = window_snap()
+    # Follow is on: the corners still roam the current active window.
+    move = m.decide(
+        s, settings(position_mode="window_corners"), 1e9, True
+    )
+    assert move is not None
+    assert move.reason == "roam"
+    assert move.spot == (1216, 400)
+
+
+def test_a_window_switch_follows_window_corners_to_tl_then_roams():
+    m = primed(mode="window_corners", spot=(400, 816), active="")
+    s = window_snap()
+    move = m.decide(
+        s, settings(position_mode="window_corners"), 100.0, True
+    )
+    assert move is not None
+    assert move.reason == "follow:window"
+    assert move.spot == (400, 144)
+    # Next dwell: the corners roam on the new active window with follow on.
+    move = m.decide(
+        s, settings(position_mode="window_corners"), 1e9, True
+    )
+    assert move is not None
+    assert move.reason == "roam"
+    assert move.spot == (1216, 400)
 
 
 def test_off_never_roams_on_its_own():

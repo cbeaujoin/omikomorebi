@@ -163,11 +163,12 @@ class Roaming:
             dwell = DWELLS.get(
                 str(settings.get("motion_profile") or "normal"), DWELLS["normal"]
             )
-            # The two window-orbit places stay on the followed stop while
-            # Follow window switches is on; orbiting the window you are
-            # following is exactly the interference the toggle removes.
+            # Window perimeter stays on the followed stop while Follow window
+            # switches is on. Window corners is different: on a window switch
+            # it follows to TL, then roams the four corners of the current
+            # active window even with follow on.
             roams = entry.roams and not (
-                mode in ("window_corners", "window_perimeter")
+                mode == "window_perimeter"
                 and bool(settings.get("follow_active", True))
             )
             if follow_window or follow_monitor:

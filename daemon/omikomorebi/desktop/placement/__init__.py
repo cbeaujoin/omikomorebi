@@ -21,6 +21,7 @@ from types import ModuleType
 from .. import hyprland
 from . import (
     common,
+    corner,
     free_placement,
     screen_corners,
     screen_perimeter,
@@ -41,7 +42,11 @@ class Placement:
 
     @property
     def follow_policy(self) -> str:
-        return "cursor" if self.follows_cursor else "nearest"
+        if self.follows_cursor:
+            return "cursor"
+        if self.id == "window_corners":
+            return "ordered"   # follow always returns the first corner (TL)
+        return "nearest"
 
 
 def _placement(module: ModuleType, mode: str) -> Placement:
@@ -197,23 +202,13 @@ def follow(
                     ]
             return pool
 
-        corner = zone in ("left", "right") and row in ("top", "bottom")
-        if corner and cursor is not None:
+        at_corner = zone in ("left", "right") and row in ("top", "bottom")
+        if at_corner and cursor is not None:
             pair = common.corner_pair(active, box, mx, my, mw, mh, zone, row)
             if pair:
-                def corner_key(spot: tuple[int, int]) -> tuple[float, float]:
-                    overlap = common.overlap_area(spot, box, others) / float(box * box)
-                    free = whitespace.free_area_at(
-                        spot, box, mx, my, mw, mh, others
-                    ) / float(mw * mh)
-                    distance = common.distance(spot, cursor) / float(mw + mh)
-                    return (
-                        overlap * common.CORNER_OVERLAP_WEIGHT
-                        - free * common.CORNER_FREE_WEIGHT,
-                        distance,
-                    )
-
-                found = min(pair, key=corner_key)
+                found = corner.choose(
+                    pair, box, mx, my, mw, mh, others, cursor=cursor
+                )
             else:
                 pool = narrow(spots)
                 found = common.pick_cursor(pool, cursor, current)
@@ -223,6 +218,10 @@ def follow(
                 found = common.pick_cursor(pool, cursor, current)
             else:
                 found = common.pick_nearest(pool, current)
+    elif placement.follow_policy == "ordered":
+        # Window corners: a follow always goes to TL. The chosen TL already
+        # carries the overlap/free corner weight, so no window filter here.
+        found = spots[0] if spots else None
     else:
         found = common.pick_follow(
             spots,
@@ -261,9 +260,14 @@ def next(
         return None
     _, others, mx, my, mw, mh, active_address = world
     spots = candidates(snap, box, mode, current)
-    found = common.pick_next(
-        spots, current, box, mx, my, mw, mh, others, active_address
-    )
+    if mode == "window_corners":
+        # The four chosen corners are the stops; step to the next one even
+        # when a neighbouring window touches it (the corner weight chose it).
+        found = common.pick_next_any(spots, current)
+    else:
+        found = common.pick_next(
+            spots, current, box, mx, my, mw, mh, others, active_address
+        )
     if found is None:
         found = common.floor_spot(
             mx, my, mw, mh, box, others, active_address, current

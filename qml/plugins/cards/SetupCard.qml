@@ -108,8 +108,9 @@ Item {
   function placementRoams(mode) {
     const id = String(mode)
     if (["smart_follow", "free_placement"].indexOf(id) >= 0) return false
-    if (["window_corners", "window_perimeter"].indexOf(id) >= 0
-        && root.cfg("follow_active", true) === true) return false
+    // Window corners roams the active window even while following; only the
+    // window perimeter stays on the followed stop.
+    if (id === "window_perimeter" && root.cfg("follow_active", true) === true) return false
     return true
   }
 
@@ -473,10 +474,11 @@ Item {
                 + "outside when it fits and clamped inside at a screen edge otherwise, "
                 + "a corner picks the side with less overlap/more free gap, and a "
                 + "diagonal entry to the centre moves to that side's middle. "
-                + "Window perimeter walks that frame "
-                + "clockwise; window corners walks its four corners; screen "
-                + "corners and perimeter walk the screen's rim; whitespace parks "
-                + "in the gaps; manual never moves unless you move me."
+                + "Window perimeter walks that frame clockwise; window corners "
+                + "follows to TL and roams its four weighted corners on the current "
+                + "active window even while following; screen corners and perimeter "
+                + "walk the screen's rim; whitespace parks in the gaps; manual never "
+                + "moves unless you move me."
         }
 
         Section { text: "Follow window switches"; width: parent.width }
