@@ -15,6 +15,8 @@ FloatingWindow {
   property string notice: ""
   property string state: ""
   property bool muted: false
+  property bool terminalAvailable: false
+  property string terminalAgent: ""
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -27,6 +29,7 @@ FloatingWindow {
   signal copyRequested(string text)
   signal resetRequested()
   signal openRequested()
+  signal terminalRequested(string text)
   signal permissionRequested(string id, string decision)
   signal dockRequested()
 
@@ -58,6 +61,8 @@ FloatingWindow {
     notice: win.notice
     state: win.state
     muted: win.muted
+    terminalAvailable: win.terminalAvailable
+    terminalAgent: win.terminalAgent
     accent: win.accent
     foreground: win.foreground
     background: win.background
@@ -70,6 +75,7 @@ FloatingWindow {
     onCopyRequested: function (text) { win.copyRequested(text) }
     onResetRequested: win.resetRequested()
     onOpenRequested: win.openRequested()
+    onTerminalRequested: function (text) { win.terminalRequested(text) }
     onPermissionRequested: function (id, decision) {
       win.permissionRequested(id, decision)
     }

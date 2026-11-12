@@ -7,18 +7,26 @@ update to this plugin. A second overlay, `~/.config/omikomorebi/agents.json`
 (app-launcher's format), can rename or shadow a row, or add rows of its own.
 
 The machine's default is what `omarchy-default-agent` prints. Omi adopts it
-once: while his `agent` setting is empty and a default is known (and in the
-roster), the first `resolve()` writes it into his own config, after which
-Omi owns the choice — changing Omarchy's default no longer moves him. No
-setting and no default leaves Omi in the "pick one" state.
+once: while his `agent` setting is empty and a default is known, in the
+roster, and actually installed, the first `resolve()` writes it into his own
+config, after which Omi owns the choice — changing Omarchy's default no
+longer moves him. A default that cannot run is never adopted: adopting it
+would only move the failure to the first chat turn. No setting and no
+usable default leaves Omi in the "pick one" state.
 
 A daemon has no terminal, so an agent is only usable for the chat panel
 when it has a non-interactive mode. The table below is the whole adapter
 list: `headless` is the argv template (with `{prompt}`) that runs one
 prompt and prints the answer, and `service` marks opencode, whose local
 service API can drive a real session (see `agentchat`). Menu agents with
-neither are listed in Settings but greyed out: Omi says why instead of
-pretending.
+neither are listed in Settings but greyed out, and the chat's terminal
+button hands a draft to Omarchy's own launcher (`omarchy agent prompt`) so a
+TUI-only agent is never a dead end.
+
+`INTERACTIVE_ONLY` is the reasoned half of that table: every menu agent
+Omarchy can launch that this daemon cannot drive. `tests/test_agents.py`
+checks that the menu and this file agree, so a new Omarchy agent fails the
+suite instead of silently becoming a grey button nobody notices.
 """
 
 from __future__ import annotations
@@ -61,7 +69,6 @@ CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "claude": ("claude", "-p", "--permission-mode", "auto", "{prompt}"),
     "codex": ("codex", "exec", "{prompt}"),
     "grok": ("grok", "--permission-mode", "bypassPermissions", "-p", "{prompt}"),
-    "gemini": ("gemini", "--yolo", "-p", "{prompt}"),
     "copilot": ("copilot", "--allow-all-tools", "-p", "{prompt}"),
     "crush": ("crush", "run", "{prompt}"),
     "cursor-agent": ("cursor-agent", "--print", "--yolo", "--trust", "{prompt}"),
@@ -69,6 +76,27 @@ CAPABILITIES: dict[str, tuple[str, ...] | None] = {
 }
 # Driven through the local service API instead of an argv (see agentchat).
 _SERVICE = {"opencode"}
+
+# The menu agents with no unattended one-shot mode this daemon can drive.
+# They are listed (and greyed) in Settings, and the chat's terminal button
+# reaches them through `omarchy agent prompt`. The reason is for the next
+# reader, not for the UI.
+INTERACTIVE_ONLY: dict[str, str] = {
+    "agy": "interactive TUI; Omarchy seeds it with --prompt-interactive",
+    "amp": "interactive session; the one-shot --execute form is not a session",
+    "commandcode": "interactive TUI seeded by a positional prompt",
+    "devin": "interactive TUI seeded by a positional prompt",
+    "dsh": "browser UI with no prompt option; Omarchy pastes it instead",
+    "freebuff": "no starting prompt; Omarchy pastes it instead",
+    "hermes": "TUI-only chat with its own gateway",
+    "kilo": "interactive TUI (OpenCode's --prompt keeps the session open)",
+    "kimi": "--prompt is print-only and cannot combine with --yolo",
+    "kiro-cli": "interactive chat seeded by a positional prompt",
+    "mcode": "no no-approval flag; permissions belong to exec mode",
+    "openclaw": "the gateway owns the TUI and its onboarding",
+    "ori": "harness launcher; --prompt means one headless turn, not a session",
+    "qwen": "interactive TUI seeded by --prompt-interactive",
+}
 
 
 # ------------------------------------------------------------------ the menu
@@ -272,15 +300,22 @@ def resolve(configured: str = "") -> str:
     """The agent Omi should use: his own setting, else the system default.
 
     While the setting is empty and the machine has a default of its own
-    that is in the roster, the first resolve adopts it into Omi's config —
-    once: after that Omi owns the choice, and changing Omarchy's default
-    no longer moves him.
+    that is in the roster and actually installed, the first resolve adopts
+    it into Omi's config — once: after that Omi owns the choice, and
+    changing Omarchy's default no longer moves him.
+
+    An uninstalled default is deliberately not adopted. Omarchy lets a
+    default be set before its install finishes (or after it was removed), and
+    adopting that name would only dead-end the first chat turn; leaving the
+    setting empty keeps the "pick one" path, where Settings can say which
+    name is missing.
     """
     chosen = str(configured or "").strip()
     if chosen:
         return chosen
     system_default = default_agent()
-    if not system_default or not get(system_default):
+    agent = get(system_default) if system_default else None
+    if agent is None or not _installed(agent):
         return ""
     # The re-read narrows the race with a concurrent adoption (both would
     # write the same agent, but a lost update would hit the other fields).

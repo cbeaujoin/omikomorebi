@@ -241,7 +241,8 @@ def test_an_agent_without_a_headless_mode_says_so(workspace):
     config.update({"agent": "hermes"})
     reply = agentchat.history()
     assert reply["ok"] is False
-    assert "headless" in reply["error"]
+    assert "terminal" in reply["error"]
+    assert "Hermes" in reply["error"]
 
 
 def test_no_agent_at_all_says_so(workspace, monkeypatch):

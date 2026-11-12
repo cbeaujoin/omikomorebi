@@ -8,6 +8,7 @@ for the user extension and the custom overlay.
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -238,6 +239,7 @@ def test_resolve_keeps_a_set_setting(menu, monkeypatch):
 
 def test_resolve_adopts_the_system_default_once(menu, monkeypatch):
     monkeypatch.setattr(agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(agents, "_installed", lambda agent: True)
     assert configmod.config()["agent"] == ""
     assert agents.resolve("") == "opencode"
     # The adoption landed in Omi's own config: he owns the choice now.
@@ -246,6 +248,31 @@ def test_resolve_adopts_the_system_default_once(menu, monkeypatch):
     monkeypatch.setattr(agents, "default_agent", lambda: "claude")
     assert agents.resolve(configmod.config()["agent"]) == "opencode"
     assert configmod.config()["agent"] == "opencode"
+
+
+def test_resolve_does_not_adopt_an_uninstalled_default(menu, monkeypatch):
+    """Omarchy lets a default be set before its install finishes (or after it
+    was removed). Adopting that name would only dead-end the first turn."""
+    monkeypatch.setattr(agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(agents, "_installed", lambda agent: False)
+    assert agents.resolve("") == ""
+    assert configmod.config()["agent"] == ""
+    # The pick is still visible as the machine's default, just not adopted.
+    rows = agents.catalogue("")
+    by_id = {row["id"]: row for row in rows}
+    assert by_id["opencode"]["default"] is True
+    assert by_id["opencode"]["installed"] is False
+    assert not any(row["selected"] for row in rows)
+
+
+def test_interactive_only_agents_are_listed_but_not_drivable(menu):
+    """The reasoned gap: the row exists, the chat cannot drive it, and the
+    terminal hand-off covers it."""
+    assert "hermes" in agents.INTERACTIVE_ONLY
+    hermes = _roster_by_id()["hermes"]
+    assert hermes.drivable is False
+    assert hermes.headless is None
+    assert agents.INTERACTIVE_ONLY["hermes"].strip() != ""
 
 
 def test_resolve_without_a_system_default_stays_empty(menu, monkeypatch):
@@ -337,6 +364,7 @@ def test_catalogue_marks_default_selected_installed_and_drivable(
 
 def test_catalogue_with_an_empty_setting_adopts(monkeypatch, menu):
     monkeypatch.setattr(agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(agents, "_installed", lambda agent: True)
     rows = agents.catalogue("")
     assert configmod.config()["agent"] == "opencode"
     by_id = {row["id"]: row for row in rows}
@@ -352,3 +380,75 @@ def test_catalogue_without_a_default_selects_nothing(monkeypatch, menu):
 def test_every_headless_template_takes_the_prompt():
     for agent_id, argv in agents.CAPABILITIES.items():
         assert argv is not None and "{prompt}" in argv, agent_id
+
+
+# ------------------------------------------------- the live Omarchy agreement
+
+OMARCHY_SHARE = Path("/usr/share/omarchy")
+LIVE_MENU = OMARCHY_SHARE / "default" / "omarchy" / "omarchy-menu.jsonc"
+LIVE_LAUNCHER = OMARCHY_SHARE / "bin" / "omarchy-agent"
+
+
+def _launcher_ids() -> set[str]:
+    """The agent names Omarchy's own launcher knows, from its case labels.
+
+    `omarchy-agent` is the machine's authority on which agents exist and how
+    each is launched; this reads only the labels, never runs it.
+    """
+    text = LIVE_LAUNCHER.read_text()
+    block = text.split('case "$agent" in', 1)[1].split("esac", 1)[0]
+    ids: set[str] = set()
+    for line in block.splitlines():
+        line = line.strip()
+        if ")" not in line or line.startswith("*"):
+            continue
+        for label in line.split(")", 1)[0].split("|"):
+            label = label.strip().strip('"')
+            if re.fullmatch(r"[a-z0-9][a-z0-9-]*", label):
+                ids.add(label)
+    return ids
+
+
+@pytest.mark.skipif(not LIVE_MENU.exists(), reason="no Omarchy install on this machine")
+def test_every_menu_agent_is_drivable_or_reasoned(monkeypatch):
+    """A new Omarchy agent must not silently become a grey button.
+
+    Every row is either in the adapter table or in INTERACTIVE_ONLY with a
+    written reason, and nothing in either table is an agent Omarchy no longer
+    ships (the `gemini` alias died with its CLI).
+    """
+    monkeypatch.delenv("OMARCHY_PATH", raising=False)
+    menu_ids = {a.id for a in agents.roster() if not a.custom}
+    implemented = set(agents.CAPABILITIES) | agents._SERVICE
+    reasoned = set(agents.INTERACTIVE_ONLY)
+
+    assert not (implemented & reasoned), (
+        "an agent cannot be both drivable and interactive-only: "
+        f"{sorted(implemented & reasoned)}"
+    )
+    assert not (menu_ids - implemented - reasoned), (
+        "new Omarchy agent(s) missing from agents.py: "
+        f"{sorted(menu_ids - implemented - reasoned)}"
+    )
+    assert not ((implemented | reasoned) - menu_ids), (
+        "agents.py lists agents Omarchy no longer ships: "
+        f"{sorted((implemented | reasoned) - menu_ids)}"
+    )
+
+
+@pytest.mark.skipif(
+    not (LIVE_MENU.exists() and LIVE_LAUNCHER.exists()),
+    reason="no Omarchy install on this machine",
+)
+def test_the_adapter_names_match_omarchys_launcher(monkeypatch):
+    """A typo or a retired name in CAPABILITIES is a grey button too."""
+    monkeypatch.delenv("OMARCHY_PATH", raising=False)
+    launcher = _launcher_ids()
+    menu_ids = {a.id for a in agents.roster() if not a.custom}
+    assert menu_ids <= launcher, (
+        f"menu rows Omarchy's launcher does not know: {sorted(menu_ids - launcher)}"
+    )
+    assert set(agents.CAPABILITIES) | agents._SERVICE <= launcher, (
+        "CAPABILITIES names that omarchy-agent does not launch: "
+        f"{sorted((set(agents.CAPABILITIES) | agents._SERVICE) - launcher)}"
+    )

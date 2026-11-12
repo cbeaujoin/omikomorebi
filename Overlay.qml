@@ -51,6 +51,27 @@ Item {
   property bool chatOpen: false
   // The chat as a normal window instead of the docked card beside Omi.
   property bool chatPopout: false
+  // The way out when the selected agent has no headless mode (or is not
+  // installed): hand the draft to Omarchy's launcher, which opens the system
+  // default agent in a terminal. Only offered when that default can run.
+  readonly property var defaultAgentRow: {
+    const list = client.agents || []
+    for (let i = 0; i < list.length; i++)
+      if (list[i] && list[i].default === true) return list[i]
+    return null
+  }
+  readonly property var selectedAgentRow: {
+    const list = client.agents || []
+    for (let i = 0; i < list.length; i++)
+      if (list[i] && list[i].selected === true) return list[i]
+    return null
+  }
+  readonly property bool terminalAvailable:
+    !!root.defaultAgentRow && root.defaultAgentRow.installed === true
+    && (!root.selectedAgentRow || root.selectedAgentRow.drivable !== true
+        || root.selectedAgentRow.installed !== true)
+  readonly property string terminalAgent:
+    root.defaultAgentRow ? String(root.defaultAgentRow.name || root.defaultAgentRow.id) : ""
   property bool setupOpen: false
   // The first-run wizard is offered once per run (and only until onboarded).
   property bool setupShown: false
@@ -359,6 +380,7 @@ Item {
       setupOpen = false
       settingsOpen = true
       client.requestConfig()
+      if (args.section) settingsCard.show(String(args.section))
     } else if (args.chat === true) {
       setupOpen = false
       openChat()
@@ -433,6 +455,17 @@ Item {
       "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
       "opencode", "--session", session
     ])
+  }
+
+  function openTerminal(text) {
+    // The hand-off for an agent the panel cannot drive: Omarchy's launcher
+    // owns the per-agent flags and opens the terminal. The draft is one argv
+    // element, never a shell string; an empty draft just opens the agent.
+    const prompt = String(text || "").trim()
+    Quickshell.execDetached(prompt === ""
+      ? ["omarchy", "agent"]
+      : ["omarchy", "agent", "prompt", prompt])
+    root.closeChat()
   }
 
   function quitOmi() {
@@ -989,6 +1022,8 @@ Item {
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
+      terminalAvailable: root.terminalAvailable
+      terminalAgent: root.terminalAgent
       accent: Color.accent
       foreground: Color.foreground
       background: Color.background
@@ -997,6 +1032,7 @@ Item {
       onCancelRequested: root.cancelChat()
       onResetRequested: root.resetChat()
       onOpenRequested: root.openSession()
+      onTerminalRequested: function (text) { root.openTerminal(text) }
       onCopyRequested: function (text) { client.chatCopy(text) }
       onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
@@ -1016,6 +1052,8 @@ Item {
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
+      terminalAvailable: root.terminalAvailable
+      terminalAgent: root.terminalAgent
       accent: Color.accent
       foreground: Color.foreground
       background: Color.background
@@ -1024,6 +1062,7 @@ Item {
       onCancelRequested: root.cancelChat()
       onResetRequested: root.resetChat()
       onOpenRequested: root.openSession()
+      onTerminalRequested: function (text) { root.openTerminal(text) }
       onCopyRequested: function (text) { client.chatCopy(text) }
       onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))

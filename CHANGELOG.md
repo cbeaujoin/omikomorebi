@@ -3,6 +3,29 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.13.0 — 2026-11-12
+
+Every agent Omarchy ships is now usable, not just the ones with a headless mode.
+
+- **terminal** in the chat header hands the composer's text to
+  `omarchy agent prompt`, so Omarchy opens the system default agent in a
+  terminal with its own per-agent flags. It appears when the chosen agent is
+  TUI-only or its binary is missing, and an empty draft just opens the agent.
+  No duplicate launcher table, no shell string: the prompt is one argv element.
+- A default agent that is not installed is no longer adopted. Omarchy allows a
+  name to be set before its install finishes (or after it was removed);
+  adopting it only dead-ended the first turn. Settings now says when the
+  default is set but missing, and the chat's error says where to install it.
+- **follow Omarchy's default** clears the pin when the machine's default
+  changed, so the one-time adoption stops being a mystery.
+- `omikomorebi-ctl settings [section]` opens the card on a named tab
+  (`look`, `agent`, …), which is how the chat can point at a setting.
+- The agent table lost the retired `gemini` name and gained the reasoned
+  `INTERACTIVE_ONLY` list for every menu agent this daemon cannot drive.
+  `tests/test_agents.py` checks that list against the live Omarchy menu and
+  `omarchy-agent`, so a new agent fails the suite instead of becoming a grey
+  button nobody notices.
+
 ## 0.12.0 — 2026-11-12
 
 The chat can leave the dock.

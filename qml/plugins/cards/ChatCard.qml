@@ -32,12 +32,17 @@ Item {
   signal copyRequested(string text)
   signal resetRequested()
   signal openRequested()
+  signal terminalRequested(string text)
   signal permissionRequested(string id, string decision)
   signal popoutRequested()
   signal dockRequested()
 
   // The docked card shows "float"; the popout window shows "dock".
   property bool poppedOut: false
+  // The chat's way out when the selected agent has no headless mode (or is
+  // missing): Omarchy's launcher opens the system default in a terminal.
+  property bool terminalAvailable: false
+  property string terminalAgent: ""
 
   readonly property var messages: chat && chat.messages ? chat.messages : []
   readonly property string sessionTitle: chat && chat.session && chat.session.title
@@ -233,6 +238,15 @@ Item {
           onClicked: root.openRequested()
         }
         HeadButton {
+          // Only when the panel cannot drive the chosen agent. The draft goes
+          // to Omarchy's own launcher, which opens the system default in a
+          // terminal and owns its flags.
+          label: "terminal"
+          visible: root.terminalAvailable
+          ink: root.foreground
+          onClicked: root.terminalRequested(input.text)
+        }
+        HeadButton {
           label: root.poppedOut ? "dock" : "float"
           ink: root.foreground
           onClicked: root.poppedOut ? root.dockRequested() : root.popoutRequested()
@@ -397,9 +411,17 @@ Item {
       Text {
         anchors.centerIn: parent
         visible: list.count === 0
-        text: root.notice !== "" ? "" : "No messages yet — say hello."
+        text: root.notice !== ""
+          ? ""
+          : (root.terminalAvailable
+            ? "This agent runs in a terminal — use “terminal” above"
+              + (root.terminalAgent !== "" ? " (" + root.terminalAgent + ")" : "")
+            : "No messages yet — say hello.")
         color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
         font.pixelSize: 11
+        width: parent.width - 24
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
       }
     }
 

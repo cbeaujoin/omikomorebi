@@ -38,11 +38,13 @@ It is native to the stack you already have:
 
 - **voxtype hears you.** The STT plugin Omarchy ships turns speech into text;
   it never uploads audio and needs no cloud key.
-- **Your default agent thinks.** It resolves Omarchy's default agent live —
-  OpenCode, Claude, Gemini, Codex, whatever you have chosen. It gets one
-  dedicated session in its own workspace, so chat, dictation and
-  voice turns are one conversation. The same session can run the `omarchy`
-  commands and skills you already use.
+- **Your default agent thinks.** It reads Omarchy's default agent
+  (OpenCode, Claude, Codex, Crush, …) and adopts it on first use; OpenCode
+  gets a real session, the others answer headlessly. A TUI-only agent is never
+  a dead end: the chat's **terminal** button hands the draft to Omarchy's own
+  launcher. It gets one dedicated session in its own workspace, so chat,
+  dictation and voice turns are one conversation. The same session can run the
+  `omarchy` commands and skills you already use.
 - **Hyprland places it.** Through `hyprctl` it follows the active window,
   avoids the cursor, parks in whitespace, walks the screen's rim, and steps
   aside for fullscreen or video.
@@ -239,6 +241,18 @@ agent's own history) and, for OpenCode, **open** — the same session in its TUI
 started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden.
 
+**terminal** appears when the chosen agent has no headless mode (or its binary
+is missing). It hands the composer's text to `omarchy agent prompt`, so Omarchy
+opens the system default agent in a terminal with its own per-agent flags. That
+is the way through for the TUI-only agents (Antigravity, Amp, Kimi, Ori,
+OpenClaw, …): the row is not a dead button, and the plugin never re-implements
+the launcher. The prompt is one argument, never a shell string.
+
+Omarchy's default is adopted once, and never while its binary is missing:
+adopting a name that cannot run would only move the failure to the first turn.
+Settings says when the default is set but not installed, and a **follow
+Omarchy's default** button clears the pin when the machine's default changed.
+
 **float** turns the chat into a normal window you can move, resize or tile;
 **dock** returns it to the character's side. Hyprland tiles new windows by
 default, so add a rule to float it at a comfortable size (`hyprland.lua`):
@@ -274,7 +288,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
-| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out), the workspace folder, **new session**, and **ask before acting** (OpenCode's workspace policy). |
+| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, and **ask before acting** (OpenCode's workspace policy). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
 | **About** | The version, the author credit, and the character/kit note. |
 
@@ -355,7 +369,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `config` / `config set <key> <value>` | Reads or changes a top-level setting. |
 | `place <x> <y>` | Puts Omi at a screen point. |
 | `toggle` / `show` / `hide` | Shows or hides the overlay. |
-| `settings` | Opens the settings card. |
+| `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (120–480; the UI offers 160–320). |
 | `tts off\|piper\|sovits\|on\|test` | Voice provider. |
@@ -555,7 +569,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `world_loop`: one look per 2 s tick — `HyprlandState.step` answers what changed, `Motion.decide` says whether/where the character moves, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
-| `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it, and the table holds what Omi needs to drive each agent headlessly plus which ones are TUI-only. `catalogue()` is the settings card's list. |
+| `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
 | `chat/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
 | `chat/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. |
 | `chat/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |

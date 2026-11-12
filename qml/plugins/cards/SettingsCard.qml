@@ -39,14 +39,20 @@ Item {
   signal playAnimation(string id, int times)
   signal stopPlayback()
 
-  readonly property string defaultAgentName: {
+  readonly property var defaultAgentRow: {
     const list = root.agents || []
     for (let i = 0; i < list.length; i++) {
       const row = list[i]
-      if (row && row.default === true) return String(row.name || row.id)
+      if (row && row.default === true) return row
     }
-    return ""
+    return null
   }
+
+  readonly property bool defaultAgentInstalled:
+    !!root.defaultAgentRow && root.defaultAgentRow.installed === true
+
+  readonly property string defaultAgentName:
+    root.defaultAgentRow ? String(root.defaultAgentRow.name || root.defaultAgentRow.id) : ""
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
@@ -57,7 +63,11 @@ Item {
   property string previewMode: "idle"
   property string version: ""
   property string author: ""
-  function show(name) { root.section = String(name || "look") }
+  function show(name) {
+    root.section = String(name || "look")
+    root.query = ""
+    searchField.text = ""
+  }
 
   // The search box: matches come from the static index, and a pick switches
   // to the entry's section and scrolls to its heading.
@@ -1225,7 +1235,30 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "Omarchy's default: "
-                + (root.defaultAgentName !== "" ? root.defaultAgentName : "none chosen")
+                + (root.defaultAgentName !== ""
+                  ? root.defaultAgentName
+                    + (root.defaultAgentInstalled ? "" : " (not installed)")
+                  : "none chosen")
+        }
+        // The machine's default is a different agent from this chat's. The
+        // chat keeps its own choice on purpose (changing it mid-conversation
+        // would start a fresh session), so following is one explicit click.
+        Row {
+          spacing: 6
+          visible: String(root.cfg("agent", "")) !== ""
+                   && root.defaultAgentName !== ""
+                   && String(root.cfg("agent", "")) !== String(root.defaultAgentRow
+                     ? root.defaultAgentRow.id : "")
+          Btn {
+            label: "follow Omarchy's default"
+            onClicked: root.patch(root.nested("agent", ""))
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+            font.pixelSize: 10
+            text: "starts a fresh conversation with it"
+          }
         }
         // No agent set yet (Omarchy has no default of its own): the pick
         // happens in Omarchy's menu, and Omi adopts the choice when the
@@ -1237,6 +1270,17 @@ Item {
             label: "no agent — pick one"
             onClicked: root.pickAgent()
           }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          visible: root.defaultAgentName !== "" && !root.defaultAgentInstalled
+          text: "That name is set in Omarchy, but its binary is not on PATH yet: "
+                + "the launcher installs it on first use (omarchy default agent "
+                + String(root.defaultAgentRow ? root.defaultAgentRow.id : "")
+                + "). Omi leaves the setting alone until it can actually run."
         }
         Flow {
           width: parent.width
@@ -1257,7 +1301,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice. Greyed agents have no headless mode or are not installed."
+          text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice, and following a changed default is one click. Greyed agents have no headless mode or are not installed: when the chosen one cannot be driven, the chat\u2019s terminal button hands your draft to Omarchy\u2019s default agent in a terminal."
         }
 
         Section { text: "Workspace"; objectName: "sec-workspace"; width: parent.width }

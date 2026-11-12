@@ -8,6 +8,7 @@
     omikomorebi-ctl config [set <key> <value>]   (read or change a setting)
     omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
+    omikomorebi-ctl settings [section]      (look, behavior, agent, …)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -120,8 +121,14 @@ def main(argv: list[str]) -> int:
     if cmd == "set":
         return show(call({"cmd": "set", "state": " ".join(rest).strip()}))
     if cmd == "settings":
+        # `settings [section]` opens the card on that tab (look, agent, …);
+        # the agent chat uses it to point at the Skills section.
+        section = rest[0].strip() if rest else ""
+        payload = {"settings": True}
+        if section:
+            payload["section"] = section
         subprocess.run(
-            ["omarchy-shell", "shell", "summon", PLUGIN_ID, '{"settings":true}'],
+            ["omarchy-shell", "shell", "summon", PLUGIN_ID, json.dumps(payload)],
             check=False,
         )
         return 0

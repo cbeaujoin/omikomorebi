@@ -220,10 +220,12 @@ def _unsupported(agent_id: str) -> str:
     if agent is None:
         return f"unknown agent {agent_id!r}: pick one in Settings"
     if not agents.installed(agent_id):
-        return f"{agent.name} is not installed: pick another agent in Settings"
+        return (f"{agent.name} is not installed: install it from Omarchy's "
+                f"agent menu, or pick another agent in Settings")
     if not agent.drivable:
-        return (f"{agent.name} has no headless mode, so Omi cannot chat with "
-                f"it: pick another agent in Settings")
+        return (f"{agent.name} runs in a terminal: use the chat's terminal "
+                f"button to hand the text to Omarchy's default agent, or pick "
+                f"another agent in Settings")
     return ""
 
 
