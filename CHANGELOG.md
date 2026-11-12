@@ -3,6 +3,22 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.13 — 2026-11-12
+
+Screen corners: follow TL, walk all four.
+
+- A monitor change or first placement now follows to **TL** — previously the
+  nearest corner. Window switches still never move a screen place.
+- Roaming walks **TL → TR → BR → BL** in order, including a corner covered by
+  another window. Before, a covered corner was skipped, so a busy desktop could
+  leave the character pinned to one or two corners.
+- The four corners come from the monitor alone and do not reference the current
+  spot, so the ring is stable.
+- The screen perimeter is unchanged (still skips covered stops) until its own
+  pass.
+- Placement README, the README table and the Movement help follow.
+
+Tests: 351.
 ## 0.18.12 — 2026-11-12
 
 Window perimeter: frame stops, follow TL, roam while following.

@@ -372,7 +372,7 @@ Item {
     if (mode === "window_perimeter")
       return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each stop is used outside the window when it fits on the screen, clamped inside at the screen edge otherwise. A window switch follows to TL, then roaming walks the frame of the current active window — even while Follow window switches is on."
     if (mode === "screen_corners")
-      return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; roaming walks the corners."
+      return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; a monitor change or first placement lands on TL. Roaming walks all four corners in order, including a corner a window covers."
     if (mode === "screen_perimeter")
       return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle."
     if (mode === "whitespace")

@@ -413,10 +413,10 @@ def test_window_perimeter_follow_always_goes_to_tl():
         assert placement.follow(s, BOX, "window_perimeter", current) == (144, 400)
 
 
-def test_screen_corners_follow_takes_the_nearest_corner():
+def test_screen_corners_follow_always_goes_to_tl():
     s = snap()
-    assert placement.follow(s, BOX, "screen_corners", (100, 100)) == (8, 56)
-    assert placement.follow(s, BOX, "screen_corners", (1800, 900)) == (1672, 832)
+    for current in ((100, 100), (1800, 900), (1672, 832)):
+        assert placement.follow(s, BOX, "screen_corners", current) == (8, 56)
 
 
 def test_roam_steps_to_the_next_stop_clockwise():
@@ -437,8 +437,8 @@ def test_window_roam_steps_clockwise():
     assert placement.next(s, BOX, "window_perimeter", (144, 480)) == (144, 400)
 
 
-def test_screen_corners_skip_a_corner_covered_by_another_window():
-    # A window covers the top-right corner; the walk goes to the bottom-right.
+def test_screen_corners_visit_a_corner_covered_by_another_window():
+    # A window covers the top-right corner; the ring still goes there next.
     s = snap(
         active={"address": "c:1", "at": [1000, 0], "size": [400, 200]},
         clients=[
@@ -446,11 +446,14 @@ def test_screen_corners_skip_a_corner_covered_by_another_window():
             win("c:2", "B", [1500, 0], [420, 300]),
         ],
     )
-    assert placement.next(s, BOX, "screen_corners", (8, 56)) == (1672, 832)
+    assert placement.next(s, BOX, "screen_corners", (8, 56)) == (1672, 56)
+    # And the wrap goes BL -> TL.
+    assert placement.next(s, BOX, "screen_corners", (8, 832)) == (8, 56)
 
 
-def test_a_blocked_placement_falls_back_to_the_floor():
-    # The active window is small; other windows cover every screen corner.
+def test_screen_corners_ignore_a_window_on_every_corner():
+    # The active window is small; other windows cover every screen corner. The
+    # screen corners are screen-anchored and do not avoid windows: TL is TL.
     active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
     s = snap(
         active=active,
@@ -462,10 +465,8 @@ def test_a_blocked_placement_falls_back_to_the_floor():
             win("c:5", "BR", [1600, 800], [320, 280]),
         ],
     )
-    # Every corner is blocked by another window: the floor is the fallback.
-    spot = placement.follow(s, BOX, "screen_corners", (8, 56))
-    assert spot is not None
-    assert spot[1] == 832
+    assert placement.follow(s, BOX, "screen_corners", (1672, 832)) == (8, 56)
+    assert placement.next(s, BOX, "screen_corners", (8, 56)) == (1672, 56)
 
 
 def test_whitespace_orders_the_free_gaps_by_distance():

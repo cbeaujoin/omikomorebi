@@ -41,9 +41,12 @@ def candidates(active, box, mx, my, mw, mh, others, current=None) -> list[Spot]:
 - `others` — all mapped, not-hidden windows (the active one is in there).
 - `current` — the character's current top-left, or `None` on first placement.
 
-The dispatcher keeps overlap with the active window possible. The non-cursor
-places avoid non-active windows where they can; **smart follow does not**, so
-it can work over a neighbouring window when the frame position is there.
+The dispatcher keeps overlap with the active window possible. The
+clear-of-other-windows filter still governs **whitespace** and the **screen
+perimeter** (the default `nearest` policy). The window places and screen corners
+take their ring as it stands — the window corners/perimeter walk it in order and
+screen corners visits a covered corner — and smart follow works over a
+neighbouring window when its frame position is there.
 
 ## The places and their orders
 
@@ -52,7 +55,7 @@ it can work over a neighbouring window when the frame position is there.
 | Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair |
 | Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
 | Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
-| Screen corners | no | no | yes | TL → TR → BR → BL |
+| Screen corners | no | no | yes (follow goes to TL) | TL → TR → BR → BL |
 | Screen perimeter | no | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
@@ -63,8 +66,11 @@ it can work over a neighbouring window when the frame position is there.
 - **Window corners** is the frame's four-corner subset but chooses one weighted
   spot per corner. A follow always goes to **TL**; roaming steps
   TL → TR → BR → BL on the current active window, also while following.
-- **Screen corners/perimeter** are screen-anchored: a window switch can never
-  move them. A monitor change still re-places every place.
+- **Screen corners** is screen-anchored: a window switch can never move it, and
+  a monitor change or first placement follows to **TL**. Its roam walks all
+  four corners in order, without the "avoid other windows" clear filter, so a
+  window-covered corner is still visited. **Screen perimeter** is screen-
+  anchored too and still keeps the clear filter (its own pass).
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
   the current spot (or the active window's centre on first placement), then by
   size.
