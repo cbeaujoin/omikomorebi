@@ -961,6 +961,22 @@ Item {
         client.chatCancel()
         chatPoll.restart()
       }
+      onResetRequested: {
+        client.chatReset()
+        chatPoll.restart()
+      }
+      onOpenRequested: {
+        // The same OpenCode session in its own TUI, in the workspace folder.
+        // The session id was already validated by ChatCard.canOpen.
+        const session = client.chat && client.chat.session
+          ? String(client.chat.session.id) : ""
+        const dir = String((client.settings || {}).agent_dir || "")
+        if (!/^ses_[A-Za-z0-9_-]+$/.test(session) || dir === "") return
+        Quickshell.execDetached([
+          "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
+          "opencode", "--session", session
+        ])
+      }
       onCopyRequested: function (text) { client.chatCopy(text) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
       onCloseRequested: root.closeChat()

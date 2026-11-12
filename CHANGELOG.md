@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.8.0 — 2026-11-12
+
+The chat panel closes the loop with the agent's own tools.
+
+- **new** in the header starts a fresh session. The previous one stays in the
+  agent's own history; the panel clears and the next poll creates/reopens.
+- **open** (OpenCode only) opens the same session in the OpenCode TUI, in the
+  character's workspace folder. Headless agents have no session to reopen, so
+  the button is hidden. The session id is validated before launch and the
+  workspace path goes in as an argument, not a shell string.
+
 ## 0.7.0 — 2026-11-12
 
 Ask about what you highlighted: the menu's **Explain selection** and

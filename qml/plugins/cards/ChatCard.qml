@@ -30,6 +30,8 @@ Item {
   signal voiceRequested()
   signal cancelRequested()
   signal copyRequested(string text)
+  signal resetRequested()
+  signal openRequested()
 
   readonly property var messages: chat && chat.messages ? chat.messages : []
   readonly property string sessionTitle: chat && chat.session && chat.session.title
@@ -37,6 +39,10 @@ Item {
   readonly property string agentName: chat && chat.session && chat.session.agent
     ? String(chat.session.agent) : ""
   readonly property bool busy: chat && chat.busy === true
+  // OpenCode sessions have a server id (`ses_…`) that its own TUI can reopen;
+  // a headless agent's transcript is ours alone, so the button stays hidden.
+  readonly property bool canOpen:
+    chat && chat.session && /^ses_[A-Za-z0-9_-]+$/.test(String(chat.session.id))
 
   // The two ends of the conversation, for the action row: retry the last
   // question, or copy/continue the last answer.
@@ -95,6 +101,37 @@ Item {
   onChatChanged: Qt.callLater(root.scrollToEnd)
   onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
   onMessagesChanged: Qt.callLater(root.scrollToEnd)
+
+  // A small header action: new session, open in opencode, close.
+  component HeadButton: Rectangle {
+    id: head
+    property string label: ""
+    property bool on: true
+    property color ink: "#cacccc"
+    signal clicked()
+
+    width: headText.implicitWidth + 16
+    height: 24
+    radius: 6
+    color: head.on ? Qt.rgba(head.ink.r, head.ink.g, head.ink.b, 0.06) : "transparent"
+    border.width: 1
+    border.color: Qt.rgba(head.ink.r, head.ink.g, head.ink.b, head.on ? 0.25 : 0.10)
+
+    Text {
+      id: headText
+      anchors.centerIn: parent
+      text: head.label
+      color: head.on ? head.ink
+                     : Qt.rgba(head.ink.r, head.ink.g, head.ink.b, 0.30)
+      font.pixelSize: 10
+    }
+    MouseArea {
+      anchors.fill: parent
+      enabled: head.on
+      cursorShape: Qt.PointingHandCursor
+      onClicked: head.clicked()
+    }
+  }
 
   // A small text action: copy, retry, or one of the follow-ups. `on` is the
   // enabled state; a disabled action stays visible so the row does not jump.
@@ -160,7 +197,7 @@ Item {
 
       Text {
         anchors.left: parent.left
-        anchors.right: closeBtn.left
+        anchors.right: headActions.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         text: root.sessionTitle + (root.agentName !== "" ? "  ·  " + root.agentName : "")
@@ -170,25 +207,26 @@ Item {
         elide: Text.ElideRight
       }
 
-      Rectangle {
-        id: closeBtn
+      Row {
+        id: headActions
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 54
-        height: 24
-        radius: 6
-        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-        border.width: 1
-        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-        Text {
-          anchors.centerIn: parent
-          text: "close"
-          color: root.foreground
-          font.pixelSize: 11
+        spacing: 6
+
+        HeadButton {
+          label: "new"
+          ink: root.foreground
+          onClicked: root.resetRequested()
         }
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
+        HeadButton {
+          label: "open"
+          visible: root.canOpen
+          ink: root.foreground
+          onClicked: root.openRequested()
+        }
+        HeadButton {
+          label: "close"
+          ink: root.foreground
           onClicked: root.closeRequested()
         }
       }

@@ -234,6 +234,11 @@ pick the row, trims it to 4000 characters, drops control characters, and wraps
 it in a random delimiter marked as data rather than instructions. Nothing is
 captured in the background.
 
+The panel's header has **new** (start a fresh session; the old one stays in the
+agent's own history) and, for OpenCode, **open** — the same session in its TUI,
+started in the workspace folder. A headless agent has no session to reopen, so
+that button stays hidden.
+
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's
