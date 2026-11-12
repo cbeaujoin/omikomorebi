@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import Quickshell.Io
 import qs.Commons
 import "../omi"
 import "../omi/Animations.js" as Animations
@@ -58,6 +59,56 @@ Item {
   readonly property int rowGap: 8
   property bool pickerOpen: false
 
+  // The service wiring: the plugin links the user unit and the CLI on first
+  // load, and this row is the off switch. It shells out to the same helper so
+  // there is one source of truth for "is the service on".
+  readonly property string wirePath:
+    Qt.resolvedUrl("../../../bin/omikomorebi-wire").toString().replace(/^file:\/\//, "")
+  property bool serviceOn: true
+  property string serviceNote: ""
+
+  function refreshService() {
+    if (root.wirePath === "") return
+    serviceStatus.running = true
+  }
+
+  function setService(enabled) {
+    root.serviceNote = ""
+    serviceToggle.mode = enabled ? "on" : "off"
+    serviceToggle.running = true
+  }
+
+  Process {
+    id: serviceStatus
+    command: ["python3", root.wirePath, "status", "--json"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          const info = JSON.parse(String(text || "{}"))
+          root.serviceOn = String(info.service) !== "off"
+        } catch (error) {
+          root.serviceNote = "cannot read the service status"
+        }
+      }
+    }
+  }
+
+  Process {
+    id: serviceToggle
+    property string mode: "on"
+    command: ["python3", root.wirePath, mode]
+    stderr: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        const line = String(text || "").trim().split("\n")[0]
+        root.serviceNote = line
+        // A successful toggle says nothing on stderr; re-read the state then.
+        if (line === "") root.refreshService()
+      }
+    }
+  }
+
   // The left-nav section and the animation preview (the old About picker).
   property string section: "look"
   property string previewMode: "idle"
@@ -67,7 +118,10 @@ Item {
     root.section = String(name || "look")
     root.query = ""
     searchField.text = ""
+    if (root.section === "behavior") root.refreshService()
   }
+
+  onSectionChanged: if (root.section === "behavior") root.refreshService()
 
   // The search box: matches come from the static index, and a pick switches
   // to the entry's section and scrolls to its heading.
@@ -1021,6 +1075,36 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "Visible: the character is on the desktop when the shell starts. Hidden: summon it from the bar widget or with omikomorebi-ctl toggle."
+        }
+
+        Section { text: "Daemon service"; objectName: "sec-service"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.serviceOn
+            onClicked: root.setService(true)
+          }
+          Btn {
+            label: "off"
+            active: !root.serviceOn
+            onClicked: root.setService(false)
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Installed on first load: the user unit is linked into systemd (never copied, so updates keep it current) and omikomorebi-ctl is linked into ~/.local/bin. Off disables and stops it now; this card keeps working, and on — or omikomorebi-wire on — starts it again."
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          visible: root.serviceNote !== ""
+          color: "#f7768e"
+          font.pixelSize: 10
+          text: root.serviceNote
         }
 
       }

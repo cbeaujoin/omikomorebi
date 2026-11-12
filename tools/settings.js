@@ -39,6 +39,7 @@ function checkSettings(fail) {
     ["ask acting", "sec-acting"],
     ["new session", "sec-workspace"],
     ["colour", "sec-ink"],
+    ["systemd", "sec-service"],
   ];
   for (const [query, anchor] of finds) {
     cases++;

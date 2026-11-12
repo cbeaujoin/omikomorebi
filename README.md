@@ -104,19 +104,18 @@ the stored style is kept for the next character.
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable
+omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
 ```
 
-The plugin brings the overlay and the bar widget. The daemon runs as a user
-service; install its unit once from the plugin folder:
+That is the whole install. On the first shell load the plugin wires itself: it
+links `omikomorebi-ctl` into `~/.local/bin`, links its systemd user unit into
+`~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
+keeps it current), then enables and starts the daemon. A unit file you already
+have at that path is enabled but never overwritten.
 
-```sh
-mkdir -p ~/.config/systemd/user
-cp ~/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/systemd/omikomorebi.service \
-  ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now omikomorebi
-```
+To stop it starting at login, use **Settings → Behavior → Daemon service** or
+`omikomorebi-wire off`; `on` brings it back. If the first load could not wire
+it, `omikomorebi-wire status` says what is missing.
 
 Add the **Omikomorebi** bar widget from Omarchy's bar settings if it is not
 there yet. Summon Omi at any time with:
@@ -625,6 +624,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── avatars.py              # the installed character packs: state faces, idle tiers, holds
 │       ├── schema.py               # the model→Omi gate (normalize)
 │       ├── state.py                # state.json the bar reads when the socket is down
+│       ├── wire.py                 # first-load wiring: the CLI link + the user service
 │       ├── chat/                   # the conversation stack
 │       │   ├── agents.py           # Omarchy's agent catalogue + headless argv
 │       │   ├── brain.py            # resolves the LLM endpoint; asks for strict JSON
@@ -667,6 +667,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── LICENSE                 # MIT
 │       └── README.md               # design notes
 ├── bin/omikomorebi-ctl             # the one CLI: ask/listen/status/config/mute/toggle/chat…
+├── bin/omikomorebi-wire            # first-load wiring: the CLI link and the user service
 ├── systemd/omikomorebi.service     # user unit that runs daemon/run.py
 ├── tools/
 │   ├── avatars/
@@ -720,7 +721,8 @@ Remove:
 ```sh
 omarchy plugin remove io.github.cbeaujoin.omikomorebi
 systemctl --user disable --now omikomorebi
-rm -f ~/.config/systemd/user/omikomorebi.service
+rm -f ~/.config/systemd/user/omikomorebi.service \
+      ~/.local/bin/omikomorebi-ctl
 systemctl --user daemon-reload
 ```
 

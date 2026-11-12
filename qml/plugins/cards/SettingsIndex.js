@@ -32,6 +32,8 @@ var entries = [
     keywords: "sleep asleep rest quiet timer minutes doze wake" },
   { section: "behavior", anchor: "sec-startup", label: "At startup",
     keywords: "startup start visible hidden boot show hide" },
+  { section: "behavior", anchor: "sec-service", label: "Daemon service",
+    keywords: "service systemd daemon unit enable disable autostart login start stop wiring" },
 
   { section: "voice", anchor: "sec-mutes", label: "Mutes",
     keywords: "mute muting listening voice ears mouth silence" },

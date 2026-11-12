@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""omikomorebi-wire: the plugin's own installer, run on the first shell load.
+
+    omikomorebi-wire auto     link the CLI and the user service (the default)
+    omikomorebi-wire off      stop the service and keep it from starting
+    omikomorebi-wire on       undo `off`
+    omikomorebi-wire status [--json]
+
+The real work lives in daemon/omikomorebi/wire.py so the tests can drive it
+without systemd; this wrapper only finds that package next to the plugin.
+"""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "daemon"))
+
+from omikomorebi import wire  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(wire.main(sys.argv[1:]))

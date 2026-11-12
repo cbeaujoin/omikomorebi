@@ -1,0 +1,185 @@
+"""The first-load wiring: symlinks, the user unit, and the off switch.
+
+Every test runs against the sandbox's XDG homes. `wire.run` is the only
+subprocess seam, so a fake systemctl records the calls without touching the
+machine.
+"""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from omikomorebi import wire
+
+
+@pytest.fixture(autouse=True)
+def sandbox_bin(sandbox, monkeypatch):
+    bin_home = sandbox / "bin-home"
+    monkeypatch.setenv("XDG_BIN_HOME", str(bin_home))
+    # Never send a real desktop notification from a test.
+    monkeypatch.setattr(wire.shutil, "which", lambda name: None)
+    return bin_home
+
+
+class FakeSystemctl:
+    def __init__(self):
+        self.calls = []
+        self.link_works = True
+
+    def __call__(self, argv, timeout=20):
+        self.calls.append(list(argv))
+
+        class Result:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+
+        result = Result()
+        if "link" in argv:
+            if not self.link_works:
+                result.returncode = 1
+                result.stderr = "unit is masked"
+                return result
+            unit = wire.user_unit()
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            target = Path(argv[argv.index("link") + 1])
+            if unit.is_symlink() or unit.exists():
+                unit.unlink()
+            unit.symlink_to(target)
+        if "is-enabled" in argv:
+            result.stdout = "enabled"
+        if "is-active" in argv:
+            result.stdout = "active"
+        return result
+
+    def verbs(self):
+        return [call[2] for call in self.calls if call[:2] == ["systemctl", "--user"]]
+
+
+@pytest.fixture
+def systemctl(monkeypatch):
+    fake = FakeSystemctl()
+    monkeypatch.setattr(wire, "run", fake)
+    return fake
+
+
+def test_auto_links_the_cli_and_the_unit_once(systemctl):
+    assert wire.auto() == 0
+    assert wire.ctl_link().is_symlink()
+    assert wire.ctl_link().resolve() == wire.CTL.resolve()
+    assert wire.user_unit().is_symlink()
+    assert wire.user_unit().resolve() == wire.UNIT.resolve()
+    assert systemctl.verbs().count("link") == 1
+    assert "daemon-reload" in systemctl.verbs()
+    assert "enable" in systemctl.verbs()
+
+    # A second shell start is a no-op for the unit; the link is already ours.
+    before = len(systemctl.calls)
+    assert wire.auto() == 0
+    assert "link" not in systemctl.verbs()[before:]
+    assert "enable" in systemctl.verbs()[before:]
+
+
+def test_auto_respects_the_off_marker(systemctl, sandbox_bin):
+    wire.off_marker().parent.mkdir(parents=True, exist_ok=True)
+    wire.off_marker().write_text("off\n")
+    assert wire.auto() == 0
+    # The CLI is still linked; the service is left alone.
+    assert wire.ctl_link().is_symlink()
+    assert not wire.user_unit().exists()
+    assert systemctl.calls == []
+
+
+def test_off_records_the_marker_and_stops_the_unit(systemctl):
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    assert wire.off_marker().exists()
+    assert "disable" in systemctl.verbs()
+    assert wire.status()["service"] == "off"
+
+
+def test_on_clears_the_marker_and_starts_again(systemctl):
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    assert wire.on() == 0
+    assert not wire.off_marker().exists()
+    assert wire.status()["service"] == "on"
+
+
+def test_ctl_link_never_replaces_a_real_file(sandbox_bin):
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.write_text("#!/bin/sh\necho mine\n")
+    problem = wire.ensure_ctl_link()
+    assert problem is not None and "real file" in problem
+    assert link.read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_ctl_link_leaves_someone_elses_link_alone(sandbox_bin, sandbox):
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    elsewhere = sandbox / "elsewhere-ctl"
+    elsewhere.write_text("mine\n")
+    link.symlink_to(elsewhere)
+    problem = wire.ensure_ctl_link()
+    assert problem is not None and "leaving it alone" in problem
+    assert link.resolve() == elsewhere.resolve()
+
+
+def test_ctl_link_repairs_its_own_dangling_link(sandbox_bin):
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(wire.PLUGIN / "bin" / "gone")
+    assert wire.ensure_ctl_link() is None
+    assert link.resolve() == wire.CTL.resolve()
+
+
+def test_a_dead_unit_symlink_is_cleaned(systemctl):
+    unit = wire.user_unit()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.symlink_to(wire.PLUGIN / "systemd" / "gone.service")
+    assert wire.auto() == 0
+    assert unit.is_symlink()
+    assert unit.resolve() == wire.UNIT.resolve()
+
+
+def test_a_manual_unit_copy_is_enabled_not_relinked(systemctl):
+    unit = wire.user_unit()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\nDescription=mine\n")
+    assert wire.auto() == 0
+    assert "link" not in systemctl.verbs()
+    assert "enable" in systemctl.verbs()
+    assert unit.is_symlink() is False
+    assert "mine" in unit.read_text()
+
+
+def test_a_failing_link_is_reported(systemctl):
+    systemctl.link_works = False
+    assert wire.auto() == 1
+
+
+def test_status_json_has_the_shape_the_settings_card_reads(systemctl):
+    assert wire.auto() == 0
+    info = wire.status()
+    assert info["ok"] is True
+    assert info["service"] == "on"
+    assert info["enabled"] is True
+    assert info["active"] is True
+    assert info["unitLinked"] is True
+    assert info["ctlTarget"].endswith("bin/omikomorebi-ctl")
+    # The --json flag prints the same object, one line.
+    json.dumps(info)
+
+
+def test_status_handles_a_missing_systemd(monkeypatch, sandbox_bin):
+    def boom(*args, **kwargs):
+        raise OSError("no systemd here")
+
+    monkeypatch.setattr(wire, "run", boom)
+    info = wire.status()
+    assert info["enabled"] is False
+    assert info["active"] is False
+    assert info["ok"] is True

@@ -74,7 +74,15 @@ Editing the checkout does **not** change the running shell until
   mic, or an agent from a test.
 - **QML cards are pure views.** They read the injected `config`/`avatar` and
   emit signals; writes go through the daemon's ctl dialect. No card writes a
-  file or opens the socket itself.
+  file or opens the socket itself. The one exception is the Daemon service
+  row: it runs `omikomorebi-wire`, because that has to work while the daemon
+  is stopped.
+- **The plugin installs itself once, and only once.** `Overlay.qml` runs
+  `omikomorebi-wire auto` on first load: it links `omikomorebi-ctl` and the
+  user unit (never copies), starts the daemon, and respects the state marker
+  `service-off`. Omarchy has no plugin dependencies and no install hook; do
+  not add a second wiring path. Keep the helper idempotent and sandbox-testable
+  (`daemon/tests/test_wire.py`).
 - **Two processes, two restart paths.** Python changes need
   `systemctl --user restart omikomorebi`; QML/manifest/data changes need a
   full shell restart (`mise run install`). `mise run rescan` only re-reads the

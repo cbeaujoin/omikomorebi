@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.14.0 — 2026-11-12
+
+Install is the whole install.
+
+- On the first shell load the plugin wires itself: `omikomorebi-ctl` is
+  linked into `~/.local/bin`, its systemd user unit is *linked* from the
+  plugin folder (never copied, so `omarchy plugin update` keeps it current),
+  and the daemon is enabled and started. A unit file already at that path is
+  enabled but never overwritten.
+- `omikomorebi-wire auto|on|off|status` is the one helper; **Settings →
+  Behavior → Daemon service** is the switch. `off` records a state marker and
+  disables and stops the unit; every later load respects it, and `on` undoes
+  it. A wiring failure notifies once per login with the command that fixes it.
+- The README install is now one command, and removal lists the two links it
+  made.
+- Twelve sandboxed wiring cases (`test_wire.py`): idempotence, the off marker,
+  a real file or a foreign link in the way, a dead unit symlink, a manual unit
+  copy, and a failing `systemctl link`.
+
 ## 0.13.0 — 2026-11-12
 
 Every agent Omarchy ships is now usable, not just the ones with a headless mode.

@@ -82,6 +82,14 @@ Item {
   // not answer within the grace period means "show": visible is the default.
   property bool booting: true
 
+  Component.onCompleted: {
+    // Omarchy has no installer step: on the first load, link the CLI and the
+    // user service. The helper is idempotent and respects `service-off`, so a
+    // shell restart re-checks it without ever fighting the user.
+    const wire = Qt.resolvedUrl("bin/omikomorebi-wire").toString().replace(/^file:\/\//, "")
+    Quickshell.execDetached(["python3", wire, "auto"])
+  }
+
   Timer {
     id: bootTimer
     interval: 2500
