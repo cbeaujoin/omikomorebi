@@ -327,7 +327,11 @@ Item {
   }
 
   function placementRoams(mode) {
-    return ["free_placement", "smart_follow"].indexOf(String(mode)) < 0
+    const id = String(mode)
+    if (["free_placement", "smart_follow"].indexOf(id) >= 0) return false
+    if (["window_corners", "window_perimeter"].indexOf(id) >= 0
+        && root.cfg("follow_active", true) === true) return false
+    return true
   }
 
   readonly property string movementSummary: {
@@ -346,10 +350,18 @@ Item {
       else if (profile === "energetic") roam = "roams every 8 s"
       else if (profile !== "off") roam = "roams every 20 s"
     }
+    var follow = ""
+    if (root.placementFollowsWindows(mode)) {
+      follow = root.cfg("follow_active", true) === true
+        ? " · follows windows"
+        : " · stays on window switches"
+    } else if (mode !== "free_placement") {
+      follow = " · screen-anchored"
+    }
     const transit = root.cfg("motion_on", true) === false
       ? "instant transit"
       : String(root.cfg("motion_style", "calm")) + " transit"
-    return where + " · " + roam + " · " + transit
+    return where + follow + " · " + roam + " · " + transit
   }
 
   readonly property string positionHelp: {
@@ -1110,6 +1122,7 @@ Item {
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
+          visible: root.placementRoams(root.placementMode)
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: root.moveHelp
@@ -1122,7 +1135,9 @@ Item {
           font.pixelSize: 10
           text: root.placementMode === "smart_follow"
             ? "Cursor-steered: smart follow does not wander on its own."
-            : "Manual: only you move him; there is no second spot."
+            : (root.placementMode === "free_placement"
+              ? "Manual: only you move him; there is no second spot."
+              : "Follow window switches is on: this window place stays on the followed stop. Turn it off to roam.")
         }
 
         Section { text: "How it moves"; objectName: "sec-transit"; width: parent.width }

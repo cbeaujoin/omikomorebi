@@ -54,8 +54,8 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
 | Smart follow | yes | **yes** | no | window frame, cursor-nearest |
-| Window corners | yes | no | yes | TL → TR → BR → BL |
-| Window perimeter | yes | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
+| Window corners | yes | no | yes (not while follow is on) | TL → TR → BR → BL |
+| Window perimeter | yes | no | yes (not while follow is on) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes | TL → TR → BR → BL |
 | Screen perimeter | no | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Whitespace | yes | no | yes | gaps by distance, then size |
@@ -65,7 +65,8 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
   pointer**, with hysteresis around the current stop. While the pointer is on
   the character, `roaming.py` waits (click safety). No autonomous roaming.
 - **Window perimeter** walks the active window's frame; **window corners** is
-  its four-corner subset.
+  its four-corner subset. Both stay on the followed stop while
+  `follow_active` is on; turn it off to roam. Smart follow never roams.
 - **Screen corners/perimeter** are screen-anchored: a window switch can never
   move them. A monitor change still re-places every place.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to

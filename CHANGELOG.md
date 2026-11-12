@@ -3,6 +3,22 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.1 — 2026-11-12
+
+Window orbits stop wandering while the window anchors them.
+
+- **Window corners** and **window perimeter** stay on the followed stop while
+  **Follow window switches** is on. Turn follow off to roam the corners/frame;
+  the Roaming row is disabled with that explanation while follow is on.
+- With follow off, a smart-follow **window change alone** no longer re-anchors;
+  the pointer still steers it when it moves against the new frame.
+- The Movement summary now says **follows windows** or **screen-anchored**, so
+  the four window places and the two screen places are distinguishable at a
+  glance.
+- Whitespace candidates are de-duplicated, so two gaps sharing an anchor can
+  no longer stall a roam on the same spot.
+
+Tests: 325.
 ## 0.18.0 — 2026-11-12
 
 Movement, rebuilt around one question per layer.
@@ -20,6 +36,10 @@ Movement, rebuilt around one question per layer.
 - **Smart follow is cursor-steered**: it sits on the window-frame stop nearest
   the pointer, with hysteresis, and does not roam. While the pointer is on the
   character it waits, so the mouth and the menu stay reachable.
+- **Window corners and window perimeter stay on the followed stop while
+  Follow window switches is on**; turn it off to roam the corners/frame. With
+  follow off, a smart-follow window change alone no longer re-anchors (the
+  pointer still steers it).
 - The pointer is no longer a general placement input: the cursor-window
   follow and the step-aside trigger are gone. No candidate-avoidance penalties.
 - **Panels pause movement** for Settings, the docked chat, the menu and the

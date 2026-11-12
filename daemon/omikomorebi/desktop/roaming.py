@@ -57,6 +57,7 @@ class Roaming:
         self._active = ""
         self._monitor: tuple[str, int, int, int, int] | None = None
         self._cursor_target: tuple[int, int] | None = None
+        self._cursor: tuple[int, int] | None = None
 
     def on_move(self, x: int, y: int) -> None:
         """Adopt a spot Omi was put at by someone else (a drag, a delivery)."""
@@ -110,11 +111,18 @@ class Roaming:
                 # Click-safe: the pointer is on Omi, so nothing moves. The
                 # window/monitor changes stay pending until the pointer leaves.
                 return None
+            cursor_moved = cursor != self._cursor
+            self._cursor = cursor
             target = placement.follow(snap, box, mode, self.spot, cursor)
             cursor_changed = target is not None and target != self._cursor_target
             self._active = active
             self._monitor = monitor
             self._cursor_target = target
+            # With Follow window switches off, a window change alone must not
+            # move the cursor-steered place. It still follows the cursor when
+            # the pointer actually moves against the new frame.
+            if window_changed and not settings.get("follow_active", True) and not cursor_moved:
+                return None
             if not (cursor_changed or follow_window or follow_monitor):
                 return None
             spot = target
@@ -131,10 +139,17 @@ class Roaming:
             dwell = DWELLS.get(
                 str(settings.get("motion_profile") or "normal"), DWELLS["normal"]
             )
+            # The two window-orbit places stay on the followed stop while
+            # Follow window switches is on; orbiting the window you are
+            # following is exactly the interference the toggle removes.
+            roams = entry.roams and not (
+                mode in ("window_corners", "window_perimeter")
+                and bool(settings.get("follow_active", True))
+            )
             if follow_window or follow_monitor:
                 spot = placement.follow(snap, box, mode, self.spot)
                 reason = "follow:window" if follow_window else "follow:monitor"
-            elif entry.roams and dwell is not None and now - self._move_at > dwell:
+            elif roams and dwell is not None and now - self._move_at > dwell:
                 spot = placement.next(snap, box, mode, self.spot)
                 reason = "roam"
             else:

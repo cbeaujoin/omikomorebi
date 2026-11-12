@@ -306,13 +306,29 @@ def test_a_monitor_change_follows_any_placement():
 
 
 def test_the_dwell_roams_to_the_next_stop():
-    m = primed()
+    m = primed(mode="screen_perimeter", spot=(8, 60))
     s = window_snap()
-    assert m.decide(s, settings(), 110.0, True) is None
-    move = m.decide(s, settings(), 130.0, True)
+    assert m.decide(
+        s, settings(position_mode="screen_perimeter"), 110.0, True
+    ) is None
+    move = m.decide(
+        s, settings(position_mode="screen_perimeter"), 130.0, True
+    )
     assert move is not None
     assert move.reason == "roam"
-    assert move.spot == (680, 144)
+    assert move.spot == (840, 60)
+
+
+def test_window_orbits_stay_put_while_following():
+    m = primed(spot=(144, 400))
+    s = window_snap()
+    # Follow is on: the window orbit does not roam.
+    assert m.decide(s, settings(), 1e9, True) is None
+    # Follow off: it roams the frame again.
+    m._move_at = 0.0
+    move = m.decide(s, settings(follow_active=False), 1e9, True)
+    assert move is not None
+    assert move.reason == "roam"
 
 
 def test_off_never_roams_on_its_own():
@@ -324,14 +340,15 @@ def test_off_never_roams_on_its_own():
 
 def test_a_noop_follow_does_not_starve_the_roam():
     """The follow lands on the current spot; the dwell stays due."""
-    m = primed(spot=(144, 400), active="")
+    m = primed(mode="whitespace", spot=(8, 56), active="")
     m._move_at = 0.0
     s = window_snap()
-    # The first follow picks TL, where he already is: no move, no dwell reset.
-    assert m.decide(s, settings(), 100.0, True) is None
+    # The first follow picks the nearest gap, where he already is: no move,
+    # and the dwell stays due.
+    assert m.decide(s, settings(position_mode="whitespace"), 100.0, True) is None
     assert m._move_at == 0.0
     # The next tick is not a follow and the dwell is still due: roam.
-    move = m.decide(s, settings(), 102.0, True)
+    move = m.decide(s, settings(position_mode="whitespace"), 102.0, True)
     assert move is not None
     assert move.reason == "roam"
 
@@ -345,6 +362,24 @@ def test_panels_leave_the_change_pending():
     move = m.decide(s, settings(), 100.0, True)
     assert move is not None
     assert move.reason == "follow:window"
+
+
+def test_smart_follow_ignores_a_window_change_when_follow_is_off():
+    m = primed(mode="smart_follow", active="", spot=(144, 400))
+    m._cursor_target = (144, 400)
+    m._cursor = (420, 420)
+    # A window switch with the same pointer must not re-anchor.
+    assert m.decide(
+        window_snap(), settings(position_mode="smart_follow", follow_active=False),
+        100.0, True, cursor=(420, 420),
+    ) is None
+    # Moving the pointer against the new frame still steers.
+    move = m.decide(
+        window_snap(), settings(position_mode="smart_follow", follow_active=False),
+        102.0, True, cursor=(1180, 760),
+    )
+    assert move is not None
+    assert move.spot == (1216, 560)
 
 
 def test_smart_follow_moves_to_the_cursor_stop():

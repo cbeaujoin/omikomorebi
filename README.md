@@ -334,8 +334,8 @@ Movement has four layers, and **Idle mood is not one of them**.
 | Place | Behaviour |
 | --- | --- |
 | Smart follow | The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Sits on the stop **nearest the cursor**; the pointer steers it. No autonomous roaming. |
-| Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**; roaming steps to the next corner. |
-| Window perimeter | The active window's eight frame stops, clockwise; roaming walks the frame. |
+| Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**. While **Follow window switches** is on it stays on the followed corner; turn follow off to roam the four corners. |
+| Window perimeter | The active window's eight frame stops, clockwise. While follow is on it stays on the followed stop; turn follow off to walk the frame. |
 | Screen corners | The screen's four corners, clockwise **TL → TR → BR → BL**. Screen-based: window switches never move it. |
 | Screen perimeter | The screen's eight rim stops: **TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle**. |
 | Whitespace | The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps. |
@@ -357,8 +357,10 @@ reachable.
 | normal | 20 s |
 | energetic | 8 s |
 
-Roaming takes the **next** spot in the place's order; it works in every place
-with more than one spot. Smart follow and Manual do not roam.
+Roaming takes the **next** spot in the place's order. Window corners and
+window perimeter do not roam while **Follow window switches** is on: they
+stay on the followed stop. Turn follow off to roam the frame. Smart follow
+(the cursor steers it) and Manual never roam.
 
 **How it moves** (`motion_on` + `motion_style`) — the visual transit only:
 

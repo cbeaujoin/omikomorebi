@@ -106,7 +106,11 @@ Item {
   }
 
   function placementRoams(mode) {
-    return ["smart_follow", "free_placement"].indexOf(String(mode)) < 0
+    const id = String(mode)
+    if (["smart_follow", "free_placement"].indexOf(id) >= 0) return false
+    if (["window_corners", "window_perimeter"].indexOf(id) >= 0
+        && root.cfg("follow_active", true) === true) return false
+    return true
   }
 
   readonly property var languages: [

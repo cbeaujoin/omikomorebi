@@ -103,11 +103,16 @@ def candidates(
     active, others, mx, my, mw, mh, _ = world
     module = get(mode).module
     found = module.candidates(active, box, mx, my, mw, mh, others, current)
-    return [
-        spot
-        for spot in found
-        if common.on_screen(spot, mx, my, mw, mh, box)
-    ]
+    # Gaps can share an anchor (two free rectangles touching the same clamped
+    # point); keep the first occurrence so a roam always has a real next stop.
+    seen: set[tuple[int, int]] = set()
+    spots: list[tuple[int, int]] = []
+    for spot in found:
+        if spot in seen or not common.on_screen(spot, mx, my, mw, mh, box):
+            continue
+        seen.add(spot)
+        spots.append(spot)
+    return spots
 
 
 def follow(
