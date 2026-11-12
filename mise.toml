@@ -98,6 +98,10 @@ cp systemd/omikomorebi.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 systemctl --user restart omikomorebi
 omarchy-restart-shell
+# The shell restart closes the overlay: summon Omi back so the new QML is on
+# screen. The shell needs a moment to accept the call after the restart.
+sleep 2
+bin/omikomorebi-ctl show >/dev/null 2>&1 || true
 '''
 
 [tasks.log]
