@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cbeaujoin.omikomorebi",
   "name": "Omikomorebi",
-  "version": "0.16.3",
+  "version": "0.17.0",
   "author": "cbeaujoin",
   "license": "MIT",
   "description": "A desktop companion for Hyprland, drawn in QML. Ghostmi is the original default character; Omi, the Omarchy mascot, is selectable too. It listens through voxtype, thinks with the machine's configured default agent, and answers on screen (and out loud when a TTS voice is configured).",
@@ -31,22 +31,9 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "ttsProvider": "off",
       "showLabel": true
     },
     "schema": [
-      {
-        "key": "ttsProvider",
-        "type": "enum",
-        "label": "Voice output",
-        "description": "Off keeps every reply a speech bubble. piper answers out loud with a local voice; soVITS clones one from a self-hosted GPT-SoVITS server.",
-        "options": [
-          "off",
-          "piper",
-          "sovits"
-        ],
-        "defaultValue": "off"
-      },
       {
         "key": "showLabel",
         "type": "boolean",

@@ -277,17 +277,12 @@ Item {
             active: root.cfg("tts", "off") === "piper"
             onClicked: root.patch(root.nested("tts", "piper"))
           }
-          Btn {
-            label: "soVITS"
-            active: root.cfg("tts", "off") === "sovits"
-            onClicked: root.patch(root.nested("tts", "sovits"))
-          }
           Btn { label: "test"; onClicked: root.testVoice() }
         }
         Help {
-          text: "Off keeps every answer a speech bubble. piper is a local "
-                + "voice; soVITS uses a server you run. You can test it now or "
-                + "change it later."
+          text: "Off keeps every answer a speech bubble. piper is a local, "
+                + "CPU-only voice (uv tool install piper-tts). You can test it "
+                + "now or change it later."
         }
       }
 

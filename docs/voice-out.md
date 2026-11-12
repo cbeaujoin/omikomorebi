@@ -3,24 +3,25 @@
 ## The design
 
 The companion manages voice itself rather than the host: an explicit provider
-enum with a default, per-provider knobs in the same settings object, a
+switch with a default, provider knobs in the same settings object, a
 fire-and-forget speak path that can silently skip, and it hands a generated WAV
-to Omi with its envelope rather than trying to sync anything itself. The
-engine default is `piper`; the clone voice is an opt-in second engine; the
-LLM's own tokens are the only "voice" when TTS is off. The design is
-translated onto this machine's Linux plumbing.
+to Omi with its envelope rather than trying to sync anything itself. The engine
+is **piper** (local, CPU-only); the LLM's own tokens are the only "voice" when
+TTS is off. The design is translated onto this machine's Linux plumbing.
 
 What we refuse to mirror: the OpenRouter remote path. A public plugin cannot
 assume an OpenRouter key, and remote TTS is exactly what a local-first
-companion should avoid.
+companion should avoid. The old self-hosted **soVITS** arm was removed in
+0.17.0: it required a resident GPU server and a reference clip, and it could
+not be verified on a stock Omarchy install. A future engine should be local,
+installable from Arch, and testable without a private server.
 
 ## Provider table (TTS is off by default; this is what "on" means)
 
 | Engine | What it is | Cost | Packaging on Arch | Verdict |
 | --- | --- | --- | --- | --- |
-| **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **Default.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
-| **soVITS** (self-hosted server) | The `/tts` GET arm of a self-hosted GPT-SoVITS WebUI (`text`, `text_language`, `refer_wav_path`, `prompt_text`, `prompt_language`). Zero-shot voice cloning, 3–10 s reference audio. | a few GB of weights on your own GPU; a resident process beside the Strata engine. | Nothing in Arch; it is already running here, and users with a voice pipeline have it. | **Opt-in.** This is the "clone a person from 5 seconds" feature, so it earns its own name, and like omavoice's Koko it is only reachable when the user runs the server. |
-| (future) | CosyVoice3 / Qwen3-TTS-style servers answer the same JSON shape, so adding one is one case arm in `speak.py::synth` plus its knobs in the same config entry. | — | — | — |
+| **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **Default and only provider.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
+| (future) | A local engine that answers the same "text in, WAV out" shape would be one case arm in `speak.py::synth` plus its knobs in the same config entry. | — | — | **Not built.** The bar is: local, Arch-installable, testable without a server. |
 | OpenRouter TTS | Remote TTS via an LLM relay. | — | — | **Skipped** for the reason above. |
 
 ## The pipeline, as implemented
@@ -33,11 +34,7 @@ the answer — and `speak.py` provides the three pieces:
    `--model` the configured voice (default
    `~/.local/share/piper/voices/en_US-lessac-medium.onnx`) and
    `--length-scale` only when it differs from 1.0, text on stdin, 180 s
-   timeout, an empty file counts as failure. soVITS: one GET to the
-   configured server's `/tts` with `text`, `text_language`,
-   `refer_wav_path`, `prompt_text`, `prompt_language` (the two language
-   parameters both come from the one `prompt_lang` setting, default `ja`);
-   a reply under 128 bytes is an error. Both arms raise; the caller skips.
+   timeout, an empty file counts as failure. It raises; the caller skips.
 2. **`speak.envelope(wav)` → the mouth curve.** RMS over 20 ms hops,
    attack 0.35 / release 0.18 smoothing, gain 3.2, floor 0.02, pooled to
    64 points so the socket line stays small. `speak.duration(wav)` gives the
@@ -100,26 +97,19 @@ sleep) and by key — that is what the tests cover.
   practice Omi only listens on demand (a manual listen, or a phrase the
   VAD cut while idle), so speaking rarely overlaps hearing. Kept open in the
   plan.
-- **No `/sdv2` POST arm.** Only the WebUI's `/tts` GET is spoken for;
-  registering reference audio through a second API is not built.
-- **piper writes a whole WAV, soVITS returns a whole WAV.** There is no
-  streaming of audio in either arm; the clip is synthesized, enveloped and
-  played in one pass.
+- **A whole WAV per answer.** piper writes the clip; there is no streaming of
+  audio. The clip is synthesized, enveloped and played in one pass.
 
 ## The knobs
 
-In `~/.config/omikomorebi/config.json`, next to the provider enum — the knobs
-belong to the provider the user chose, not to the product:
+In `~/.config/omikomorebi/config.json`, next to the provider switch — the
+knobs belong to the provider the user chose, not to the product:
 
 | Key | Meaning |
 | --- | --- |
-| `tts` | `off` (default) \| `piper` \| `sovits` |
+| `tts` | `off` (default) \| `piper` |
 | `piper.model` | the voice file (default `~/.local/share/piper/voices/en_US-lessac-medium.onnx`) |
 | `piper.length_scale` | prosody: >1 slower, <1 faster (default 1.0; the flag is only passed when it differs) |
-| `sovits.url` | the self-hosted server's base URL (required for the soVITS arm) |
-| `sovits.ref_audio` | the reference audio path the server understands |
-| `sovits.prompt_text` | the transcript of that reference audio |
-| `sovits.prompt_lang` | language for `text_language` and `prompt_language` (default `ja`) |
 
 ## Lip-sync
 

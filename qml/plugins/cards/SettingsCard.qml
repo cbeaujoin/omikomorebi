@@ -1341,7 +1341,6 @@ Item {
           spacing: 6
           Btn { label: "off"; active: root.cfg("tts", "off") === "off"; onClicked: root.patch(root.nested("tts", "off")) }
           Btn { label: "piper"; active: root.cfg("tts", "off") === "piper"; onClicked: root.patch(root.nested("tts", "piper")) }
-          Btn { label: "soVITS"; active: root.cfg("tts", "off") === "sovits"; onClicked: root.patch(root.nested("tts", "sovits")) }
           Btn { label: "test"; onClicked: root.testVoice() }
         }
         Field {
@@ -1350,11 +1349,12 @@ Item {
           placeholderText: "piper voice model path"
           onEditingFinished: root.patch(root.nested("piper.model", text.trim()))
         }
-        Field {
+        Text {
           width: parent.width
-          text: String(root.cfg("sovits.url", ""))
-          placeholderText: "soVITS server URL"
-          onEditingFinished: root.patch(root.nested("sovits.url", text.trim()))
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "piper is local and CPU-only (uv tool install piper-tts); the model is a .onnx voice file. test speaks a sample through the current provider."
         }
 
         Section { text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }

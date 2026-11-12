@@ -44,7 +44,7 @@ var entries = [
   { section: "voice", anchor: "sec-always-listen", label: "Always listen",
     keywords: "always listen microphone wake word continuous" },
   { section: "voice", anchor: "sec-voice", label: "Voice output",
-    keywords: "voice output tts speak out loud piper sovits model clone" },
+    keywords: "voice output tts speak out loud piper model onnx" },
   { section: "voice", anchor: "sec-agent-replies", label: "Agent replies spoken",
     keywords: "agent reply replies spoken bubble voice" },
 

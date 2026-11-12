@@ -42,8 +42,8 @@ fitting mood.
 | change a setting | `omikomorebi-ctl config set <key> <value>` |
 | sleep / wake | `omikomorebi-ctl set sleeping` / `omikomorebi-ctl set idle` |
 | mute or unmute | `omikomorebi-ctl mute listen\|unlisten\|voice\|unvoice\|all\|none` |
-| grow or shrink | `omikomorebi-ctl size <px>` (120–480) |
-| change the voice provider | `omikomorebi-ctl tts off\|piper\|sovits` |
+| grow or shrink | `omikomorebi-ctl size <px>` (160–320) |
+| change the voice provider | `omikomorebi-ctl tts off\|piper` |
 | sit at a screen point | `omikomorebi-ctl place <x> <y>` |
 | show, hide, or open the settings | `omikomorebi-ctl show\|hide\|toggle\|settings` |
 
@@ -63,9 +63,9 @@ The settings and their values (the layer names are how the user says them):
 - `motion_style` — `calm`, `bouncy`, `jelly`, `rolling`, `teleport`,
   `matrix-stylized`, `matrix-particle`
 - `motion_on` — `true` or `false`: the visual transit animation
-- `size` — 120–480 px
+- `size` — 160–320 px
 - `language` — a display name such as "Français"; empty matches the user
-- `tts` — `off`, `piper`, `sovits`
+- `tts` — `off`, `piper`
 - `muted` — `{"listen": true|false, "voice": true|false}`
 - `start_hidden` — `true` or `false`
 - `ink` — `"theme"` or a color

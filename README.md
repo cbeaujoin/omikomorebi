@@ -52,8 +52,7 @@ It is native to the stack you already have:
   and panels that sit beside it instead of in the middle of the screen.
 - **MPRIS speaks to it.** Music gives it the party face; video and fullscreen
   make it vanish until it ends.
-- **Voice is optional.** Off by default. piper is local and CPU-only;
-  GPT-SoVITS is opt-in for a cloned voice.
+- **Voice is optional.** Off by default; piper is local and CPU-only.
 
 What you get:
 
@@ -96,8 +95,7 @@ the stored style is kept for the next character.
   falls back to a configured OpenAI-compatible endpoint; otherwise he stays a
   silent pet.
 - **Optional voice out:** [piper](https://github.com/OHF-Voice/piper1-gpl) —
-  local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`) — or a
-  self-hosted GPT-SoVITS server.
+  local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`).
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -135,7 +133,7 @@ to the live pet as you pick it:
 
 1. **Language** — first, because it sets both the character's replies and voxtype's
    hearing language.
-2. **Voice** — off, piper, or GPT-SoVITS.
+2. **Voice** — off or piper.
 3. **Look** — character (Ghostmi or Omi), ink and size.
 4. **Placement** — the position mode, roaming profile, and idle mood.
 5. **At startup and hearing** — visible or hidden, and Always listen.
@@ -307,7 +305,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | --- | --- |
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper, test, model path); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
@@ -393,7 +391,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (160–320, clamped). |
-| `tts off\|piper\|sovits\|on\|test` | Voice provider. |
+| `tts off\|piper\|on\|test` | Voice provider. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |
 | `skills` | The `~/.agents/skills` links (`link`/`unlink`/`install mocchi`, `--json`). |
@@ -421,7 +419,7 @@ keybinding, menu) call the same CLI.
 | --- | --- | --- |
 | Hear you | `voxtype transcribe` on a 16 kHz capture (`voice/ear.py`) | the voxtype plugin already installed |
 | Think | your configured agent, in the character's own session (`chat/agentchat.py`); an OpenAI-compatible endpoint is the no-agent fallback (`chat/brain.py`) | resolved at runtime, nothing baked in |
-| Speak (optional) | piper (default when enabled) or a configured GPT-SoVITS server (`voice/speak.py`) | a piper install you own / your own server |
+| Speak (optional) | piper (`voice/speak.py`) | a piper install you own |
 | Draw | QML shapes in the overlay the shell already runs (`Overlay.qml`, `OmiAvatar.qml`) | this repository — the geometry is code |
 | Place | `hyprctl` → `desktop/hyprland.py` → `desktop/position/` → `desktop/motion.py` | this repository |
 | React | MPRIS players and the fullscreen window (`desktop/media.py`) | the desktop |
@@ -602,7 +600,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `chat/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. |
 | `chat/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
-| `voice/speak.py` | Voice-out: `synth()` produces a temporary WAV (piper or soVITS), `envelope()` computes the mouth curve, `play()` starts playback. Everything raises on failure; the caller skips. |
+| `voice/speak.py` | Voice-out: `synth()` produces a temporary WAV with piper, `envelope()` computes the mouth curve, `play()` starts playback. Everything raises on failure; the caller skips. |
 | `voice/mutes.py` | Mute composition: the config's `muted` booleans are the baseline; holders add on top — `sleep` holds both keys while the character is asleep, `media` holds whatever the media settings ask for while music plays. A release recomputes from the baseline, so a user write mid-hold survives. |
 | `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window, cursor), `monitor()`, `window_titles()`, `window_at()`, `inside()`, and `HyprlandState.step()` (the window diff plus the snapshot). Pure reads, no policy. |
 | `desktop/position/` | The six position modes. `spot(snap, box, mode, current)` is the follow decision and `tick(...)` the mode's own autonomous move; the dispatcher adds the focused monitor, the mapped windows, the cursor, the unknown-mode fallback (smart follow), and the final clamp. `common.py` holds the candidate builders, overlap scoring, cursor avoidance, the clockwise walk, the perimeter stops, and the sleep tuck. |
@@ -667,7 +665,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   └── instructions.md     # the agent contract: envelope, no questions, voice, FAQ
 │       ├── voice/                  # hearing, speaking, and their mutes
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
-│       │   ├── speak.py            # piper / soVITS, envelope, playback
+│       │   ├── speak.py            # piper, envelope, playback
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the world the character moves in
 │           ├── hyprland.py         # hyprctl geometry + the window change tracker
@@ -764,8 +762,7 @@ two symlinks (`~/.local/bin/omikomorebi-ctl`, the systemd unit) and the
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you
 turned it on. Captured audio is 16 kHz PCM handed to local `voxtype`; the
-plugin uploads no audio. Voice output is local piper, or the GPT-SoVITS URL you
-configure (which does receive the text it is asked to speak).
+plugin uploads no audio. Voice output is local piper.
 
 **What leaves the machine.** The text of a turn goes to whichever agent and
 model you configured — that agent's own network calls and terms — or, for the
@@ -831,7 +828,7 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **QML edits do not show up** — a QML change needs a full shell restart, not
   a rescan. From a checkout, `mise run install` does it.
 - **No voice** — check `omikomorebi-ctl status` for the provider and mutes;
-  piper needs its model path, GPT-SoVITS needs its URL.
+  piper needs its model path and a working install.
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
 - **Listening does nothing** — voxtype must be installed and working; the

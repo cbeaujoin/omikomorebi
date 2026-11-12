@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.17.0 — 2026-11-12
+
+soVITS is gone.
+
+- Removed the self-hosted GPT-SoVITS provider. It is not native to Omarchy and
+  could not be verified on a stock install (it needs a resident GPU server and
+  a reference clip), so piper is now the only voice engine. The Settings and
+  wizard rows, the bar schema, the CLI enum, the config defaults and
+  `speak.py` all drop the arm.
+- A stored `tts: "sovits"` becomes `off` and its `sovits.*` knobs are dropped
+  when the config is read; `omikomorebi-ctl tts sovits` fails like any other
+  unknown provider.
+- README, `docs/voice-out.md`, the agent contract and the skill describe piper
+  only. The contract's stale 120–480 size range is corrected to 160–320.
+
 ## 0.16.3 — 2026-11-12
 
 The size has one range, and the Settings slider is it.

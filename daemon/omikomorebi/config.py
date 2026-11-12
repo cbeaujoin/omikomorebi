@@ -55,7 +55,7 @@ def config_path() -> Path:
 
 
 DEFAULTS = {
-    "tts": "off",  # off | piper | sovits
+    "tts": "off",  # off | piper
     "size": 240,  # the character's box, px (Overlay's omiSize)
     # The eyes look toward the pointer (the daemon feeds the global cursor).
     "eyes_follow": True,
@@ -104,7 +104,6 @@ DEFAULTS = {
     },
     "ink": "theme",  # "theme" or a color
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
-    "sovits": {"url": "", "ref_audio": "", "prompt_lang": "ja", "prompt_text": ""},
 }
 
 
@@ -128,6 +127,11 @@ def _migrate(stored: dict) -> dict:
     world = migrated.pop("world", None)
     position = migrated.pop("position", None)
     motion = migrated.pop("motion", None)
+    # The self-hosted soVITS arm was removed (no native, testable backend);
+    # a stored choice falls back to silence and its knobs are dropped.
+    migrated.pop("sovits", None)
+    if str(migrated.get("tts") or "") == "sovits":
+        migrated["tts"] = "off"
 
     if position is not None and "position_mode" not in migrated:
         migrated["position_mode"] = POSITION_ALIASES.get(str(position), "smart_follow")
@@ -167,6 +171,9 @@ def config() -> dict:
         merged["onboarded"] = True
     # A hand-edited or removed pack never leaves the daemon without a face.
     merged["avatar"] = avatars.normalize(merged.get("avatar"))
+    # The provider enum is closed: anything but piper is silence.
+    if merged.get("tts") not in ("off", "piper"):
+        merged["tts"] = "off"
     # A size written by an older build (or by hand) is brought into the range
     # every other input uses.
     merged["size"] = normalize_size(merged.get("size"))
@@ -197,7 +204,7 @@ def update(patch: dict) -> dict:
 
 
 def set_provider(name: str) -> dict:
-    if name not in ("off", "piper", "sovits"):
+    if name not in ("off", "piper"):
         raise ValueError(f"unknown tts provider {name!r}")
     current = config()
     current["tts"] = name

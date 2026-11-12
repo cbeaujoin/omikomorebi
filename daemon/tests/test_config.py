@@ -100,10 +100,20 @@ def test_update_deep_merges_and_persists(sandbox):
 
 def test_set_provider(sandbox):
     assert config.set_provider("piper")["tts"] == "piper"
-    assert config.set_provider("sovits")["tts"] == "sovits"
     assert config.set_provider("off")["tts"] == "off"
-    with pytest.raises(ValueError):
-        config.set_provider("sapi")
+    # The soVITS arm is gone; the enum is closed to piper.
+    for name in ("sovits", "sapi"):
+        with pytest.raises(ValueError):
+            config.set_provider(name)
+
+
+def test_a_stored_sovits_choice_becomes_silence(sandbox):
+    path = config.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"tts": "sovits", "sovits": {"url": "http://x"}}')
+    settings = config.config()
+    assert settings["tts"] == "off"
+    assert "sovits" not in settings
 
 
 def test_enabled_matrix(sandbox):

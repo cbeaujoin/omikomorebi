@@ -35,8 +35,8 @@ session, answer normally.
 | `toggle` / `show` / `hide` | Shows or hides the overlay. |
 | `settings [section]` | Opens Settings, on `look`, `behavior`, `voice`, `media`, `agent`, `animations` or `about` if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
-| `size <px>` | Resizes the character (120–480; the UI offers 160–320). |
-| `tts off\|piper\|sovits\|on\|test` | Voice output. |
+| `size <px>` | Resizes the character (160–320). |
+| `tts off\|piper\|on\|test` | Voice output. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |
 | `skills` | Shows the skill links (see below). |

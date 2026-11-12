@@ -1,4 +1,4 @@
-"""Voice output: piper (default when enabled) or a self-hosted GPT-SoVITS.
+"""Voice output: piper, the local CPU-only engine.
 
 Off by default (the bubble is the product); when the user turns it on, the
 words they see are the words they hear. Everything is fire-and-forget: a
@@ -6,7 +6,7 @@ failed synth never takes the conversation down, and the avatar's mouth is
 driven from the RMS envelope of the audio actually playing.
 
 The settings file itself lives in `omikomorebi.config`; this module only
-reads it to know which engine to run and how to talk to it.
+reads it to know whether voice is on and where the piper model lives.
 """
 
 from __future__ import annotations
@@ -17,8 +17,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-import urllib.parse
-import urllib.request
 import wave
 from pathlib import Path
 
@@ -41,8 +39,6 @@ def synth(text: str) -> str:
     try:
         if provider == "piper":
             _piper(text, path, settings.get("piper") or {})
-        elif provider == "sovits":
-            _sovits(text, path, settings.get("sovits") or {})
         else:
             raise RuntimeError("voice output is off")
     except Exception:
@@ -74,25 +70,6 @@ def _piper(text: str, path: str, opts: dict) -> None:
     )
     if result.returncode != 0 or not os.path.getsize(path):
         raise RuntimeError("piper failed: " + result.stderr.decode(errors="replace")[-160:])
-
-
-def _sovits(text: str, path: str, opts: dict) -> None:
-    base = str(opts.get("url") or "").rstrip("/")
-    if not base:
-        raise RuntimeError("soVITS url not configured")
-    query = {
-        "text": text,
-        "text_language": str(opts.get("prompt_lang") or "ja"),
-        "refer_wav_path": str(opts.get("ref_audio") or ""),
-        "prompt_text": str(opts.get("prompt_text") or ""),
-        "prompt_language": str(opts.get("prompt_lang") or "ja"),
-    }
-    url = base + "/tts?" + urllib.parse.urlencode(query)
-    with urllib.request.urlopen(url, timeout=180) as response:
-        data = response.read()
-    if len(data) < 128:
-        raise RuntimeError("soVITS returned no audio")
-    Path(path).write_bytes(data)
 
 
 # -------------------------------------------------------------------- envelope
