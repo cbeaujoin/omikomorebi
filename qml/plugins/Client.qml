@@ -138,6 +138,9 @@ Item {
   function chatCopy(text) {
     return send(JSON.stringify({cmd: "chat", action: "copy", text: text}))
   }
+  function chatSelection(mode) {
+    return send(JSON.stringify({cmd: "chat", action: "selection", mode: mode}))
+  }
 
   function handleLine(raw) {
     const line = String(raw || "").trim()

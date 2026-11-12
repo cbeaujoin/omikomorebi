@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.7.0 — 2026-11-12
+
+Ask about what you highlighted: the menu's **Explain selection** and
+**Summarize selection** send the primary selection with the question.
+
+- Read only when you click, never in the background; bounded to 4000
+  characters; control characters dropped.
+- The selection is wrapped in a random delimiter and marked as data, not
+  instructions, so a prompt inside it stays text.
+- The turn wakes a sleeping character and opens the chat panel.
+
 ## 0.6.0 — 2026-11-12
 
 The character can doze off on its own.

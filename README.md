@@ -174,6 +174,8 @@ The short version is printed at the bottom of Settings:
 | Row | What it does |
 | --- | --- |
 | Chat | Opens the conversation. |
+| Explain selection | Asks the agent about the text you highlighted (primary selection). |
+| Summarize selection | The same, asking for a few sentences instead. |
 | Unmute / Mute listening | The standing listening mute. |
 | Unmute / Mute voice | The standing voice mute. |
 | Settings… | Opens the settings card. |
@@ -225,6 +227,12 @@ last answer or question. While the agent works, a **stop** button interrupts
 the run: OpenCode through its own session route, a headless agent by killing
 its process. Copy goes to the clipboard through the daemon on stdin, never as
 a command-line argument.
+
+**Explain selection** and **Summarize selection** in the menu ask about the
+text you highlighted. The daemon reads the primary selection only when you
+pick the row, trims it to 4000 characters, drops control characters, and wraps
+it in a random delimiter marked as data rather than instructions. Nothing is
+captured in the background.
 
 ### Settings
 

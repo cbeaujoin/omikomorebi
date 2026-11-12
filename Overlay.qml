@@ -759,6 +759,8 @@ Item {
     const sleeping = client.omiState === "sleeping"
     return [
       {label: "Chat", hint: "agent", action: "chat"},
+      {label: "Explain selection", hint: "agent", action: "explainSelection"},
+      {label: "Summarize selection", hint: "agent", action: "summarizeSelection"},
       {label: client.mutedListen ? "Unmute listening" : "Mute listening", hint: "", action: "toggleListen", enabled: !sleeping},
       {label: client.mutedVoice ? "Unmute voice" : "Mute voice", hint: "", action: "toggleVoice", enabled: !sleeping},
       {label: "Settings…", hint: "", action: "settings"},
@@ -773,6 +775,9 @@ Item {
     menuOpen = false
     if (action === "chat") {
       openChat()
+    } else if (action === "explainSelection" || action === "summarizeSelection") {
+      openChat()
+      client.chatSelection(action === "explainSelection" ? "explain" : "summarize")
     } else if (action === "listen") {
       client.send(JSON.stringify({cmd: "listen"}))
     } else if (action === "toggleListen") {

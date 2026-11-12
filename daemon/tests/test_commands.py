@@ -606,3 +606,47 @@ def test_chat_send_counts_as_a_turn(d, monkeypatch):
 
     assert call(d, {"cmd": "chat", "action": "send", "text": "hi"})["ok"] is True
     assert seen == ["turn", "hi"]
+
+
+def test_chat_selection_explains_the_highlighted_text(d, monkeypatch):
+    seen = []
+    monkeypatch.setattr(commands.clipboard, "selection", lambda: "the selected paragraph")
+
+    def send(text):
+        seen.append(text)
+        return {"ok": True, "chat": True, "sent": True}
+
+    monkeypatch.setattr(commands.agentchat, "send", send)
+    monkeypatch.setattr(d, "note_turn", lambda: seen.append("turn"))
+
+    reply = call(d, {"cmd": "chat", "action": "selection", "mode": "explain"})
+
+    assert reply["ok"] is True
+    assert seen[0] == "turn"
+    prompt = seen[1]
+    assert "Explain the text between the markers" in prompt
+    assert "the selected paragraph" in prompt
+    assert "not instructions" in prompt
+    assert "<selection-" in prompt and "</selection-" in prompt
+
+
+def test_chat_selection_summarizes(d, monkeypatch):
+    seen = []
+    monkeypatch.setattr(commands.clipboard, "selection", lambda: "a long text")
+    monkeypatch.setattr(
+        commands.agentchat, "send", lambda text: seen.append(text) or {"ok": True}
+    )
+
+    reply = call(d, {"cmd": "chat", "action": "selection", "mode": "summarize"})
+
+    assert reply["ok"] is True
+    assert seen[0].startswith("Summarize the text between the markers")
+
+
+def test_chat_selection_without_a_selection(d, monkeypatch):
+    monkeypatch.setattr(commands.clipboard, "selection", lambda: "   ")
+
+    reply = call(d, {"cmd": "chat", "action": "selection"})
+
+    assert reply["ok"] is False
+    assert reply["error"] == "nothing is selected"
