@@ -928,6 +928,9 @@ Item {
       config: client.settings
       avatar: root.avatar
       agents: client.agents
+      skills: client.skills
+      skillsNotice: client.skillsNotice
+      skillsFailed: client.skillsFailed
       version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
       author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
       accent: Color.accent
@@ -942,6 +945,10 @@ Item {
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onChatReset: client.chatReset()
       onPickAgent: client.pickAgent()
+      onSkillsRequested: client.skillsGet()
+      onSkillsLinkRequested: function (id) { client.skillLink(String(id)) }
+      onSkillsUnlinkRequested: function (id) { client.skillUnlink(String(id)) }
+      onSkillsInstallRequested: client.skillsInstall()
       onVoxtypeConfig: Quickshell.execDetached(["bash", "-lc", "omarchy-voxtype-config"])
       onDemoMotion: root.demoMotion()
       onPlayAnimation: function (id, times) { omi.playAnimation(id, times) }

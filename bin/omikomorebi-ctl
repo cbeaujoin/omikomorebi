@@ -9,6 +9,7 @@
     omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
     omikomorebi-ctl settings [section]      (look, behavior, agent, …)
+    omikomorebi-ctl skills [--json]         (the ~/.agents/skills links)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -88,6 +89,11 @@ def show(reply: dict) -> int:
         print("size: " + str(reply["size"]))
     elif "x" in reply and "y" in reply:
         print("at " + str(reply["x"]) + "," + str(reply["y"]))
+    elif "note" in reply:
+        print(reply["note"])
+    elif "lines" in reply:
+        for line in reply["lines"]:
+            print(line)
     return 0
 
 
@@ -196,6 +202,23 @@ def main(argv: list[str]) -> int:
         if provider == "test":
             return show(call({"cmd": "tts test"}))
         return show(call({"cmd": "tts", "provider": provider}))
+    if cmd == "skills":
+        action = (rest[0] if rest else "status").strip()
+        if action not in ("status", "heal", "install", "link", "unlink"):
+            raise SystemExit(
+                "usage: omikomorebi-ctl skills "
+                "[status|heal|install|link <id>|unlink <id>] [--json]"
+            )
+        payload = {"cmd": "skills", "action": action}
+        if action in ("link", "unlink"):
+            if len(rest) < 2:
+                raise SystemExit(f"usage: omikomorebi-ctl skills {action} <id>")
+            payload["id"] = rest[1]
+        reply = call(payload)
+        if "--json" in rest:
+            print(json.dumps(reply, indent=2))
+            return 0 if reply.get("ok") else 1
+        return show(reply)
     if cmd in ("status", "cancel", "reset", "backend"):
         return show(call({"cmd": cmd}))
     raise SystemExit(f"omikomorebi: unknown command {cmd!r} (try `omikomorebi-ctl help`)")

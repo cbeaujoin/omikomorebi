@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import commands, config, loops, schema
+from . import commands, config, loops, schema, skills
 from . import avatars
 from .chat import agentchat, policy
 from .chat.brain import Brain
@@ -108,6 +108,7 @@ class Daemon:
         # A stale policy from an earlier version must not keep asking (or a
         # freshly enabled one must be in place before the first chat turn).
         self._apply_policy(config.config())
+        self._apply_skills(config.config())
         # The mood rotation is not tied to Hyprland: it runs even when there
         # is no desktop to read. The world clock only needs a compositor.
         self._spawn(lambda: loops.activity_loop(self), "activity")
@@ -286,9 +287,21 @@ class Daemon:
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
         self.motion.reset_dwell()
         self._apply_policy(settings)
+        self._apply_skills(settings)
         # The bar reads the mirrored file, not the socket: write the new
         # avatar/state so its face changes with the overlay's.
         self._mirror()
+
+    def _apply_skills(self, settings: dict) -> None:
+        """Link the plugin's skills (and Mocchi's, if installed) on startup
+        and whenever the setting changes. A failure is logged, never fatal."""
+        try:
+            result = skills.heal(str(settings.get("skills") or "auto") != "off")
+        except OSError as error:
+            print(f"omikomorebi: skills not linked ({error})", flush=True)
+            return
+        for problem in result.get("problems") or []:
+            print(f"omikomorebi: skills not linked ({problem})", flush=True)
 
     def _apply_policy(self, settings: dict) -> None:
         """Keep the workspace's OpenCode permission policy in step."""

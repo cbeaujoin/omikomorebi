@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 
 from . import agents
-from .. import avatars, config, schema
+from .. import avatars, config, schema, skills
 
 SERVICE = "~/.local/state/opencode/service.json"
 TIMEOUT = 4.0
@@ -122,8 +122,14 @@ def character_name() -> str:
 
 
 def instructions() -> str:
-    """The contract with the active character's name filled in."""
-    return INSTRUCTIONS.replace("{{character}}", character_name())
+    """The contract with the active character's name and skills filled in."""
+    text = INSTRUCTIONS.replace("{{character}}", character_name())
+    try:
+        block = skills.context()
+    except Exception as error:  # noqa: BLE001 - a skill must never break a turn
+        print(f"omikomorebi: cannot describe the skills ({error})", flush=True)
+        block = ""
+    return text.replace("{{skills}}", block).strip() + "\n"
 
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 

@@ -40,6 +40,7 @@ function checkSettings(fail) {
     ["new session", "sec-workspace"],
     ["colour", "sec-ink"],
     ["systemd", "sec-service"],
+    ["mocchi", "sec-skills"],
   ];
   for (const [query, anchor] of finds) {
     cases++;

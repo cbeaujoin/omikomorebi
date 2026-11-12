@@ -67,11 +67,20 @@ Editing the checkout does **not** change the running shell until
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
   rejects them. The dev venv is at `~/.venvs/omikomorebi`, outside the repo.
+- **Skills are links outside the plugin.** `skills.py` links
+  `~/.agents/skills/<name>` at the plugin's own `skills/` and at Mocchi's
+  checkout: never copies, never replaces a real folder or a foreign link, and
+  heals only its own dangling links. `skills: off` creates nothing. `HOME` is
+  sandboxed in tests because `~/.agents/skills` is HOME-based.
+- **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
+  runs `omarchy plugin add … --yes` *without* `--enable` (files only, no bar
+  icon), then links. The chat must never install it: `instructions.md` offers
+  the Settings → Agent → Skills row once and stops.
 - **`config.save()` is atomic** (temp file + `os.replace`). Keep it that way.
 - **Tests never touch the live machine.** `daemon/tests/conftest.py` points
-  `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` at a temp sandbox.
-  Never write `~/.config/omikomorebi`, a real socket, Hyprland, MPRIS, the
-  mic, or an agent from a test.
+  `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` at a temp
+  sandbox. Never write `~/.config/omikomorebi`, `~/.agents/skills`, a real
+  socket, Hyprland, MPRIS, the mic, or an agent from a test.
 - **QML cards are pure views.** They read the injected `config`/`avatar` and
   emit signals; writes go through the daemon's ctl dialect. No card writes a
   file or opens the socket itself. The one exception is the Daemon service

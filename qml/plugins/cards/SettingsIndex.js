@@ -59,6 +59,8 @@ var entries = [
     keywords: "workspace folder directory session new conversation reset" },
   { section: "agent", anchor: "sec-acting", label: "Ask before acting",
     keywords: "permission permissions approve allow deny acting shell edit ask safety" },
+  { section: "agent", anchor: "sec-skills", label: "Skills (Mocchi triage)",
+    keywords: "skills mocchi triage omarchy agents.md install link opencode diagnose crash" },
 
   { section: "animations", anchor: "sec-animation-library", label: "Animation library",
     keywords: "animation gallery play preview modes faces" },

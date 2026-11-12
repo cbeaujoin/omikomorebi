@@ -678,3 +678,18 @@ def test_config_set_toggles_the_ask_policy(d, tmp_path):
 
     call(d, {"cmd": "config set", "patch": {"agent_ask": False}})
     assert not target.exists()
+
+
+def test_skills_status_is_a_marked_reply(d):
+    reply = call(d, {"cmd": "skills", "action": "status"})
+    assert reply["ok"] is True
+    assert reply["skillsReply"] is True
+    assert isinstance(reply["skills"], list)
+    assert any(row["id"] == "omikomorebi" for row in reply["skills"])
+
+
+def test_skills_unknown_action_is_a_marked_error(d):
+    reply = call(d, {"cmd": "skills", "action": "ghost"})
+    assert reply["ok"] is False
+    assert reply["skillsReply"] is True
+    assert "ghost" in reply["error"]

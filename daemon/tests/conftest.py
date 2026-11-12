@@ -24,6 +24,15 @@ def sandbox(monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(root / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(root / "state"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(root / "run"))
+    # `~/.agents/skills` is HOME-based, and the daemon links skills on start;
+    # a throwaway HOME keeps every test out of the user's real agent setup.
+    (root / "home").mkdir()
+    monkeypatch.setenv("HOME", str(root / "home"))
+    # The settings card's skill status asks `omarchy plugin list`; no test
+    # should read the machine's plugin registry.
+    from omikomorebi import skills
+
+    monkeypatch.setattr(skills, "_plugin_enabled", lambda plugin_id: False)
     # The companion workspace is a real path under HOME by default. Tests that
     # apply the permission policy must never write it; point the default at
     # the sandbox. A test that needs a workspace sets `agent_dir` itself.

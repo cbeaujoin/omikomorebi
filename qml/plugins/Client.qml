@@ -68,6 +68,12 @@ Item {
   // settings card renders it (nothing here decides which agent is used).
   property var agents: []
 
+  // The skill links (~/.agents/skills), as the daemon describes them. The
+  // settings card renders the rows and the shared ~/.agents directory.
+  property var skills: []
+  property string skillsNotice: ""
+  property bool skillsFailed: false
+
   // The agent chat: the active opencode session's transcript, plus whatever
   // the daemon last had to say about reaching it.
   property var chat: ({})
@@ -106,6 +112,11 @@ Item {
   function setConfig(patch) { return send(JSON.stringify({cmd: "config set", patch: patch})) }
   // Open Omarchy's menu on the default-agent rows; the pick is made there.
   function pickAgent() { return send(JSON.stringify({cmd: "agent pick"})) }
+  // The skill links: status, connect/disconnect, install Mocchi's pack.
+  function skillsGet() { return send(JSON.stringify({cmd: "skills", action: "status"})) }
+  function skillLink(id) { return send(JSON.stringify({cmd: "skills", action: "link", id: id})) }
+  function skillUnlink(id) { return send(JSON.stringify({cmd: "skills", action: "unlink", id: id})) }
+  function skillsInstall() { return send(JSON.stringify({cmd: "skills", action: "install"})) }
   function setMuted(listen, voice) {
     const payload = {cmd: "mute"}
     if (listen !== undefined) payload.listen = listen
@@ -240,6 +251,14 @@ Item {
           } else if (!reply.ok) {
             root.chatNotice = String(reply.error || "chat failed")
           }
+          return
+        }
+        if (reply && reply.skillsReply === true) {
+          if (reply.skills) root.skills = reply.skills
+          root.skillsFailed = reply.ok !== true
+          root.skillsNotice = reply.ok
+            ? String(reply.note || "")
+            : String(reply.error || "the skill change failed")
           return
         }
         if (reply && reply.ok) {

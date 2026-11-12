@@ -23,6 +23,10 @@ Item {
   // The agents Omarchy knows, described by the daemon's config reply:
   // {id, name, installed, drivable, default, selected}.
   property var agents: []
+  property var skills: []
+  property string skillsNotice: ""
+  property bool skillsFailed: false
+  property bool skillsBusy: false
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -35,6 +39,10 @@ Item {
   signal testListen()
   signal chatReset()
   signal pickAgent()
+  signal skillsRequested()
+  signal skillsLinkRequested(string id)
+  signal skillsUnlinkRequested(string id)
+  signal skillsInstallRequested()
   signal voxtypeConfig()
   signal demoMotion()
   signal playAnimation(string id, int times)
@@ -119,9 +127,26 @@ Item {
     root.query = ""
     searchField.text = ""
     if (root.section === "behavior") root.refreshService()
+    if (root.section === "agent") root.refreshSkills()
   }
 
-  onSectionChanged: if (root.section === "behavior") root.refreshService()
+  onSectionChanged: {
+    if (root.section === "behavior") root.refreshService()
+    if (root.section === "agent") root.refreshSkills()
+  }
+  onSkillsChanged: root.skillsBusy = false
+
+  function refreshSkills() {
+    root.skillsBusy = false
+    root.skillsRequested()
+  }
+
+  function skillState(row) {
+    if (!row) return ""
+    if (row.linked) return "linked"
+    if (row.installed) return "not linked"
+    return String(row.id) === "mocchi" ? "not installed" : "missing"
+  }
 
   // The search box: matches come from the static index, and a pick switches
   // to the entry's section and scrolls to its heading.
@@ -1423,6 +1448,113 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "OpenCode only. On, commands, edits, web access, outside folders and subagents wait for Allow or Deny in the chat panel. Off, the agent inherits your own OpenCode permissions (its default is to act). The plugin writes the workspace's opencode.json; a file you already have there is left untouched."
+        }
+
+        Section { text: "Skills"; objectName: "sec-skills"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "auto"
+            active: root.cfg("skills", "auto") !== "off"
+            onClicked: root.patch(root.nested("skills", "auto"))
+          }
+          Btn {
+            label: "off"
+            active: root.cfg("skills", "auto") === "off"
+            onClicked: root.patch(root.nested("skills", "off"))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Auto links the plugin\u2019s own skill and any installed pack into ~/.agents/skills, where OpenCode and other agents look. Nothing is copied; a removed plugin\u2019s link heals on the next start. Off leaves that directory alone."
+        }
+        Repeater {
+          model: root.skills
+          delegate: Column {
+            id: skillRow
+            required property var modelData
+            width: parent.width
+            spacing: 2
+
+            Row {
+              spacing: 6
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: String(skillRow.modelData.label || skillRow.modelData.id)
+                color: root.foreground
+                font.pixelSize: 11
+                font.bold: true
+              }
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.skillState(skillRow.modelData)
+                color: skillRow.modelData.linked
+                  ? root.accent
+                  : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+                font.pixelSize: 10
+              }
+              Btn {
+                label: "link"
+                visible: skillRow.modelData.managed === true
+                         && skillRow.modelData.installed === true
+                         && skillRow.modelData.linked !== true
+                enabled: !root.skillsBusy
+                onClicked: root.skillsLinkRequested(String(skillRow.modelData.id))
+              }
+              Btn {
+                label: "unlink"
+                visible: skillRow.modelData.managed === true
+                         && skillRow.modelData.linked === true
+                enabled: !root.skillsBusy
+                onClicked: root.skillsUnlinkRequested(String(skillRow.modelData.id))
+              }
+              Btn {
+                label: "install"
+                visible: String(skillRow.modelData.id) === "mocchi"
+                         && skillRow.modelData.installed !== true
+                enabled: !root.skillsBusy
+                onClicked: {
+                  root.skillsBusy = true
+                  root.skillsInstallRequested()
+                }
+              }
+            }
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+              font.pixelSize: 10
+              text: String(skillRow.modelData.note || "")
+            }
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.pixelSize: 10
+          visible: root.skillsBusy
+          text: "working\u2026"
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.skillsFailed
+            ? "#f7768e"
+            : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.pixelSize: 10
+          visible: root.skillsNotice !== "" && !root.skillsBusy
+          text: root.skillsNotice
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Mocchi\u2019s triage skill is an optional pack: a \"my computer is doing X\" workflow from the Omarchy community. Install downloads the plugin without adding its bar icon (\u201cfiles only\u201d); omarchy plugin update keeps it current, and unlink removes only the skill link."
         }
       }
 

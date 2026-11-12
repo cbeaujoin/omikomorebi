@@ -275,6 +275,28 @@ outside folders and subagents. Off removes exactly that file; a config you
 already have in the workspace is left untouched. The plugin owns that one
 file, not your global OpenCode configuration.
 
+### Skills
+
+The plugin links its own skill — and any installed skill pack — into
+`~/.agents/skills`, the shared directory OpenCode and other agents scan:
+
+- **`omikomorebi`** — what the companion is, its CLI, where its settings, state
+  and workspace live. Linked on first start.
+- **`omarchy`, `diagnose-crash`, `omarchy-app`** — installed by Omarchy;
+  listed in the UI, never touched.
+- **`mocchi`** — optional: the Omarchy community's desktop triage workflow
+  (symptom → short answer plus a ready-to-post report). **Settings → Agent →
+  Skills → install** adds it *files only* — `omarchy plugin add` without
+  `--enable`, so no bar icon and no greeting — and links its skill.
+  `omarchy plugin update` keeps it current; **unlink** removes only the link.
+
+Links are symlinks, never copies, and a removed plugin's dangling link heals on
+the next start. `omikomorebi-ctl skills` prints the state; the **Skills**
+switch in Settings (`auto`/`off`) leaves `~/.agents/skills` alone when off. The
+reply contract names the skills that are actually present, so the chat can use
+Omarchy's knowledge and the triage workflow; when Mocchi is missing it offers
+the Settings row once, instead of installing anything from a conversation.
+
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's
@@ -287,7 +309,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
-| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, and **ask before acting** (OpenCode's workspace policy). |
+| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
 | **About** | The version, the author credit, and the character/kit note. |
 
@@ -374,6 +396,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `tts off\|piper\|sovits\|on\|test` | Voice provider. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |
+| `skills` | The `~/.agents/skills` links (`link`/`unlink`/`install mocchi`, `--json`). |
 | `backend` | The resolved model endpoint. |
 | `set <state>` | Forces a state, for debugging. |
 | `--loopback ask "…"` | Asks the model directly, with no daemon. |
@@ -600,6 +623,8 @@ omikomorebi/                        # the plugin root Omarchy loads
 ├── extras/
 │   ├── hyprland-binding.lua        # optional keybinding (bindings.lua)
 │   └── omarchy-menu.jsonc          # optional menu entry (extensions/omarchy-menu.jsonc)
+├── skills/
+│   └── omikomorebi/SKILL.md        # the plugin's own agent skill (linked into ~/.agents/skills)
 ├── qml/
 │   └── plugins/                    # the views (the controller injects the daemon state)
 │       ├── Client.qml              # the socket: pushed verbs → QML properties
@@ -634,6 +659,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── schema.py               # the model→Omi gate (normalize)
 │       ├── state.py                # state.json the bar reads when the socket is down
 │       ├── wire.py                 # first-load wiring: the CLI link + the user service
+│       ├── skills.py               # ~/.agents/skills links: ours, Omarchy's, Mocchi's
 │       ├── chat/                   # the conversation stack
 │       │   ├── agents.py           # Omarchy's agent catalogue + headless argv
 │       │   ├── brain.py            # resolves the LLM endpoint; asks for strict JSON
@@ -833,6 +859,12 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
   settings search, a popout window, quiet sleep, and eyes that follow the
   pointer — shaped this project's roadmap. No Pawmpt code is vendored here;
   Pawmpt is MIT.
+- **[Mocchi](https://github.com/signaldirective/mocchi)** by Signal Directive:
+  the optional desktop triage skill this plugin can link into
+  `~/.agents/skills`, and the model for the first-load wiring (symlink, never
+  copy). It is installed from your own checkout, never vendored here; MIT.
+  Its triage workflow builds on [omarchy-triage](https://github.com/Deoxizn/omarchy-triage)
+  by Deoxizn and Omarchy's own `omarchy` skill.
 - **[Dragosol](https://github.com/dragosol)** (Dragos Robu) for the ideas and
   the support that shaped the project.
 

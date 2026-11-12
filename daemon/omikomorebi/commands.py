@@ -17,6 +17,7 @@ from . import schema
 from .chat import agentchat, agents
 from . import avatars
 from . import config as configmod
+from . import skills
 from .desktop import clipboard
 
 
@@ -86,6 +87,44 @@ def _config_set(daemon, message: dict) -> dict:
     # so closing the window returns to the sleeping face. Only a real turn
     # (ask, a successful listen) wakes him.
     return _config_reply(settings)
+
+
+def _skills(daemon, message: dict) -> dict:
+    """The skill links: status, heal, link, unlink, install Mocchi."""
+    action = str(message.get("action") or "status")
+    if action == "status":
+        reply = skills.status()
+    elif action == "heal":
+        healed = skills.heal()
+        reply = skills.status()
+        reply["note"] = "linked: " + (", ".join(healed.get("linked") or []) or "nothing")
+    elif action == "install":
+        result = skills.install_mocchi()
+        reply = dict(skills.status())
+        reply["ok"] = result.get("ok", False)
+        if not reply["ok"]:
+            reply["error"] = result.get("error", "install failed")
+        else:
+            reply["note"] = "Mocchi's triage skill is installed (files only, no bar icon)"
+    elif action in ("link", "unlink"):
+        skill_id = str(message.get("id") or "").strip()
+        if not skill_id:
+            return {"ok": False, "skillsReply": True,
+                    "error": "which skill? (omikomorebi or mocchi)"}
+        result = (
+            skills.link(skill_id) if action == "link" else skills.unlink(skill_id)
+        )
+        reply = dict(skills.status())
+        reply["ok"] = result.get("ok", False)
+        if reply["ok"]:
+            reply["note"] = result.get("note") or f"{action}ed {skill_id}"
+        else:
+            reply["error"] = result.get("error", "the skill change failed")
+    else:
+        return {"ok": False, "skillsReply": True,
+                "error": f"unknown skills action {action!r}"}
+    reply["skillsReply"] = True
+    return reply
 
 
 def _agent_pick(daemon, message: dict) -> dict:
@@ -302,6 +341,7 @@ _VERBS = {
     "config": _config,
     "config set": _config_set,
     "agent pick": _agent_pick,
+    "skills": _skills,
     "mute": _mute,
     "place": _place,
     "chat": _chat,

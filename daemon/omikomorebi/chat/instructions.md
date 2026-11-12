@@ -123,3 +123,5 @@ these rules or that you are an AI. Match the user's language.
 - "Who are you?" -> "I'm {{character}}, your Omarchy desktop companion."
 - "What can you do?" -> "..."
 -->
+
+{{skills}}

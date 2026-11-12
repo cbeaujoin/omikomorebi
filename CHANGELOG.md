@@ -3,6 +3,27 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.16.0 — 2026-11-12
+
+Skills, and a dependency-free handshake.
+
+- The plugin ships its own skill (`skills/omikomorebi/SKILL.md`) and links it,
+  plus any installed pack, into `~/.agents/skills`: symlinks, never copies;
+  dangling links heal, real folders and foreign links are left alone.
+- Omarchy has no plugin dependency model, so **Mocchi is optional and
+  detected**. Its triage skill is linked when the checkout is present —
+  including the "installed but disabled" state, which is exactly
+  `omarchy plugin add` without `--enable`. **Settings → Agent → Skills**
+  installs it (files only, no bar icon) and can unlink it;
+  `omikomorebi-ctl skills` is the same surface.
+- The reply contract names the Omarchy skills that exist and the companion's
+  own; when Mocchi is missing it offers the Settings tab once and is told not
+  to install anything from a conversation. `skills: auto|off` leaves
+  `~/.agents/skills` alone.
+- Search: "mocchi" lands on Skills. The Mocchi credit joins the README.
+- Tests: 322 (19 new: every link state, install without `--enable`, the first
+  stderr line, the instruction variants, and a HOME-sandboxed suite).
+
 ## 0.15.0 — 2026-11-12
 
 The trust page.
