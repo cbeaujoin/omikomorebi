@@ -36,6 +36,7 @@ import "qml/plugins"
 import "qml/plugins/omi"
 import "qml/plugins/cards"
 import "qml/plugins/PanelLayout.js" as PanelLayout
+import "qml/plugins/Size.js" as Size
 import "qml/plugins/omi/Gaze.js" as Gaze
 
 Item {
@@ -521,7 +522,7 @@ Item {
   }
 
   function applySize(px) {
-    var size = Math.max(120, Math.min(400, Math.round(px)))
+    var size = Size.clamp(px)
     root.omiSize = size
     client.setSize(size)
   }
@@ -738,7 +739,7 @@ Item {
           if (total > 6) resizing = true
           if (resizing) {
             const grow = Math.max(mouse.x - pressX, mouse.y - pressY)
-            root.omiSize = Math.max(120, Math.min(400, resizeStart + Math.round(grow)))
+            root.omiSize = Size.clamp(resizeStart + Math.round(grow))
           }
         }
         lastX = mouse.x
@@ -812,8 +813,8 @@ Item {
 
       onWheel: function (wheel) {
         if (!overOmi) return
-        var step = wheel.angleDelta.y > 0 ? 40 : -40
-        root.applySize(root.omiSize + step)
+        root.applySize(Size.next(root.omiSize,
+          wheel.angleDelta.y > 0 ? 1 : -1))
       }
     }
 
@@ -944,6 +945,7 @@ Item {
       config: client.settings
       avatar: root.avatar
       agents: client.agents
+      liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice
       skillsFailed: client.skillsFailed

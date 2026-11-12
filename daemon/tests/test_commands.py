@@ -181,13 +181,13 @@ def test_place_rejects_non_integers(d):
     }
 
 
-def test_size_clamps_to_the_120_480_window(d):
-    assert call(d, {"cmd": "size", "size": 9999}) == {"ok": True, "size": 480}
-    assert config.config()["size"] == 480
-    assert "size 480" in d.pushes
-    assert call(d, {"cmd": "size", "size": 1}) == {"ok": True, "size": 120}
-    assert config.config()["size"] == 120
-    assert "size 120" in d.pushes
+def test_size_clamps_to_the_160_320_window(d):
+    assert call(d, {"cmd": "size", "size": 9999}) == {"ok": True, "size": 320}
+    assert config.config()["size"] == 320
+    assert "size 320" in d.pushes
+    assert call(d, {"cmd": "size", "size": 1}) == {"ok": True, "size": 160}
+    assert config.config()["size"] == 160
+    assert "size 160" in d.pushes
 
 
 def test_tts_validates_the_provider(d):

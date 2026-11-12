@@ -3,7 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## 0.16.2 — 2026-11-12
+## 0.16.3 — 2026-11-12
+
+The size has one range, and the Settings slider is it.
+
+- Settings → Look → Size is a continuous **160–320** slider with the live value
+  in px. The four 160/210/260/320 buttons are gone. The wheel moves in 40 px
+  steps (160 · 200 · 240 · 280 · 320), and the slider follows the wheel and the
+  right-drag while it is not being dragged, so the two never disagree.
+- The range and the step live in `qml/plugins/Size.js` and are used by the
+  slider, the wheel, the right-drag and the daemon (`config.SIZE_*`). The old
+  120–480 CLI window and the 120–400 wheel/drag window are gone; a stored
+  out-of-range size is clamped on load and on save.
+- `tools/size.js` (`mise run check-size`) and `tests/test_size.py` pin the
+  constants across QML and Python.
+
 
 The eyes rest when the face is not the point.
 

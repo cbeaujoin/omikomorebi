@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Commons
 import "../omi"
 import "../omi/Animations.js" as Animations
+import "../Size.js" as Size
 import "SettingsIndex.js" as SettingsIndex
 import "../../../vendor/avatars/kits.js" as Kits
 
@@ -27,6 +28,10 @@ Item {
   property string skillsNotice: ""
   property bool skillsFailed: false
   property bool skillsBusy: false
+  // The live box size from the overlay: the wheel and the right-drag change it
+  // outside this card, and the slider follows until the user grabs it.
+  property int liveSize: 240
+  property int pendingSize: 240
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -180,6 +185,20 @@ Item {
     interval: 60
     onTriggered: root.scrollToAnchor(root.pendingAnchor)
   }
+
+  // One command per drag frame is wasteful; 30 ms still feels live.
+  Timer {
+    id: sizeTimer
+    interval: 30
+    onTriggered: root.sizeRequested(root.pendingSize)
+  }
+
+  function requestSize(value) {
+    root.pendingSize = Math.round(value)
+    sizeTimer.restart()
+  }
+
+  onLiveSizeChanged: if (!sizeSlider.pressed) sizeSlider.value = root.liveSize
 
   function scrollToAnchor(anchor) {
     if (anchor === "") return
@@ -844,11 +863,65 @@ Item {
 
         Section { text: "Size"; objectName: "sec-size"; width: parent.width }
         Row {
-          spacing: 6
-          Btn { label: "160"; active: Number(root.cfg("size", 240)) === 160; onClicked: root.sizeRequested(160) }
-          Btn { label: "210"; active: Number(root.cfg("size", 240)) === 210; onClicked: root.sizeRequested(210) }
-          Btn { label: "260"; active: Number(root.cfg("size", 240)) === 260; onClicked: root.sizeRequested(260) }
-          Btn { label: "320"; active: Number(root.cfg("size", 240)) === 320; onClicked: root.sizeRequested(320) }
+          width: parent.width
+          spacing: 8
+          Slider {
+            id: sizeSlider
+            width: parent.width - 56
+            height: 24
+            from: Size.MIN
+            to: Size.MAX
+            stepSize: 1
+            live: true
+            value: root.liveSize
+            onMoved: root.requestSize(value)
+            onPressedChanged: {
+              if (!pressed) {
+                sizeTimer.stop()
+                root.sizeRequested(Math.round(value))
+              }
+            }
+            background: Rectangle {
+              x: 0
+              y: (sizeSlider.height - height) / 2
+              width: sizeSlider.width
+              height: 4
+              radius: 2
+              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.15)
+              Rectangle {
+                width: sizeSlider.visualPosition * parent.width
+                height: parent.height
+                radius: 2
+                color: root.accent
+              }
+            }
+            handle: Rectangle {
+              x: sizeSlider.visualPosition * (sizeSlider.width - width)
+              y: (sizeSlider.height - height) / 2
+              width: 14
+              height: 14
+              radius: 7
+              color: root.accent
+              border.width: 2
+              border.color: root.background
+            }
+          }
+          Text {
+            width: 48
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: Math.round(sizeSlider.value) + " px"
+            color: root.foreground
+            font.pixelSize: 10
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "160\u2013320 px, continuously. The wheel moves in " + Size.STEP
+                + " px steps (160 \u00b7 200 \u00b7 240 \u00b7 280 \u00b7 320); right-drag resizes freely and snaps on release."
         }
 
         Section { text: "Eyes"; objectName: "sec-eyes"; width: parent.width }

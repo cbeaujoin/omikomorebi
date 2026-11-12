@@ -107,6 +107,7 @@ Editing the checkout does **not** change the running shell until
 | Marketplace gate | `mise run gate` | after QML/manifest changes |
 | Avatar checks | `mise run check-avatars` | after a pack/source change |
 | Settings index | `mise run check-settings` | after adding a Section or a search entry |
+| Size range | `mise run check-size` | after touching `Size.js`, the slider, the wheel or the drag |
 | Preview sheets | `mise run previews` | after a visual change |
 | Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
 | Everything | `mise run check` | before proposing a commit |
@@ -120,7 +121,8 @@ Editing the checkout does **not** change the running shell until
   shell. It excludes `.git`, `*.pid` and `.venv`.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
   + Qt 6 `qmllint` + `check-avatars` (packs, render frames, face table) +
-  `check-settings` (search anchors). Run it before saying a change is done.
+  `check-settings` (search anchors) + `check-size` (the shared 160–320 range).
+  Run it before saying a change is done.
 - If the gate prints the known `uncreatable-type` warning for `PanelWindow` in
   `OmiMenu.qml`, that is pre-existing. A **new** warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task

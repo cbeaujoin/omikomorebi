@@ -71,13 +71,17 @@ run = "node tools/avatars/build.js --check && node tools/avatars/check.js"
 description = "Check the settings search index: anchors, sections, and the searches that must land"
 run = "node tools/settings.js"
 
+[tasks.check-size]
+description = "Check the character size range shared by the slider, the wheel, the drag and the CLI"
+run = "node tools/size.js"
+
 [tasks.previews]
 description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
 run = "node tools/avatars/preview.js --pack all --png"
 
 [tasks.check]
-description = "Everything: the test suite, the marketplace gate, the avatar checks, and the settings index"
-depends = ["test", "gate", "check-avatars", "check-settings"]
+description = "Everything: the test suite, the marketplace gate, the avatar checks, the settings index, and the size range"
+depends = ["test", "gate", "check-avatars", "check-settings", "check-size"]
 run = "echo all green"
 
 [tasks.install]

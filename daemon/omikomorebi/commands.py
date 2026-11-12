@@ -295,7 +295,7 @@ def _cancel(daemon, message: dict) -> dict:
 
 
 def _size(daemon, message: dict) -> dict:
-    size = max(120, min(480, int(message.get("size") or 240)))
+    size = configmod.normalize_size(message.get("size"))
     configmod.update({"size": size})
     daemon.push(f"size {size}")
     daemon.motion.reset_dwell()

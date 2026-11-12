@@ -271,7 +271,7 @@ class Daemon:
 
     def _apply_config(self, settings: dict) -> None:
         """Live-apply the parts the avatar and the loop care about."""
-        size = max(120, min(480, int(settings.get("size") or 240)))
+        size = config.normalize_size(settings.get("size"))
         self.push(f"size {size}")
         self.push("ink " + str(settings.get("ink") or "theme"))
         avatar = str(settings.get("avatar") or avatars.default_id())

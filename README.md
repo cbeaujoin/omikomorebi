@@ -167,7 +167,7 @@ The short version is printed at the bottom of Settings:
 | Right-click | Opens the menu. |
 | Left-drag | Moves it; it keeps that spot until something asks it to follow. |
 | Ctrl+left-drag | Fine movement. |
-| Right-drag / wheel | Resizes it (the settings offer 160–320 px). |
+| Right-drag / wheel | Resizes it (160–320; right-drag snaps on release, the wheel moves in 40 px steps). |
 | Middle-click | Mutes or unmutes listening. |
 
 ### The menu
@@ -305,7 +305,7 @@ header's search box filters an index of every setting heading and jumps to it.
 
 | Section | What is there |
 | --- | --- |
-| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (160/210/260/320), eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
+| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
@@ -392,7 +392,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `toggle` / `show` / `hide` | Shows or hides the overlay. |
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
-| `size <px>` | Resizes him (120–480; the UI offers 160–320). |
+| `size <px>` | Resizes him (160–320, clamped). |
 | `tts off\|piper\|sovits\|on\|test` | Voice provider. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |

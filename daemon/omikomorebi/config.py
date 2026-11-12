@@ -32,6 +32,21 @@ POSITION_ALIASES = {
 # The dwell each motion_profile stands for, used to read an old world_dwell.
 PROFILE_SECONDS = {"calm": 60.0, "normal": 20.0, "energetic": 8.0}
 
+# The character's box, shared with qml/plugins/Size.js (tests/test_size.py
+# keeps the two in step): the Settings slider, the wheel, the right-drag and
+# the CLI all live inside this range.
+SIZE_MIN = 160
+SIZE_MAX = 320
+SIZE_STEP = 40
+
+
+def normalize_size(value, fallback: int = 240) -> int:
+    try:
+        size = int(round(float(value)))
+    except (TypeError, ValueError):
+        return fallback
+    return max(SIZE_MIN, min(SIZE_MAX, size))
+
 
 def config_path() -> Path:
     root = os.environ.get("XDG_CONFIG_HOME")
@@ -152,6 +167,9 @@ def config() -> dict:
         merged["onboarded"] = True
     # A hand-edited or removed pack never leaves the daemon without a face.
     merged["avatar"] = avatars.normalize(merged.get("avatar"))
+    # A size written by an older build (or by hand) is brought into the range
+    # every other input uses.
+    merged["size"] = normalize_size(merged.get("size"))
     return merged
 
 
@@ -166,6 +184,9 @@ def save(settings: dict) -> None:
 def update(patch: dict) -> dict:
     """Deep-merge a patch into the stored config (dicts merge, values replace)."""
     current = config()
+    if "size" in patch:
+        patch = dict(patch)
+        patch["size"] = normalize_size(patch["size"])
     for key, value in patch.items():
         if isinstance(value, dict) and isinstance(current.get(key), dict):
             current[key].update(value)
