@@ -112,8 +112,8 @@ score    = overlap% * CORNER_OVERLAP_WEIGHT
          - free%    * CORNER_FREE_WEIGHT
 ```
 
-The lower score wins; the pointer distance is only a tie-break. In
-`common.py`:
+The lower score wins. A tie first prefers the position **outside** the active
+window over one clamped inside it, then the pointer distance. In `common.py`:
 
 ```python
 CORNER_OVERLAP_WEIGHT = 1.0
@@ -146,8 +146,12 @@ corner has two outside choices, the same pair smart follow scores:
 `common.corner_pair` builds the pair for a corner and clamps both members to
 the screen; `corner.choose` picks one with the shared weight
 (`overlap% * CORNER_OVERLAP_WEIGHT - free% * CORNER_FREE_WEIGHT`, lower wins).
-The current spot only breaks a tie (smart follow uses the pointer instead).
-The chosen spot keeps the corner's slot, so the order stays TL → TR → BR → BL.
+On a tie the **outside-the-active-window** position wins (a clamped-in-side
+spot is the fallback for a screen edge), and only then the pair order. The
+choice **depends on the world only**, never on the current spot: on a fully
+tiled desktop every position is covered and the score ties, and letting the
+current spot decide made TL flip to the inside position mid-roam. The chosen
+spot keeps the corner's slot, so the order stays TL → TR → BR → BL.
 
 - **Follow** (`follow_policy == "ordered"`): always the first spot, **TL**. A
   window switch therefore lands on TL no matter where the character was.

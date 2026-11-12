@@ -3,6 +3,22 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.10 — 2026-11-12
+
+Window corners: stable choice, outside before inside.
+
+- The corner choice no longer references the character's current spot. On a
+  fully tiled window every position is covered, so the weight tied and the
+  distance to the current corner decided — TL was the outside position on the
+  first visit and the clamped-inside one after a lap. The four chosen spots are
+  now a property of the world, so the roam visits the same ones every cycle.
+- A tie now prefers the position **outside** the active window; a spot clamped
+  inside it (no room at a screen edge) is the fallback. This applies to smart
+  follow's corner pair too, before its pointer tie-break.
+- `corner.choose` takes the active window; window corners passes only the
+  world, smart follow also passes the pointer.
+
+Tests: 349.
 ## 0.18.9 — 2026-11-12
 
 Window corners: weighted, follow to TL, roam while following.

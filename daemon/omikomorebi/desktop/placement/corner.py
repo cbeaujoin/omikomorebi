@@ -7,8 +7,9 @@ Both smart follow and window corners have two outside choices at a corner
     free%    = free-screen gap containing the box / monitor area
     score    = overlap% * CORNER_OVERLAP_WEIGHT - free% * CORNER_FREE_WEIGHT
 
-Lower wins. The pointer distance (smart follow) or the current spot (window
-corners) only breaks a tie.
+Lower wins. A tie prefers the position that is **outside** the active window
+over one clamped inside it (no room at a screen edge), and only then the pointer
+distance (smart follow) or the declared pair order (window corners).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ def choose(
     mh: int,
     others: list[dict],
     *,
+    active: dict | None = None,
     current: tuple[int, int] | None = None,
     cursor: tuple[int, int] | None = None,
 ) -> tuple[int, int] | None:
@@ -32,11 +34,19 @@ def choose(
         return None
     reference = cursor if cursor is not None else current
 
-    def key(spot: tuple[int, int]) -> tuple[float, float]:
+    def key(spot: tuple[int, int]) -> tuple[float, int, float]:
         overlap = common.overlap_area(spot, box, others) / float(box * box)
         free = whitespace.free_area_at(
             spot, box, mx, my, mw, mh, others
         ) / float(mw * mh)
+        # 1 when the spot is clamped inside the active window; 0 when it is
+        # outside it. On a tie the outside position is the intended one.
+        inside = (
+            1
+            if active is not None
+            and common.overlap_area(spot, box, [active]) > 0
+            else 0
+        )
         distance = (
             common.distance(spot, reference) / float(mw + mh)
             if reference is not None
@@ -45,6 +55,7 @@ def choose(
         return (
             overlap * common.CORNER_OVERLAP_WEIGHT
             - free * common.CORNER_FREE_WEIGHT,
+            inside,
             distance,
         )
 

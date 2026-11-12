@@ -121,6 +121,27 @@ def test_window_corners_clamp_at_the_screen_edge():
     ]
 
 
+def test_window_corners_do_not_change_under_the_roam():
+    # Tiled, near-full-height windows: no outside position has room, so the
+    # corner score ties. The choice must not depend on where the character is,
+    # or TL flips between the outside spot and the clamped-inside one mid-loop.
+    active = {"address": "c:1", "at": [1314, 36], "size": [598, 1000]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [1314, 36], [598, 1000]),
+            win("c:2", "B", [800, 36], [500, 1000]),
+        ],
+    )
+    first = placement.candidates(s, BOX, "window_corners")
+    # TL is the position outside the active window, over the neighbour.
+    assert first == [(1058, 52), (1672, 52), (1672, 832), (1314, 832)]
+    for current in first:
+        assert placement.candidates(s, BOX, "window_corners", current) == first
+    # The roam visits all four and wraps to the same TL.
+    assert placement.next(s, BOX, "window_corners", (1314, 832)) == (1058, 52)
+
+
 def test_window_corners_follow_always_goes_to_tl():
     s = window_snap()
     for current in ((400, 144), (1216, 400), (1216, 560), (400, 816), (0, 0)):

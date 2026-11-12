@@ -207,7 +207,15 @@ def follow(
             pair = common.corner_pair(active, box, mx, my, mw, mh, zone, row)
             if pair:
                 found = corner.choose(
-                    pair, box, mx, my, mw, mh, others, cursor=cursor
+                    pair,
+                    box,
+                    mx,
+                    my,
+                    mw,
+                    mh,
+                    others,
+                    active=active,
+                    cursor=cursor,
                 )
             else:
                 pool = narrow(spots)
