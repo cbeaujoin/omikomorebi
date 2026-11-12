@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.3 — 2026-11-12
+
+Smart follow's horizontal steering and edge gap.
+
+- Horizontal steering works again: smart follow's frame is the anchor, so the
+  right/left stops are not filtered out by a neighbouring window. The character
+  may sit over that window; the other places still avoid non-active windows.
+- The edge test uses the **actual gap** between the window and the usable
+  screen edge, with the fixed `EDGE` (8 px) as the threshold. It no longer
+  looks like a value relative to the window size. The window must genuinely sit
+  within the screen margin to have its perches clamped to the edge.
+- Tests: 333.
 ## 0.18.2 — 2026-11-12
 
 Smart follow, on the window's outer frame.

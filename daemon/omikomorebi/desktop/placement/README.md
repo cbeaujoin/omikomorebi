@@ -62,11 +62,14 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
 | Manual | no | no | no | — |
 
 - **Smart follow** uses the window's outer frame, clamped to the screen where
-  the window touches an edge. It follows window switches; when the pointer is
-  **inside the active window** it picks the stop nearest the pointer, with
-  hysteresis. Outside the window the pointer does not steer. While the pointer
-  is on the character, `roaming.py` waits (click safety). No autonomous roam:
-  the pointer is the clock.
+  the window meets an edge. The edge test uses the **actual gap** to the usable
+  screen edge (threshold: the fixed `EDGE`), not anything derived from the
+  window size. It may sit over a neighbouring window: the frame is the anchor,
+  so `pick_cursor`/`pick_nearest` do not apply the other-window filter. It
+  follows window switches; when the pointer is **inside the active window** it
+  picks the stop nearest the pointer, with hysteresis. Outside the window the
+  pointer does not steer. While the pointer is on the character, `roaming.py`
+  waits (click safety). No autonomous roam: the pointer is the clock.
 - **Window perimeter** walks the active window's frame; **window corners** is
   its four-corner subset. Both stay on the followed stop while
   `follow_active` is on; turn it off to roam. Smart follow never roams.

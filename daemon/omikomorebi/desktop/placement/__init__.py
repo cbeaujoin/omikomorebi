@@ -129,19 +129,28 @@ def follow(
     active, others, mx, my, mw, mh, active_address = world
     placement = get(mode)
     spots = candidates(snap, box, mode, current)
-    found = common.pick_follow(
-        spots,
-        current,
-        placement.follow_policy,
-        box,
-        mx,
-        my,
-        mw,
-        mh,
-        others,
-        active_address,
-        cursor,
-    )
+    if placement.follows_cursor:
+        # The active window's frame is the anchor; a neighbouring window does
+        # not block a smart-follow stop (the overlay may sit over it).
+        found = (
+            common.pick_cursor(spots, cursor, current)
+            if cursor is not None
+            else common.pick_nearest(spots, current)
+        )
+    else:
+        found = common.pick_follow(
+            spots,
+            current,
+            placement.follow_policy,
+            box,
+            mx,
+            my,
+            mw,
+            mh,
+            others,
+            active_address,
+            cursor,
+        )
     if found is None:
         if not placement.roams and not placement.follows_windows and not placement.follows_cursor:
             return None

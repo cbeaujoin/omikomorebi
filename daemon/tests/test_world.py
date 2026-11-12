@@ -180,6 +180,29 @@ def test_smart_follow_treats_a_border_gap_as_the_screen_edge():
     assert (8, 480) in spots
 
 
+def test_smart_follow_horizontal_steering_can_cross_a_neighbouring_window():
+    # The browser covers the right perches. Smart follow's frame is the anchor,
+    # so the right stop is still reachable; the other places would avoid it.
+    active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [400, 400], [800, 400]),
+            win("c:2", "B", [1200, 400], [400, 400]),
+        ],
+    )
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (1216, 560)
+
+
+def test_smart_follow_edge_gap_is_the_screen_margin_not_the_window_size():
+    # 20 px from the left edge leaves a 12 px gap, larger than the 8 px screen
+    # margin: the left perches are dropped rather than clamped.
+    active = {"address": "c:1", "at": [20, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [20, 400], [800, 400])])
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (8, 400) not in spots
+
+
 def test_smart_follow_does_not_steer_from_outside_the_active_window():
     m = primed(mode="smart_follow", active="c:1", spot=(144, 400))
     m._cursor_target = (144, 400)

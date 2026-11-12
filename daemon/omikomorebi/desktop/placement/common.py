@@ -18,10 +18,7 @@ from ..hyprland import BAR, MARGIN, OMI_BOX, monitor
 EDGE = 8
 # The distance a window perch keeps from the window's frame.
 PERCH = 16
-# A window's client rect can sit a few pixels inside the usable screen edge
-# because of the compositor border/gap. Treat that as "on the edge" so the
-# outer frame still uses the screen frame there.
-BORDER = 8
+
 # How much a candidate may lose to the current stop and still keep it.
 HYSTERESIS = 24
 
@@ -31,7 +28,6 @@ __all__ = [
     "HYSTERESIS",
     "MARGIN",
     "OMI_BOX",
-    "BORDER",
     "PERCH",
     "clamp",
     "distance",
@@ -41,7 +37,9 @@ __all__ = [
     "on_screen",
     "overlap_area",
     "perimeter_waypoints",
+    "pick_cursor",
     "pick_follow",
+    "pick_nearest",
     "pick_next",
     "screen_corners",
     "usable",
@@ -139,10 +137,17 @@ def window_frame(
     if not edge_clamped or None in (mx, my, mw, mh):
         return frame
 
-    left_edge = wx <= mx + EDGE + BORDER
-    right_edge = wx + ww >= mx + mw - EDGE - BORDER
-    top_edge = wy <= my + BAR + BORDER
-    bottom_edge = wy + wh >= my + mh - EDGE - BORDER
+    # A window is at a screen edge when the *actual* gap it leaves there is
+    # at most the screen's edge margin. The threshold is fixed (EDGE), not
+    # derived from the window's size.
+    left_gap = max(0, wx - (mx + EDGE))
+    right_gap = max(0, (mx + mw - EDGE) - (wx + ww))
+    top_gap = max(0, wy - (my + BAR))
+    bottom_gap = max(0, (my + mh - EDGE) - (wy + wh))
+    left_edge = left_gap <= EDGE
+    right_edge = right_gap <= EDGE
+    top_edge = top_gap <= EDGE
+    bottom_edge = bottom_gap <= EDGE
     fitted: list[tuple[int, int]] = []
     for x, y in frame:
         if x < mx + EDGE:
@@ -311,6 +316,37 @@ def pick_follow(
     if current is None:
         return clear[0]
     return min(clear, key=lambda spot: distance(spot, current))
+
+
+def pick_cursor(
+    candidates: list[tuple[int, int]],
+    cursor: tuple[int, int] | None,
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    """The frame stop nearest the pointer, keeping the current within hysteresis.
+
+    Smart follow's frame is the anchor, so other windows do not filter these
+    candidates: the character may sit over a neighbouring window.
+    """
+    if not candidates or cursor is None:
+        return None
+    best = min(candidates, key=lambda spot: distance(spot, cursor))
+    if current is not None and current in candidates:
+        if distance(current, cursor) <= distance(best, cursor) + HYSTERESIS:
+            return current
+    return best
+
+
+def pick_nearest(
+    candidates: list[tuple[int, int]],
+    current: tuple[int, int] | None,
+) -> tuple[int, int] | None:
+    """The frame stop nearest the current spot (cursor outside the window)."""
+    if not candidates:
+        return None
+    if current is None:
+        return candidates[0]
+    return min(candidates, key=lambda spot: distance(spot, current))
 
 
 def pick_next(
