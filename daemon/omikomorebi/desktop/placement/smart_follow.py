@@ -25,4 +25,6 @@ def candidates(
     others: list[dict],
     current: tuple[int, int] | None = None,
 ) -> list[tuple[int, int]]:
-    return common.window_frame(active, box)
+    return common.window_frame(
+        active, box, mx, my, mw, mh, edge_clamped=True
+    )

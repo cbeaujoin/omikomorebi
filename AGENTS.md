@@ -37,8 +37,9 @@ Editing the checkout does **not** change the running shell until
   - a place owns only its ordered `candidates()`; every decision to move lives
     in `roaming.py` — no `tick()` and no shared wander hidden in a place;
   - the pointer is not a general placement input; only smart follow reads it,
-    for its nearest frame stop, and the click-safe guard in `roaming.py` may
-    pause that move while the pointer is on the character;
+    and only while the pointer is inside the active window (its nearest frame
+    stop). The click-safe guard in `roaming.py` pauses that move while the
+    pointer is on the character;
   - idle moods are validated against the active pack's level pool, with the
     state face as the fallback;
   - sleeping stops autonomous movement and rotation and locks the position

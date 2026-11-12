@@ -361,6 +361,7 @@ Item {
     const transit = root.cfg("motion_on", true) === false
       ? "instant transit"
       : String(root.cfg("motion_style", "calm")) + " transit"
+    if (mode === "smart_follow") return where + follow + " · " + transit
     return where + follow + " · " + roam + " · " + transit
   }
 
@@ -378,14 +379,19 @@ Item {
       return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
     if (mode === "free_placement")
       return "Manual: only you move him."
-    return "Sits on the active window's frame, on the stop nearest the cursor. The pointer steers; there is no autonomous roaming."
+    return "The active window's outer frame, clamped to the screen where the window touches an edge. It follows window switches; when the pointer is inside the active window, the nearest frame stop steers it. The pointer is the clock; no autonomous roaming."
   }
 
   readonly property string followHelp: {
     if (!root.placementFollowsWindows(root.placementMode))
       return "Not used: this placement is screen-based."
-    if (root.cfg("follow_active", true) !== true)
-      return "Stay put when the active window changes; roaming still applies."
+    if (root.cfg("follow_active", true) !== true) {
+      return root.placementMode === "smart_follow"
+        ? "Stay put on a window switch; the pointer still steers inside the active window."
+        : "Stay put when the active window changes; roaming still applies."
+    }
+    if (root.placementMode === "smart_follow")
+      return "Re-anchor when the active window changes. Inside the active window the pointer steers the frame."
     return "Re-anchor when the active window changes. The pointer crossing windows never moves him."
   }
 
@@ -1091,7 +1097,26 @@ Item {
         }
 
         Section { text: "Roaming"; objectName: "sec-roaming"; width: parent.width }
+        Row {
+          spacing: 6
+          visible: root.placementMode === "smart_follow"
+          Rectangle {
+            width: 104
+            height: root.buttonHeight
+            radius: 6
+            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
+            border.width: 1
+            border.color: root.accent
+            Text {
+              anchors.centerIn: parent
+              text: "cursor-steered"
+              color: root.accent
+              font.pixelSize: 11
+            }
+          }
+        }
         Flow {
+          visible: root.placementMode !== "smart_follow"
           width: parent.width
           spacing: 6
           Btn {
@@ -1134,7 +1159,7 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
           font.pixelSize: 10
           text: root.placementMode === "smart_follow"
-            ? "Cursor-steered: smart follow does not wander on its own."
+            ? "Cursor-steered: the pointer moves it inside the active window; there is no clock."
             : (root.placementMode === "free_placement"
               ? "Manual: only you move him; there is no second spot."
               : "Follow window switches is on: this window place stays on the followed stop. Turn it off to roam.")

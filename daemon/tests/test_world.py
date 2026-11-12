@@ -131,9 +131,73 @@ def test_smart_follow_keeps_its_stop_inside_the_hysteresis():
     s = window_snap()
     # The cursor is slightly nearer the top-middle than TL, but TL is still
     # within HYSTERESIS of the best: stay on TL.
-    cursor = (420, 270)
+    cursor = (550, 400)
     spot = placement.follow(s, BOX, "smart_follow", (144, 400), cursor)
     assert spot == (144, 400)
+
+
+def test_smart_follow_clamps_its_frame_at_the_screen_edge():
+    active = {"address": "c:1", "at": [0, 52], "size": [1920, 1028]}
+    s = snap(active=active, clients=[win("c:1", "A", [0, 52], [1920, 1028])])
+    assert placement.candidates(s, BOX, "smart_follow") == [
+        (8, 52),
+        (840, 52),
+        (1672, 52),
+        (1672, 446),
+        (1672, 832),
+        (840, 832),
+        (8, 832),
+        (8, 446),
+    ]
+
+
+def test_smart_follow_drops_a_top_perch_that_is_not_on_a_screen_edge():
+    # The window has room above it is not at the bar: the above-window middle
+    # perch is dropped, while the side perches at the top remain.
+    active = {"address": "c:1", "at": [400, 100], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [400, 100], [800, 400])])
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (680, -156) not in spots
+    assert (144, 100) in spots
+
+
+def test_smart_follow_frame_is_clamped_on_the_left_edge():
+    active = {"address": "c:1", "at": [0, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [0, 400], [800, 400])])
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (8, 400) in spots       # TL beside the top-left, clamped
+    assert (8, 560) in spots       # BL
+    assert (8, 480) in spots       # left middle
+
+
+def test_smart_follow_treats_a_border_gap_as_the_screen_edge():
+    # Omarchy's border/gap leaves the client at x=12 on a screen whose usable
+    # edge is x=8; the outer frame is still on the edge.
+    active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (8, 400) in spots
+    assert (8, 480) in spots
+
+
+def test_smart_follow_does_not_steer_from_outside_the_active_window():
+    m = primed(mode="smart_follow", active="c:1", spot=(144, 400))
+    m._cursor_target = (144, 400)
+    # The pointer is outside the active window: the nearest stop stays TL.
+    assert m.decide(
+        window_snap(), settings(position_mode="smart_follow"), 100.0, True,
+        cursor=(0, 0),
+    ) is None
+
+
+def test_smart_follow_follows_a_window_change_with_the_cursor_outside():
+    m = primed(mode="smart_follow", active="", spot=(1000, 900))
+    move = m.decide(
+        window_snap(), settings(position_mode="smart_follow"), 100.0, True,
+        cursor=(0, 0),
+    )
+    assert move is not None
+    assert move.reason == "follow:window"
 
 
 def test_window_perimeter_follow_takes_the_nearest_stop():

@@ -468,8 +468,9 @@ Item {
           }
         }
         Help {
-          text: "Smart follow sits on the active window's frame, on the stop "
-                + "nearest your cursor; window perimeter walks that frame "
+          text: "Smart follow sits on the active window's outer frame, following "
+                + "window switches; when the pointer is inside the window it "
+                + "moves to the nearest frame stop. Window perimeter walks that frame "
                 + "clockwise; window corners walks its four corners; screen "
                 + "corners and perimeter walk the screen's rim; whitespace parks "
                 + "in the gaps; manual never moves unless you move me."
@@ -527,7 +528,7 @@ Item {
         Help {
           text: "The gap between my own autonomous moves. Following the active "
                 + "window still works with roaming off; smart follow is steered "
-                + "by the cursor and does not wander."
+                + "by the pointer while it is inside the active window."
         }
 
         Section { text: "Idle mood"; width: parent.width }

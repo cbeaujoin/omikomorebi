@@ -18,6 +18,10 @@ from ..hyprland import BAR, MARGIN, OMI_BOX, monitor
 EDGE = 8
 # The distance a window perch keeps from the window's frame.
 PERCH = 16
+# A window's client rect can sit a few pixels inside the usable screen edge
+# because of the compositor border/gap. Treat that as "on the edge" so the
+# outer frame still uses the screen frame there.
+BORDER = 8
 # How much a candidate may lose to the current stop and still keep it.
 HYSTERESIS = 24
 
@@ -27,6 +31,7 @@ __all__ = [
     "HYSTERESIS",
     "MARGIN",
     "OMI_BOX",
+    "BORDER",
     "PERCH",
     "clamp",
     "distance",
@@ -93,12 +98,26 @@ def screen_corners(
     return [(left, top), (right, top), (right, bottom), (left, bottom)]
 
 
-def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
+def window_frame(
+    active: dict,
+    box: int,
+    mx: int | None = None,
+    my: int | None = None,
+    mw: int | None = None,
+    mh: int | None = None,
+    edge_clamped: bool = False,
+) -> list[tuple[int, int]]:
     """The eight perches around the active window, clockwise from the top-left.
 
     TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
     sits `PERCH` pixels outside the window's frame (the top/bottom middle
     clear the box, not just the frame).
+
+    With ``edge_clamped``, a perch whose side is beyond the screen is clamped
+    to that screen edge **only when the window's own side touches the edge**.
+    A window that merely has no room above but is not at the top drops the
+    top perches instead of being shoved over the window. This is smart
+    follow's "outer frame, or frame at the screen edge".
     """
     at = active.get("at") or []
     size = active.get("size") or []
@@ -107,7 +126,7 @@ def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
     wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
     mid_x = wx + ww // 2 - box // 2
     mid_y = wy + wh // 2 - box // 2
-    return [
+    frame = [
         (wx - box - PERCH, wy),                       # TL
         (mid_x, wy - box - PERCH),                    # top middle
         (wx + ww + PERCH, wy),                        # TR
@@ -117,6 +136,33 @@ def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
         (wx - box - PERCH, wy + wh - box),            # BL
         (wx - box - PERCH, mid_y),                    # left middle
     ]
+    if not edge_clamped or None in (mx, my, mw, mh):
+        return frame
+
+    left_edge = wx <= mx + EDGE + BORDER
+    right_edge = wx + ww >= mx + mw - EDGE - BORDER
+    top_edge = wy <= my + BAR + BORDER
+    bottom_edge = wy + wh >= my + mh - EDGE - BORDER
+    fitted: list[tuple[int, int]] = []
+    for x, y in frame:
+        if x < mx + EDGE:
+            if not left_edge:
+                continue
+            x = mx + EDGE
+        if x + box > mx + mw - EDGE:
+            if not right_edge:
+                continue
+            x = mx + mw - box - EDGE
+        if y < my + BAR:
+            if not top_edge:
+                continue
+            y = my + BAR
+        if y + box > my + mh - EDGE:
+            if not bottom_edge:
+                continue
+            y = my + mh - box - EDGE
+        fitted.append((x, y))
+    return fitted
 
 
 def window_corners(active: dict, box: int) -> list[tuple[int, int]]:

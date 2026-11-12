@@ -53,7 +53,7 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
 
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
-| Smart follow | yes | **yes** | no | window frame, cursor-nearest |
+| Smart follow | yes | **yes** (inside the active window) | no | window frame, cursor-nearest inside it |
 | Window corners | yes | no | yes (not while follow is on) | TL → TR → BR → BL |
 | Window perimeter | yes | no | yes (not while follow is on) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes | TL → TR → BR → BL |
@@ -61,9 +61,12 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
 
-- **Smart follow** uses the window frame and picks the stop **nearest the
-  pointer**, with hysteresis around the current stop. While the pointer is on
-  the character, `roaming.py` waits (click safety). No autonomous roaming.
+- **Smart follow** uses the window's outer frame, clamped to the screen where
+  the window touches an edge. It follows window switches; when the pointer is
+  **inside the active window** it picks the stop nearest the pointer, with
+  hysteresis. Outside the window the pointer does not steer. While the pointer
+  is on the character, `roaming.py` waits (click safety). No autonomous roam:
+  the pointer is the clock.
 - **Window perimeter** walks the active window's frame; **window corners** is
   its four-corner subset. Both stay on the followed stop while
   `follow_active` is on; turn it off to roam. Smart follow never roams.

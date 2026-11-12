@@ -5,4 +5,4 @@ socket to the QML overlay and the bar widget, and mirrors its state to a file
 the bar can read when the socket is down.
 """
 
-__version__ = "0.18.1"
+__version__ = "0.18.2"

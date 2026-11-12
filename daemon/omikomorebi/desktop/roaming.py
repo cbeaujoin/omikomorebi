@@ -35,6 +35,18 @@ class Move:
     reason: str
 
 
+def _inside_window(active: dict, point: tuple[int, int] | None) -> bool:
+    """Whether the pointer is inside the active window's own rectangle."""
+    if point is None:
+        return False
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return False
+    x, y, w, h = int(at[0]), int(at[1]), int(size[0]), int(size[1])
+    return x <= point[0] <= x + w and y <= point[1] <= y + h
+
+
 def _monitor_key(snap: dict) -> tuple[str, int, int, int, int] | None:
     entry = hyprland.monitor(snap)
     if not entry:
@@ -92,7 +104,8 @@ class Roaming:
         box = int(settings.get("size") or 240)
         mode = str(settings.get("position_mode") or "smart_follow")
         entry = placement.get(mode)
-        active = str((snap.get("active") or {}).get("address") or "")
+        active_entry = snap.get("active") or {}
+        active = str(active_entry.get("address") or "")
         monitor = _monitor_key(snap)
 
         window_changed = active != self._active
@@ -113,7 +126,11 @@ class Roaming:
                 return None
             cursor_moved = cursor != self._cursor
             self._cursor = cursor
-            target = placement.follow(snap, box, mode, self.spot, cursor)
+            # Cursor steering applies only while the pointer is inside the
+            # active window. Outside it, a follow uses the nearest frame stop
+            # to the current spot; the pointer itself does not steer.
+            steer = cursor if _inside_window(active_entry, cursor) else None
+            target = placement.follow(snap, box, mode, self.spot, steer)
             cursor_changed = target is not None and target != self._cursor_target
             self._active = active
             self._monitor = monitor
@@ -132,7 +149,7 @@ class Roaming:
                 return None
             reason = (
                 "follow:cursor"
-                if cursor_changed
+                if cursor_changed and steer is not None
                 else ("follow:window" if follow_window else "follow:monitor")
             )
         else:

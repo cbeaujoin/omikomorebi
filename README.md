@@ -333,7 +333,7 @@ Movement has four layers, and **Idle mood is not one of them**.
 
 | Place | Behaviour |
 | --- | --- |
-| Smart follow | The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Sits on the stop **nearest the cursor**; the pointer steers it. No autonomous roaming. |
+| Smart follow | The active window's **outer frame**: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle, clamped to the screen where the window touches an edge. It follows window switches; **when the pointer is inside the active window**, the nearest frame stop steers it. No autonomous roaming; the pointer is the clock. |
 | Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**. While **Follow window switches** is on it stays on the followed corner; turn follow off to roam the four corners. |
 | Window perimeter | The active window's eight frame stops, clockwise. While follow is on it stays on the followed stop; turn follow off to walk the frame. |
 | Screen corners | The screen's four corners, clockwise **TL → TR → BR → BL**. Screen-based: window switches never move it. |
@@ -343,10 +343,9 @@ Movement has four layers, and **Idle mood is not one of them**.
 
 **Follow window switches** (`follow_active`) — whether a window change
 re-anchors the window placements. Screen placements and Manual ignore it. The
-pointer crossing from one window to another never triggers a move; the only
-pointer rule in movement is click safety: while the pointer is on the
-character, a cursor-steered move waits, so the mouth and the menu stay
-reachable.
+pointer crossing from one window to another never triggers a move. For smart
+follow, the pointer steers only while it is inside the active window; click
+safety keeps the mouth and the menu reachable while it is on the character.
 
 **Roaming** (`motion_profile`) — the minimum gap between autonomous moves:
 
@@ -359,8 +358,9 @@ reachable.
 
 Roaming takes the **next** spot in the place's order. Window corners and
 window perimeter do not roam while **Follow window switches** is on: they
-stay on the followed stop. Turn follow off to roam the frame. Smart follow
-(the cursor steers it) and Manual never roam.
+stay on the followed stop. Turn follow off to roam the frame. Smart follow is
+**cursor-steered**: the pointer moves it between the frame stops while it is
+inside the active window, with no clock. Manual never roams.
 
 **How it moves** (`motion_on` + `motion_style`) — the visual transit only:
 

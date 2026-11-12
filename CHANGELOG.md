@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.2 — 2026-11-12
+
+Smart follow, on the window's outer frame.
+
+- Its anchor is the active window's **outer frame**. Where the window touches
+  a screen edge, the frame stop on that side is clamped to the edge; a window
+  that merely has no room above (but is not at the top) drops that perch
+  instead of being shoved over the window.
+- It **follows window switches**, and the **pointer steers only while it is
+  inside the active window** (nearest frame stop, with hysteresis). Outside the
+  window the pointer does not move it.
+- There is no autonomous roam: the pointer is the clock. The Movement summary
+  says `cursor-steered`, and the Roaming row shows an active
+  **cursor-steered** chip instead of the four profiles. Click safety still
+  waits while the pointer is on the character.
+
+Tests: 331.
+
 ## 0.18.1 — 2026-11-12
 
 Window orbits stop wandering while the window anchors them.
