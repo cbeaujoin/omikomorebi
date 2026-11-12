@@ -664,3 +664,17 @@ def test_chat_permission_replies(d, monkeypatch):
 
     assert reply["ok"] is True
     assert seen == [("per_1", "reject")]
+
+
+def test_config_set_toggles_the_ask_policy(d, tmp_path):
+    config.update({"agent_dir": str(tmp_path)})
+
+    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+
+    assert reply["config"]["agent_ask"] is True
+    target = tmp_path / "opencode.json"
+    assert target.exists()
+    assert '"action": "shell"' in target.read_text()
+
+    call(d, {"cmd": "config set", "patch": {"agent_ask": False}})
+    assert not target.exists()

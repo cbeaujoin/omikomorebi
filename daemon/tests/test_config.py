@@ -24,6 +24,7 @@ def test_defaults_when_no_file(sandbox):
     assert settings["size"] == 240
     assert settings["eyes_follow"] is True
     assert settings["sleep_after"] == 0
+    assert settings["agent_ask"] is False
     assert settings["listen"] == {
         "seconds": 4.0,
         "language": "",

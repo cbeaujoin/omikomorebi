@@ -24,5 +24,13 @@ def sandbox(monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(root / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(root / "state"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(root / "run"))
+    # The companion workspace is a real path under HOME by default. Tests that
+    # apply the permission policy must never write it; point the default at
+    # the sandbox. A test that needs a workspace sets `agent_dir` itself.
+    from omikomorebi import config
+
+    monkeypatch.setitem(
+        config.DEFAULTS, "agent_dir", str(root / "share" / "omikomorebi" / "agent")
+    )
     yield root
     shutil.rmtree(root, ignore_errors=True)

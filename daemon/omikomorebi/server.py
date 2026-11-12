@@ -30,7 +30,7 @@ from pathlib import Path
 
 from . import commands, config, loops, schema
 from . import avatars
-from .chat import agentchat
+from .chat import agentchat, policy
 from .chat.brain import Brain
 from .desktop import activity, hyprland, motion, position
 from .state import write
@@ -105,6 +105,9 @@ class Daemon:
         self._server = server
         self._spawn(self._accept_loop, "accept")
         self.set_state("idle")
+        # A stale policy from an earlier version must not keep asking (or a
+        # freshly enabled one must be in place before the first chat turn).
+        self._apply_policy(config.config())
         # The mood rotation is not tied to Hyprland: it runs even when there
         # is no desktop to read. The world clock only needs a compositor.
         self._spawn(lambda: loops.activity_loop(self), "activity")
@@ -282,9 +285,23 @@ class Daemon:
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
         self.motion.reset_dwell()
+        self._apply_policy(settings)
         # The bar reads the mirrored file, not the socket: write the new
         # avatar/state so its face changes with the overlay's.
         self._mirror()
+
+    def _apply_policy(self, settings: dict) -> None:
+        """Keep the workspace's OpenCode permission policy in step."""
+        try:
+            result = policy.apply(agentchat.agent_dir(), bool(settings.get("agent_ask")))
+        except OSError as error:
+            print(f"omikomorebi: permission policy not applied ({error})", flush=True)
+            return
+        if not result.get("ok"):
+            print(
+                f"omikomorebi: permission policy not applied ({result.get('error')})",
+                flush=True,
+            )
 
     # ------------------------------------------------------------------- mutes
 

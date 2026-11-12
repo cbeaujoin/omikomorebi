@@ -245,6 +245,13 @@ is OpenCode's own permission request, not a re-implementation: the panel and
 the TUI can answer the same request. A request that cannot be read does not
 hide the transcript.
 
+OpenCode's default is to act, so no requests appear until you ask for them.
+**Settings → Agent → Acting → ask before acting** writes the companion
+workspace's `opencode.json` with ask rules for commands, edits, web access,
+outside folders and subagents. Off removes exactly that file; a config you
+already have in the workspace is left untouched. The plugin owns that one
+file, not your global OpenCode configuration.
+
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's
@@ -256,7 +263,7 @@ right-click. A section menu on the left, the active section on the right.
 | **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
-| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out), the workspace folder, and **new session**. |
+| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out), the workspace folder, **new session**, and **ask before acting** (OpenCode's workspace policy). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
 | **About** | The version, the author credit, and the character/kit note. |
 

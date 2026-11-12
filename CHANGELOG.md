@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.10.0 — 2026-11-12
+
+**Ask before acting**: the permission cards now have a way to appear.
+
+- Settings > Agent > Acting > **ask before acting** (off by default) writes
+  the companion workspace's `opencode.json` with OpenCode V2 ask rules for
+  commands, edits, web access, outside folders and subagents. Reads, globs and
+  greps stay allowed; OpenCode's own `.env` asks remain.
+- Off removes exactly the file the plugin wrote; a config you already have in
+  the workspace is never touched (the setting then has no effect, and the
+  daemon logs why). The policy is applied on startup and on every settings
+  change.
+- Verified live: enabling the policy made a real `pwd` request appear in the
+  panel; **allow once** ran it, **deny** rejects it. Disabling removed the
+  policy file.
+- The test sandbox now points the default workspace inside itself, so no test
+  can read or write the live agent workspace.
+
 ## 0.9.0 — 2026-11-12
 
 When OpenCode asks before an action, the chat panel can answer it.

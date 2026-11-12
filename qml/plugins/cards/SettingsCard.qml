@@ -1153,6 +1153,24 @@ Item {
           font.pixelSize: 10
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
+
+        Section { text: "Acting"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "ask before acting"
+            active: root.cfg("agent_ask", false) === true
+            onClicked: root.patch(root.nested("agent_ask",
+              !(root.cfg("agent_ask", false) === true)))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "OpenCode only. On, commands, edits, web access, outside folders and subagents wait for Allow or Deny in the chat panel. Off, the agent inherits your own OpenCode permissions (its default is to act). The plugin writes the workspace's opencode.json; a file you already have there is left untouched."
+        }
       }
 
       // -------------------------------------------------------------- animations

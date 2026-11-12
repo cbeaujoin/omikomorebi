@@ -45,6 +45,11 @@ Editing the checkout does **not** change the running shell until
 - **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
   reference player. Do not add a second `omi.js` under `qml/`, and do not edit
   the vendored copy.
+- **The workspace policy is plugin-owned.** `daemon/omikomorebi/chat/policy.py`
+  writes `<agent_dir>/opencode.json` whole (OpenCode V2 `permissions` rules)
+  and removes only the exact file it wrote. Never merge into a user config;
+  leave a foreign file alone. `agent_ask` is the setting, applied on startup
+  and on every config change.
 - **The paint mapping and the mouth table are shared.** `qml/plugins/omi/Paint.js`
   is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
   frame clamp); `qml/plugins/omi/Face.js` is the only place that decides whether
