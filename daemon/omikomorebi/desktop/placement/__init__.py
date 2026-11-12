@@ -146,44 +146,16 @@ def follow(
         ):
             return current
 
-        # The active window's frame is the anchor; a neighbouring window does
-        # not block a smart-follow stop (the overlay may sit over it). Prefer
-        # stops outside the active window; the edge-clamped ones are inside it.
-        gaps = whitespace.candidates(
-            active, box, mx, my, mw, mh, others, cursor or current
-        )
-
-        # Priority: a free frame stop (outside every window) first, then the
-        # free gaps (whitespace-style parking), then the frame stops clamped
-        # inside the active window, then stops that sit over a neighbouring
-        # window. A left-edge window with no free space above/below can still
-        # be shown inside its own frame, but never before real free space.
-        frame_free = [
-            spot
-            for spot in spots
-            if common.overlap_area(spot, box, others) == 0
-        ]
-        inside = [
-            spot for spot in spots if common.overlaps_client(spot, box, active)
-        ]
-        over_other = [
-            spot
-            for spot in spots
-            if not common.overlaps_client(spot, box, active)
-            and common.overlap_area(spot, box, others) > 0
-        ]
-
         def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:
             """Keep the pointer's cell in the 3 x 3 grid.
 
             The centre cell has no frame stop; it borrows the nearest of the
             four side middles (its column's top/bottom and its row's left/
-            right) instead.
+            right) only for a first placement or a forced re-anchor.
             """
             if cursor is None:
                 return pool
             original = pool
-            zone = common.horizontal_zone(active, cursor)
             if zone is not None:
                 column = [
                     spot
@@ -198,7 +170,6 @@ def follow(
                     ]
                 if column:
                     pool = column
-            row = common.vertical_zone(active, cursor)
             if row is not None:
                 rows = [
                     spot
@@ -216,17 +187,7 @@ def follow(
                     ]
             return pool
 
-        if frame_free:
-            pool = narrow(frame_free)
-        elif gaps:
-            pool = gaps
-        elif inside:
-            pool = narrow(inside)
-        elif over_other:
-            pool = narrow(over_other)
-        else:
-            pool = narrow(spots)
-
+        pool = narrow(spots)
         if cursor is not None:
             found = common.pick_cursor(pool, cursor, current)
         else:

@@ -73,16 +73,12 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
   enters another cell; a window/monitor change still re-anchors to the nearest
   side middle. The character's
   centre is compared with the thirds, so a clamped edge stop keeps its
-  intended side. Candidate priority:
-  1. a **free frame stop** outside every window;
-  2. a **free gap** between windows (whitespace-style parking);
-  3. the clamped stop **inside** the active frame;
-  4. a stop **over a neighbouring** window.
-  This lets a left-edge window use free space above/below when it exists, a
-  free gap when the frame is all blocked, and its own inside frame only when
-  nothing free is left. Outside the window the pointer does not steer. While
-  the pointer is on the character, `roaming.py` waits (click safety). No
-  autonomous roam: the pointer is the clock.
+  intended side and row. The position is used **outside** the window when it
+  fits on the screen; when it does not fit (the window touches a screen edge),
+  it is **clamped inside** at the screen edge for the same position. There is
+  no free-gap or neighbour priority. Outside the window the pointer does not
+  steer. While the pointer is on the character, `roaming.py` waits (click
+  safety). No autonomous roam: the pointer is the clock.
 - **Window perimeter** walks the active window's frame; **window corners** is
   its four-corner subset. Both stay on the followed stop while
   `follow_active` is on; turn it off to roam. Smart follow never roams.

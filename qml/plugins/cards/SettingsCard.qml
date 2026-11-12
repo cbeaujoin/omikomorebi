@@ -379,7 +379,7 @@ Item {
       return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
     if (mode === "free_placement")
       return "Manual: only you move him."
-    return "The active window's outer frame, split into a 3×3 grid: three vertical columns and three horizontal rows. The pointer's cell picks the stop. The centre cell has no frame stop and is a dead zone: the character stays there until the pointer enters another cell; a window/monitor change still re-anchors to the nearest side middle. Free frame stops come first, then free gaps between windows (whitespace-style), then the clamped inside frame, then a stop over a neighbour. Follows window switches; no autonomous roaming — the pointer is the clock."
+    return "The active window's outer frame, split into a 3×3 grid: three vertical columns and three horizontal rows. The pointer's cell picks the frame position. That position is used outside the window when it fits on the screen; when it does not fit (the window touches a screen edge), it is clamped inside at the screen edge for the same position. The centre cell has no frame stop and is a dead zone: the character stays there until the pointer enters another cell; a window/monitor change still re-anchors to the nearest side middle. Follows window switches; no autonomous roaming — the pointer is the clock."
   }
 
   readonly property string followHelp: {

@@ -40,7 +40,6 @@ __all__ = [
     "horizontal_zone",
     "stop_row",
     "vertical_zone",
-    "overlaps_client",
     "pick_cursor",
     "pick_follow",
     "pick_nearest",
@@ -48,6 +47,7 @@ __all__ = [
     "pick_next",
     "screen_corners",
     "usable",
+    "clamped_window_frame",
     "window_corners",
     "window_frame",
 ]
@@ -101,26 +101,13 @@ def screen_corners(
     return [(left, top), (right, top), (right, bottom), (left, bottom)]
 
 
-def window_frame(
-    active: dict,
-    box: int,
-    mx: int | None = None,
-    my: int | None = None,
-    mw: int | None = None,
-    mh: int | None = None,
-    edge_clamped: bool = False,
-) -> list[tuple[int, int]]:
+def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
     """The eight perches around the active window, clockwise from the top-left.
 
     TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
     sits `PERCH` pixels outside the window's frame (the top/bottom middle
-    clear the box, not just the frame).
-
-    With ``edge_clamped``, a perch whose side is beyond the screen is clamped
-    to that screen edge **only when the window's own side touches the edge**.
-    A window that merely has no room above but is not at the top drops the
-    top perches instead of being shoved over the window. This is smart
-    follow's "outer frame, or frame at the screen edge".
+    clear the box, not just the frame). These are the pure outside positions;
+    `clamped_window_frame` turns them into smart follow's inside fallback.
     """
     at = active.get("at") or []
     size = active.get("size") or []
@@ -129,7 +116,7 @@ def window_frame(
     wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
     mid_x = wx + ww // 2 - box // 2
     mid_y = wy + wh // 2 - box // 2
-    frame = [
+    return [
         (wx - box - PERCH, wy),                       # TL
         (mid_x, wy - box - PERCH),                    # top middle
         (wx + ww + PERCH, wy),                        # TR
@@ -139,40 +126,22 @@ def window_frame(
         (wx - box - PERCH, wy + wh - box),            # BL
         (wx - box - PERCH, mid_y),                    # left middle
     ]
-    if not edge_clamped or None in (mx, my, mw, mh):
-        return frame
 
-    # A window is at a screen edge when the *actual* gap it leaves there is
-    # at most the screen's edge margin. The threshold is fixed (EDGE), not
-    # derived from the window's size.
-    left_gap = max(0, wx - (mx + EDGE))
-    right_gap = max(0, (mx + mw - EDGE) - (wx + ww))
-    top_gap = max(0, wy - (my + BAR))
-    bottom_gap = max(0, (my + mh - EDGE) - (wy + wh))
-    left_edge = left_gap <= EDGE
-    right_edge = right_gap <= EDGE
-    top_edge = top_gap <= EDGE
-    bottom_edge = bottom_gap <= EDGE
-    fitted: list[tuple[int, int]] = []
-    for x, y in frame:
-        if x < mx + EDGE:
-            if not left_edge:
-                continue
-            x = mx + EDGE
-        if x + box > mx + mw - EDGE:
-            if not right_edge:
-                continue
-            x = mx + mw - box - EDGE
-        if y < my + BAR:
-            if not top_edge:
-                continue
-            y = my + BAR
-        if y + box > my + mh - EDGE:
-            if not bottom_edge:
-                continue
-            y = my + mh - box - EDGE
-        fitted.append((x, y))
-    return fitted
+
+def clamped_window_frame(
+    active: dict, box: int, mx: int, my: int, mw: int, mh: int
+) -> list[tuple[int, int]]:
+    """Smart follow's frame: outside where it fits, inside at the screen edge.
+
+    A position whose outside box leaves the usable screen is clamped to the
+    screen for the same position. There is no separate free-gap or neighbour
+    preference: the 3 x 3 cell picks the position, and this only decides
+    whether it sits outside the window or inside it at the edge.
+    """
+    return [
+        clamp(spot, mx, my, mw, mh, box)
+        for spot in window_frame(active, box)
+    ]
 
 
 def window_corners(active: dict, box: int) -> list[tuple[int, int]]:
@@ -321,15 +290,6 @@ def pick_follow(
     if current is None:
         return clear[0]
     return min(clear, key=lambda spot: distance(spot, current))
-
-
-def overlaps_client(spot: tuple[int, int], box: int, client: dict) -> bool:
-    """Whether the box overlaps one window's rectangle."""
-    at = client.get("at") or []
-    size = client.get("size") or []
-    if len(at) != 2 or len(size) != 2:
-        return False
-    return overlap_area(spot, box, [client]) > 0
 
 
 def horizontal_zone(active: dict, cursor: tuple[int, int] | None) -> str | None:

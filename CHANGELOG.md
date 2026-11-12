@@ -3,6 +3,19 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.6 — 2026-11-12
+
+Smart follow: outside when possible, inside at the edge.
+
+- Removed the free-gap / free-frame / inside / over-neighbour priority. It
+  introduced inconsistent jumps.
+- The 3×3 cell picks the frame position. That position is used **outside** the
+  window when it fits on the screen; when it does not (typically a window
+  against a screen edge), the same position is **clamped inside** at the
+  screen edge.
+- The centre cell remains a dead zone; window/monitor changes still re-anchor.
+
+Tests: 341.
 ## 0.18.5 — 2026-11-12
 
 Smart follow, the 3×3 grid and free space.
