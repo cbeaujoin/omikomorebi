@@ -1,16 +1,20 @@
 """Whitespace: park in the empty space between the windows.
 
-Every maximal empty rectangle that can hold the box is a candidate. Inside
-the winning rectangle Omi sits at `current` clamped into it, so he stays put
-while his gap still fits; the rectangle closest to him wins, the biggest gap
-breaking ties, and a gap whose anchor covers the cursor loses to any clean
-one. A tick re-runs the same choice, so a parked Omi stays parked.
+Every maximal empty rectangle that can hold the box is a candidate. Inside a
+rectangle the character sits at `current` clamped into it, so he stays put
+while his gap still fits. The rectangles are ordered by distance to him (or to
+the active window's centre on first placement), then by size, so a follow
+takes the nearest gap and a roam steps to the next one.
 """
 
 from __future__ import annotations
 
-from ..hyprland import BAR, inside
+from ..hyprland import BAR
 from . import common
+
+FOLLOWS_WINDOWS = True
+FOLLOWS_CURSOR = False
+ROAMS = True
 
 
 def _obstacles(
@@ -41,12 +45,7 @@ def _gaps(
     mh: int,
     box: int,
 ) -> list[tuple[int, int, int, int]]:
-    """The empty rectangles that can hold the box, as (x, y, w, h).
-
-    A maximal empty rectangle rests on a window's (or the bar's) bottom edge
-    and stops at a window's top edge or the screen's bottom, so the bands
-    between those lines hold them all.
-    """
+    """The empty rectangles that can hold the box, as (x, y, w, h)."""
     left, right = mx, mx + mw
     gaps: list[tuple[int, int, int, int]] = []
     tops = sorted({y1 for _, _, _, y1 in wins})
@@ -71,7 +70,7 @@ def _gaps(
     return gaps
 
 
-def _best(
+def candidates(
     active: dict,
     box: int,
     mx: int,
@@ -79,57 +78,23 @@ def _best(
     mw: int,
     mh: int,
     others: list[dict],
-    cursor: tuple[int, int] | None,
-    current: tuple[int, int] | None,
-) -> tuple[int, int] | None:
+    current: tuple[int, int] | None = None,
+) -> list[tuple[int, int]]:
     gaps = _gaps(_obstacles(others, mx, my, mw, mh), mx, my, mw, mh, box)
     if not gaps:
-        return common.floor_spot(mx, my, mw, mh, box, others, cursor, current)
+        return []
     aim = current
     if aim is None:
-        # First placement: aim for the active window's centre, else the
-        # monitor's.
         at = active.get("at") or []
         size = active.get("size") or []
         if len(at) == 2 and len(size) == 2:
             aim = (int(at[0]) + int(size[0]) // 2, int(at[1]) + int(size[1]) // 2)
         else:
             aim = (mx + mw // 2, my + mh // 2)
-    best: tuple[tuple[int, int, int], tuple[int, int]] | None = None
+    scored: list[tuple[tuple[int, int], tuple[int, int]]] = []
     for x0, y0, w, h in gaps:
         x = max(x0, min(aim[0], x0 + w - box))
         y = max(y0, min(aim[1], y0 + h - box))
-        blocked = 1 if inside((x, y), box, cursor) else 0
-        distance = abs(x - aim[0]) + abs(y - aim[1])
-        score = (blocked, distance, -(w * h))
-        if best is None or score < best[0]:
-            best = (score, (x, y))
-    return best[1] if best else None
-
-
-def spot(
-    active: dict,
-    box: int,
-    mx: int,
-    my: int,
-    mw: int,
-    mh: int,
-    others: list[dict],
-    cursor: tuple[int, int] | None,
-    current: tuple[int, int] | None = None,
-) -> tuple[int, int] | None:
-    return _best(active, box, mx, my, mw, mh, others, cursor, current)
-
-
-def tick(
-    active: dict,
-    box: int,
-    mx: int,
-    my: int,
-    mw: int,
-    mh: int,
-    others: list[dict],
-    cursor: tuple[int, int] | None,
-    current: tuple[int, int] | None = None,
-) -> tuple[int, int] | None:
-    return _best(active, box, mx, my, mw, mh, others, cursor, current)
+        scored.append(((common.distance((x, y), aim), -(w * h)), (x, y)))
+    scored.sort()
+    return [spot for _, spot in scored]

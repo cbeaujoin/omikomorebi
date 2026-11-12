@@ -87,6 +87,7 @@ Item {
   readonly property string positionName: {
     const mode = String(root.cfg("position_mode", "smart_follow"))
     if (mode === "window_corners") return "window corners"
+    if (mode === "window_perimeter") return "window perimeter"
     if (mode === "screen_corners") return "screen corners"
     if (mode === "screen_perimeter") return "screen perimeter"
     if (mode === "whitespace") return "whitespace"
@@ -98,6 +99,15 @@ Item {
     + "  ·  Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
     + "  ·  Voice: " + String(root.cfg("tts", "off"))
     + "  ·  Placement: " + root.positionName
+
+  function placementFollowsWindows(mode) {
+    return ["smart_follow", "window_corners", "window_perimeter", "whitespace"]
+      .indexOf(String(mode)) >= 0
+  }
+
+  function placementRoams(mode) {
+    return ["smart_follow", "free_placement"].indexOf(String(mode)) < 0
+  }
 
   readonly property var languages: [
     { label: "English", code: "en" },
@@ -428,6 +438,11 @@ Item {
             onClicked: root.patch(root.nested("position_mode", "window_corners"))
           }
           Btn {
+            label: "window perimeter"
+            active: String(root.cfg("position_mode", "smart_follow")) === "window_perimeter"
+            onClicked: root.patch(root.nested("position_mode", "window_perimeter"))
+          }
+          Btn {
             label: "screen corners"
             active: String(root.cfg("position_mode", "smart_follow")) === "screen_corners"
             onClicked: root.patch(root.nested("position_mode", "screen_corners"))
@@ -443,17 +458,38 @@ Item {
             onClicked: root.patch(root.nested("position_mode", "whitespace"))
           }
           Btn {
-            label: "free placement"
+            label: "manual"
             active: String(root.cfg("position_mode", "smart_follow")) === "free_placement"
             onClicked: root.patch(root.nested("position_mode", "free_placement"))
           }
         }
         Help {
-          text: "Follow perches on the active window's edges, then the floor. "
-                + "Window corners follows the window's nearest free corner; "
-                + "screen corners and perimeter walk the screen's rim clockwise; "
-                + "whitespace parks in the empty space between windows; free "
-                + "never moves unless you move me."
+          text: "Smart follow sits on the active window's frame, on the stop "
+                + "nearest your cursor; window perimeter walks that frame "
+                + "clockwise; window corners walks its four corners; screen "
+                + "corners and perimeter walk the screen's rim; whitespace parks "
+                + "in the gaps; manual never moves unless you move me."
+        }
+
+        Section { text: "Follow window switches"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.cfg("follow_active", true) === true
+            enabled: root.placementFollowsWindows(root.cfg("position_mode", "smart_follow"))
+            onClicked: root.patch(root.nested("follow_active", true))
+          }
+          Btn {
+            label: "off"
+            active: root.cfg("follow_active", true) === false
+            enabled: root.placementFollowsWindows(root.cfg("position_mode", "smart_follow"))
+            onClicked: root.patch(root.nested("follow_active", false))
+          }
+        }
+        Help {
+          text: "Screen placements ignore window switches; smart follow uses "
+                + "the cursor for its side."
         }
 
         Section { text: "Roaming"; width: parent.width }
@@ -462,28 +498,32 @@ Item {
           Btn {
             label: "off"
             active: String(root.cfg("motion_profile", "normal")) === "off"
+            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
             onClicked: root.patch(root.nested("motion_profile", "off"))
           }
           Btn {
             label: "calm 60 s"
             active: String(root.cfg("motion_profile", "normal")) === "calm"
+            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
             onClicked: root.patch(root.nested("motion_profile", "calm"))
           }
           Btn {
             label: "normal 20 s"
             active: String(root.cfg("motion_profile", "normal")) === "normal"
+            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
             onClicked: root.patch(root.nested("motion_profile", "normal"))
           }
           Btn {
             label: "energetic 8 s"
             active: String(root.cfg("motion_profile", "normal")) === "energetic"
+            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
             onClicked: root.patch(root.nested("motion_profile", "energetic"))
           }
         }
         Help {
-          text: "The minimum gap between my own idle moves. Switching windows "
-                + "or moving the cursor still follows within a few seconds, "
-                + "even with roaming off."
+          text: "The gap between my own autonomous moves. Following the active "
+                + "window still works with roaming off; smart follow is steered "
+                + "by the cursor and does not wander."
         }
 
         Section { text: "Idle mood"; width: parent.width }

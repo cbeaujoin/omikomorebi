@@ -16,7 +16,8 @@ const Index = new Function(source + "\n;return { entries, search };")();
 const card = fs.readFileSync(path.join(root, "qml/plugins/cards/SettingsCard.qml"), "utf8");
 
 const SECTIONS = new Set([
-  "look", "behavior", "voice", "media", "agent", "animations", "about",
+  "look", "movement", "behavior", "voice", "media", "agent", "animations",
+  "about",
 ]);
 
 function checkSettings(fail) {
@@ -42,6 +43,10 @@ function checkSettings(fail) {
     ["systemd", "sec-service"],
     ["mocchi", "sec-skills"],
     ["credits", "sec-about-credits"],
+    ["window perimeter", "sec-where"],
+    ["roaming", "sec-roaming"],
+    ["transit", "sec-transit"],
+    ["follow window", "sec-follow"],
   ];
   for (const [query, anchor] of finds) {
     cases++;

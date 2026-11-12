@@ -45,9 +45,9 @@ It is native to the stack you already have:
   launcher. It gets one dedicated session in its own workspace, so chat,
   dictation and voice turns are one conversation. The same session can run the
   `omarchy` commands and skills you already use.
-- **Hyprland places it.** Through `hyprctl` it follows the active window,
-  avoids the cursor, parks in whitespace, walks the screen's rim, and steps
-  aside for fullscreen or video.
+- **Hyprland places it.** Through `hyprctl` it follows the active window (or
+  its frame stop nearest the cursor), parks in whitespace, walks a window or
+  screen rim, and steps aside for fullscreen or video.
 - **The shell draws it.** Theme-aware ink, a bar widget that wears its face,
   and panels that sit beside it instead of in the middle of the screen.
 - **MPRIS speaks to it.** Music gives it the party face; video and fullscreen
@@ -135,7 +135,7 @@ to the live pet as you pick it:
    hearing language.
 2. **Voice** — off or piper.
 3. **Look** — character (Ghostmi or Omi), ink and size.
-4. **Placement** — the position mode, roaming profile, and idle mood.
+4. **Placement** — where it sits, whether window switches follow, the roaming profile, and idle mood.
 5. **At startup and hearing** — visible or hidden, and Always listen.
 6. **Chat agent** — Omarchy's default, or a specific agent.
 
@@ -303,8 +303,9 @@ header's search box filters an index of every setting heading and jumps to it.
 
 | Section | What is there |
 | --- | --- |
-| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
-| **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
+| **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
+| **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
+| **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper, test, model path); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
@@ -319,42 +320,58 @@ transcription only for complete phrases.
 
 **Sleep** closes his ears and his voice for as long as it lasts; the two mute
 rows go grey in the menu. He tucks into the emptiest corner once, whatever the
-position mode. Opening a panel does **not** wake him: Settings draws its
+placement. Opening a panel does **not** wake him: Settings draws its
 turning cog over the sleeping face, and closing it returns to the sleep. A
 real turn (a sent chat message, a successful listen) or the menu's **Wake up**
 row wakes him.
 
-### Where he sits, how often he moves, what he shows
+### Where it sits, when it moves, how it gets there
 
-Three independent settings. Changing one never changes another.
+Movement has four layers, and **Idle mood is not one of them**.
 
-**Position mode** (`position_mode`) — the *where*:
+**Where it sits** (`position_mode`) — the spots, in order:
 
-| Mode | Behaviour |
+| Place | Behaviour |
 | --- | --- |
-| Smart follow | Perch on the active window's edges (above the top-right when there is room for a bubble, then beside the bottom corners), then the floor. |
-| Window corners | The active window's nearest free corner, clockwise. |
-| Screen corners | The screen's free corners; idle moves step to the next corner clockwise. |
-| Screen perimeter | The screen's rim: four corners and four edge midpoints; idle moves step to the next stop clockwise. |
-| Whitespace parking | The empty space between windows; the floor takes over when no gap fits. |
-| Free placement | Never moves on his own; only you move him. |
+| Smart follow | The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Sits on the stop **nearest the cursor**; the pointer steers it. No autonomous roaming. |
+| Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**; roaming steps to the next corner. |
+| Window perimeter | The active window's eight frame stops, clockwise; roaming walks the frame. |
+| Screen corners | The screen's four corners, clockwise **TL → TR → BR → BL**. Screen-based: window switches never move it. |
+| Screen perimeter | The screen's eight rim stops: **TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle**. |
+| Whitespace | The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps. |
+| Manual | Only you move him. |
 
-Window switches and cursor moves follow within about 3 seconds, whatever the
-roaming profile. Omi never parks under the pointer or over the active window:
-the perch scan skips candidates under the cursor and treats the active window
-as blocked.
+**Follow window switches** (`follow_active`) — whether a window change
+re-anchors the window placements. Screen placements and Manual ignore it. The
+pointer crossing from one window to another never triggers a move; the only
+pointer rule in movement is click safety: while the pointer is on the
+character, a cursor-steered move waits, so the mouth and the menu stay
+reachable.
 
-**Roaming profile** (`motion_profile`) — the *how often*, the minimum gap
-between his own idle moves:
+**Roaming** (`motion_profile`) — the minimum gap between autonomous moves:
 
-| Profile | Dwell between idle moves |
+| Profile | Dwell between autonomous moves |
 | --- | --- |
-| off | No idle moves at all; follows still work. |
+| off | None; follows still work. |
 | calm | 60 s |
 | normal | 20 s |
 | energetic | 8 s |
 
-**Idle mood** (`idle_activity`) — the *what he shows* on his own:
+Roaming takes the **next** spot in the place's order; it works in every place
+with more than one spot. Smart follow and Manual do not roam.
+
+**How it moves** (`motion_on` + `motion_style`) — the visual transit only:
+
+| `motion_on` | Behaviour |
+| --- | --- |
+| instant | The box jumps; no spring, CRT, roll or squash. |
+| animated | `motion_style`: calm, bouncy, jelly, rolling, teleport, matrix or particles. |
+
+Transit never changes where the character goes. Omi is position-only: the
+styles that would deform it are disabled, and the stored style is kept for
+the next character.
+
+**Idle mood** (`idle_activity`) — the face, not the body:
 
 | Level | Rotation |
 | --- | --- |
@@ -364,9 +381,17 @@ between his own idle moves:
 | lively | 23 moods |
 
 The rotation never repeats the current mood and never uses a state face. An
-agent's explicit reaction outside the level is skipped. While a panel is open,
-roaming and the rotation pause: the cog is a face, not a state, but Omi holds
-still until it closes.
+agent's explicit reaction outside the level is skipped.
+
+**What pauses.** Settings, the docked chat, the menu and the first-run wizard
+are panels: movement and the idle rotation pause while one is up. The chat in
+its own window does not pause, because it is a normal window rather than a
+card beside the character. Panels never wake a sleeping character.
+
+**The bubble.** It sits above by default. If the screen edge (or the bar) is in
+the way it moves **below**, then **right**, then **left**; a bubble that fits
+nowhere is clamped to the side with the most room. This is why the top perches
+no longer reserve space for it.
 
 ### Media
 
@@ -421,7 +446,7 @@ keybinding, menu) call the same CLI.
 | Think | your configured agent, in the character's own session (`chat/agentchat.py`); an OpenAI-compatible endpoint is the no-agent fallback (`chat/brain.py`) | resolved at runtime, nothing baked in |
 | Speak (optional) | piper (`voice/speak.py`) | a piper install you own |
 | Draw | QML shapes in the overlay the shell already runs (`Overlay.qml`, `OmiAvatar.qml`) | this repository — the geometry is code |
-| Place | `hyprctl` → `desktop/hyprland.py` → `desktop/position/` → `desktop/motion.py` | this repository |
+| Place | `hyprctl` → `desktop/hyprland.py` → `desktop/placement/` → `desktop/roaming.py` | this repository |
 | React | MPRIS players and the fullscreen window (`desktop/media.py`) | the desktop |
 
 Nothing here is compiled for or pinned to a particular GPU, model, or account.
@@ -435,18 +460,19 @@ independent of the pack's geometry.
 | Layer | Question it answers | Setting | Values |
 | --- | --- | --- | --- |
 | `animation_library` | Which modes exist? | `avatar` + the pack's kit | Ghostmi's 20 modes; Omi's official 30 modes |
-| `position_modes` | Where does the character sit? | `position_mode` | smart_follow, window_corners, screen_corners, screen_perimeter, whitespace, free_placement |
-| `motion_profile` | How often does it move on its own? | `motion_profile` | off, calm 60 s, normal 20 s, energetic 8 s |
+| `placement` | Where can the character sit? | `position_mode` | smart_follow, window_corners, window_perimeter, screen_corners, screen_perimeter, whitespace, free_placement |
+| `roaming` | Does it move on its own? | `motion_profile` | off, calm 60 s, normal 20 s, energetic 8 s (not smart follow/manual) |
 | `activity` | Which face does it show on its own? | `idle_activity` | off, calm, balanced, lively |
-| `motion_styles` | How does a move look? | `motion_style` (+ `motion_on`) | calm, bouncy, jelly, rolling, teleport, matrix-stylized, matrix-particle |
+| `transit` | How does a move look? | `motion_style` (+ `motion_on`) | calm, bouncy, jelly, rolling, teleport, matrix-stylized, matrix-particle; or instant |
 
 ```
 avatar ──> animation_library ──> the face on screen
               ▲       ▲
  state_faces ─┘       └─ idle_moods     (the pack's app.json)
 
-Hyprland ──> hyprland.py ──> position_modes ──> motion_profile ──> motion_styles
-                              (where: spot/tick)   (when: the dwell)  (how: the springs)
+Hyprland ──> hyprland.py ──> placement ──> roaming ──> transit
+                              (where:      (when: the   (how: the
+                               candidates)  dwell)       springs)
 ```
 
 **`animation_library` — the vocabulary.** Each pack has two files. `kit.json`
@@ -457,19 +483,24 @@ the drawn effects, and `capabilities` says whether the character may deform.
 The QML player reads `kit.json`; the daemon reads both. A mode is a list of
 rectangles in one colour — the ink chosen in Look.
 
-**`position_modes` — the where.** `desktop/position/` holds one module per
-mode. Each exposes `spot(...)` (the follow decision) and `tick(...)` (the
-mode's own autonomous move). There is no shared wander default: a new mode is
-one file, one `MODES` entry, and one settings button. The dispatcher adds the
-focused monitor, the mapped windows, the cursor, and the final clamp; sleeping
-uses `empty_corner()` instead, because it is a one-shot tuck, not a mode.
+**`placement` — the where.** `desktop/placement/` holds one module per place.
+Each exposes `candidates(...)` only: the spots, in the order the place means
+(follow preference, clockwise walk, gaps by distance). It also declares
+`FOLLOWS_WINDOWS`, `FOLLOWS_CURSOR` and `ROAMS`. The dispatcher adds the
+focused monitor, the mapped windows, the final clamp, and the floor fallback;
+sleeping uses `empty_corner()` instead, because it is a one-shot tuck, not a
+place. Seven places share the same contract: smart follow, window corners,
+window perimeter, screen corners, screen perimeter, whitespace and manual.
 
-**`motion_profile` — the when.** `desktop/motion.py` owns the dwell clock, the
-follow triggers, and the 48 px minimum move. A window switch, a cursor moving
-onto the character, or a cursor switching windows is followed on the next tick.
-Otherwise it moves only after the profile's dwell; `off` disables those moves
-but never the follow. Nothing moves while asleep, talking, thinking, with a
-bubble up, or while a panel is open.
+**`roaming` — the when.** `desktop/roaming.py` owns the dwell clock, the
+follow triggers, and the 48 px minimum move. A window switch follows only for
+window placements and only when `follow_active` is on; a monitor change follows
+any placement; smart follow follows the cursor's nearest frame stop. A cursor
+crossing windows never triggers a move. Otherwise the place roams to its next
+candidate after the profile's dwell. Nothing moves while asleep, talking,
+thinking, with a bubble up, or while a panel is open, and a change during a
+panel is followed when it closes. While the pointer is on the character, a
+cursor-steered move waits (click safety).
 
 **`activity` — the face on its own.** `desktop/activity.py` picks one activity
 by state. `IdleActivity` rotates the moods the active pack's `idle_moods`
@@ -479,7 +510,7 @@ of the hello replay. `SleepingActivity` is quiet. An agent's explicit reaction
 is a second gate: `Daemon._deliver` only pushes a mood that the level's pool
 allows.
 
-**`motion_styles` — the look of a move.** `Overlay.qml` holds the spring
+**`transit` — the look of a move.** `Overlay.qml` holds the spring
 presets. `calm`, `bouncy`, `jelly` and `rolling` are different spring/damping
 pairs; `teleport` collapses a full-motion character to a CRT line, jumps, and
 reopens; `matrix-stylized` glides near-critically and glitches the face;
@@ -496,14 +527,14 @@ The invariants that keep the layers decoupled:
 
 - Changing the profile or the style never mutates the geometry; follow
   triggers still work with roaming off.
-- A position mode owns both its follow spot and its own tick — no mode inherits
-  another's wander.
+- A place owns only its candidates; the roaming policy owns every decision to
+  move. No place inherits another's wander, and no `tick` hides in a mode.
 - Idle moods are validated against the active pack's level pool. State faces
   are never part of the rotation; the state channel always shows them. A
   refused mood leaves the character on its state face.
 - Sleeping stops autonomous movement and the rotation, and locks the position
   until wake.
-- A motion style is presentation only; it never chooses a spot.
+- A transit style is presentation only; it never chooses a spot.
 - Switching the character does not change position, cadence, activity, or the
   stored motion setting.
 
@@ -516,6 +547,8 @@ The invariants that keep the layers decoupled:
 - `qml/plugins/CardShell.qml` — the shared panel window and keyboard shell.
 - `qml/plugins/PanelLayout.js` — where the chat and settings sit; they stack at
   the screen edge.
+- `qml/plugins/BubbleLayout.js` — the speech bubble's top/bottom/right/left
+  choice; `qml/plugins/Size.js` — the one 160–320 character range.
 - `qml/plugins/omi/OmiAvatar.qml` — the Canvas: the active kit's modes, mood,
   mouth, squash/stretch, the CRT line, and the matrix glitch/dissolve. It reads
   the pack's anchors and capabilities; the kit itself is data.
@@ -592,7 +625,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
 | `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` gates the first-run wizard. The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
 | `avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
-| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `world_loop`: one look per 2 s tick — `HyprlandState.step` answers what changed, `Motion.decide` says whether/where the character moves, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
+| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `world_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
 | `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
@@ -602,9 +635,9 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
 | `voice/speak.py` | Voice-out: `synth()` produces a temporary WAV with piper, `envelope()` computes the mouth curve, `play()` starts playback. Everything raises on failure; the caller skips. |
 | `voice/mutes.py` | Mute composition: the config's `muted` booleans are the baseline; holders add on top — `sleep` holds both keys while the character is asleep, `media` holds whatever the media settings ask for while music plays. A release recomputes from the baseline, so a user write mid-hold survives. |
-| `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window, cursor), `monitor()`, `window_titles()`, `window_at()`, `inside()`, and `HyprlandState.step()` (the window diff plus the snapshot). Pure reads, no policy. |
-| `desktop/position/` | The six position modes. `spot(snap, box, mode, current)` is the follow decision and `tick(...)` the mode's own autonomous move; the dispatcher adds the focused monitor, the mapped windows, the cursor, the unknown-mode fallback (smart follow), and the final clamp. `common.py` holds the candidate builders, overlap scoring, cursor avoidance, the clockwise walk, the perimeter stops, and the sleep tuck. |
-| `desktop/motion.py` | The `Motion` class: current spot, dwell clock, follow tracking. `decide()` follows a window switch or a cursor move within the next tick, takes the mode's `tick` after the profile's dwell (off/calm 60 s/normal 20 s/energetic 8 s), skips moves under 48 px on both axes, and never moves while asleep, talking, thinking, with a bubble up, or with a panel open. `on_move()` adopts a user drag; the follow triggers still work with the profile off. |
+| `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window), `monitor()`, `cursor()` (for the gaze and smart follow), and `inside()` (the click-safe guard). Pure reads, no policy. |
+| `desktop/placement/` | The seven places. Each module exposes `candidates(...)` and the `FOLLOWS_WINDOWS` / `FOLLOWS_CURSOR` / `ROAMS` flags; `__init__.py` resolves the monitor, filters on-screen spots, picks a follow (nearest or cursor) or the next roam, and falls back to the floor. `common.py` holds the geometry, window frame/corners, perimeter stops, whitespace gaps, overlap scoring, and the sleep tuck. |
+| `desktop/roaming.py` | The `Roaming` class: current spot, dwell clock, active-window and monitor tracking, the cursor target for smart follow, and the click-safe guard. `decide()` follows where the place declares, roams after the profile's dwell (off/calm 60 s/normal 20 s/energetic 8 s), skips moves under 48 px, and waits while a panel, a bubble, sleep or the pointer holds it. `on_move()` adopts a user drag. |
 | `desktop/activity.py` | The autonomous face. `IdleActivity` rotates the moods the `idle_activity` level allows (the kit's `idle_moods` table, cumulative: calm 4, balanced 13, lively 23; state faces are never listed; `off` rotates nothing), one showing per `hold + 0.62 + 0.22` s, never repeating the current mood; the first poll arms instead of showing. `SleepingActivity` is quiet; an open panel pauses the rotation. `hold()` mirrors `Animations.hold()` from the kit's authoring file. |
 | `desktop/media.py` | `status()` → `{kind: none/music/video, fullscreen: bool}`: any MPRIS player at `Playing` (video players count as video) plus Hyprland's fullscreen active window. |
 
@@ -629,6 +662,9 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── CardShell.qml           # shared panel window + keyboard shell for the cards
 │       ├── ChatWindow.qml          # the chat as a normal, movable window (float/dock)
 │       ├── PanelLayout.js          # one layout(ctx): where chat/settings sit
+│       ├── BubbleLayout.js         # top/bottom/right/left speech bubble
+│       ├── Size.js                 # the 160–320 range shared by every input
+│       ├── SettingsIndex.js        # the settings search index
 │       ├── omi/                    # Omi the character
 │       │   ├── OmiAvatar.qml       # the Canvas: kit faces, mood, mouth, squash/stretch
 │       │   ├── Animations.js       # the animation library: state→face map, groups, holds
@@ -639,7 +675,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   └── MenuRow.qml         # one menu row
 │       └── cards/
 │           ├── ChatCard.qml        # the character's own session transcript + composer
-│           ├── SettingsCard.qml    # the section menu + Look/Behavior/Voice/Media/Agent/Animations/About
+│           ├── SettingsCard.qml    # the section menu + Look/Movement/Behavior/Voice/Media/Agent/Animations/About
 │           ├── SetupCard.qml       # the six-page first-run wizard
 │           └── ColorPicker.qml     # the ink picker
 ├── daemon/                         # the Python bridge daemon (separate process)
@@ -668,18 +704,19 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── speak.py            # piper, envelope, playback
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the world the character moves in
-│           ├── hyprland.py         # hyprctl geometry + the window change tracker
-│           ├── position/           # where the character sits (one file per mode)
-│           │   ├── __init__.py     # spot()/tick() + the MODES registry
-│           │   ├── README.md       # the position layer's own map
-│           │   ├── common.py       # candidates, scoring, the clockwise walk, the clamp
-│           │   ├── smart_follow.py
+│           ├── hyprland.py         # hyprctl geometry + the cursor
+│           ├── placement/          # where the character can sit (one file per place)
+│           │   ├── __init__.py     # candidates()/follow()/next() + the registry
+│           │   ├── README.md       # the placement layer's own map
+│           │   ├── common.py       # geometry, window frame/corners, gaps, the floor
+│           │   ├── smart_follow.py # cursor-steered window frame
 │           │   ├── window_corners.py
+│           │   ├── window_perimeter.py
 │           │   ├── screen_corners.py
 │           │   ├── screen_perimeter.py
 │           │   ├── whitespace.py   # the empty space between windows
 │           │   └── free_placement.py
-│           ├── motion.py           # when: the dwell by profile, the follow triggers
+│           ├── roaming.py          # when: the dwell, the follows, the click-safe guard
 │           ├── activity.py         # the idle mood rotation by level
 │           └── media.py            # MPRIS + fullscreen
 ├── vendor/avatars/                 # the character packs + the shared player
@@ -726,7 +763,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 `daemon/tests/` covers the daemon: unit tests for the mute composition (both
 sleep/media orders), the sleep/wake state machine, the ctl verb table, config
 merging and the old-key migration, the schema gate, the installed character
-packs, the ear's RMS and VAD, the position modes' pins, the motion dwells, the
+packs, the ear's RMS and VAD, the placement pins, the roaming dwells, the
 activity levels, plus socket-level integration tests against a real in-process
 daemon. Every test is sandboxed away from the live config, state, and desktop.
 

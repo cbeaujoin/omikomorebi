@@ -170,7 +170,7 @@ def _place(daemon, message: dict) -> dict:
         x, y = int(message.get("x")), int(message.get("y"))
     except (TypeError, ValueError):
         return {"ok": False, "error": "place needs integer x and y"}
-    daemon.motion.on_move(x, y)
+    daemon.roaming.on_move(x, y)
     # Echo the spot so an external caller (a script, a future layout
     # command) can put Omi somewhere without a drag. The overlay's own
     # drag release sends the same coordinates, so this is a no-op there.
@@ -271,7 +271,7 @@ def _status(daemon, message: dict) -> dict:
         "size": int(settings.get("size") or 240),
         "avatar": str(settings.get("avatar") or avatars.default_id()),
         "muted": daemon.effective_muted(),
-        "position": list(daemon.motion.spot) if daemon.motion.spot else None,
+        "position": list(daemon.roaming.spot) if daemon.roaming.spot else None,
         "media": daemon.media,
         "vanish": daemon.vanish,
         "motion_style": settings.get("motion_style", "calm"),
@@ -298,7 +298,7 @@ def _size(daemon, message: dict) -> dict:
     size = configmod.normalize_size(message.get("size"))
     configmod.update({"size": size})
     daemon.push(f"size {size}")
-    daemon.motion.reset_dwell()
+    daemon.roaming.reset_dwell()
     return {"ok": True, "size": size}
 
 

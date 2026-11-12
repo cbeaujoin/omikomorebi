@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import config
-from .desktop import hyprland, media
+from .desktop import hyprland, media, placement
 from .voice import ear
 
 
@@ -75,23 +75,31 @@ def gaze_loop(daemon) -> None:
 
 
 def world_loop(daemon) -> None:
-    """Watch the desktop and let the motion policy move Omi.
+    """Watch the desktop and let the roaming policy move Omi.
 
-    The clock owns only the cadence. `HyprlandState` answers what changed,
-    `Motion` decides whether this tick moves Omi and where, and the loop does
-    the daemon-side effects (the push and the log line).
+    The clock owns only the cadence. The placement layer answers where the
+    spots are, `Roaming` decides whether this tick moves Omi and where, and
+    the loop does the daemon-side effects (the push and the log line). The
+    pointer is read only for the one placement that steers with it.
     """
     while not daemon.stop_event.is_set():
         try:
-            look = daemon.world.step()
+            snap = hyprland.snapshot()
         except Exception as error:  # noqa: BLE001 - the world is optional
             print(f"omikomorebi: world stopped ({error})", flush=True)
             return
-        move = daemon.motion.decide(daemon, look, config.config(), time.time())
+        settings = config.config()
+        entry = placement.get(str(settings.get("position_mode") or "smart_follow"))
+        cursor = hyprland.cursor() if entry.follows_cursor else None
+        move = daemon.roaming.decide(
+            snap, settings, time.time(), daemon.movement_allowed(), cursor
+        )
         if move is not None:
-            spot, reason = move
-            daemon.push(f"move {spot[0]} {spot[1]}")
-            print(f"omikomorebi: {reason} {spot[0]},{spot[1]}", flush=True)
+            daemon.push(f"move {move.spot[0]} {move.spot[1]}")
+            print(
+                f"omikomorebi: {move.reason} {move.spot[0]},{move.spot[1]}",
+                flush=True,
+            )
         daemon.stop_event.wait(2.0)
 
 

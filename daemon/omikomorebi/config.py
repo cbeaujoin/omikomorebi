@@ -4,11 +4,12 @@
 owned by the daemon. The settings card is a pure view that emits patches over
 the socket, and ctl speaks the same dialect — everything lands in `update()`.
 
-The display settings are `position_mode` (where the character sits), `idle_activity`
-(how lively the idle mood rotation is, or off), `motion_profile` (how often
-he moves on his own), and `motion_style` (the visual transit); the animation
-library itself is the active kit. `avatar` selects the character pack,
-`motion_on` toggles the transit independently.
+The display settings are `position_mode` (where the character can sit),
+`follow_active` (whether window switches re-anchor the window placements),
+`motion_profile` (whether and how often it roams), `motion_style` (the visual
+transit) and `idle_activity` (the idle mood rotation). The animation library
+itself is the active kit. `avatar` selects the character pack; `motion_on`
+switches the transit between animated and instant.
 """
 
 from __future__ import annotations
@@ -86,7 +87,10 @@ DEFAULTS = {
     # The five display layers, named as in the spec: where Omi sits, the
     # idle state's animation pool, the cadence of his own moves, and the
     # visual transit style (plus the old on/off switch for that transit).
-    "position_mode": "smart_follow",  # the six position modes
+    "position_mode": "smart_follow",  # the seven placements
+    # Reactive follows: re-anchor when the active window changes. Screen
+    # placements ignore it; smart follow uses the cursor for its side.
+    "follow_active": True,
     "idle_activity": "balanced",  # off | calm | balanced | lively
     "motion_profile": "normal",  # off | calm | normal | energetic
     "motion_style": "calm",  # calm | bouncy | jelly | rolling | teleport | matrix…

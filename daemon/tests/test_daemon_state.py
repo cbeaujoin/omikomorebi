@@ -10,7 +10,7 @@ import pytest
 from omikomorebi import commands, config, loops
 from omikomorebi.chat import agentchat
 from omikomorebi.desktop import hyprland
-from omikomorebi.server import Daemon
+from omikomorebi.server import Daemon, bubble_seconds
 
 MUSIC = {"kind": "music", "fullscreen": False, "players": ["org.mpris.MediaPlayer2.Fake"]}
 VIDEO = {"kind": "video", "fullscreen": False, "players": ["org.mpris.MediaPlayer2.mpv"]}
@@ -132,7 +132,7 @@ def test_sleep_tucks_omi_into_a_free_corner(d, monkeypatch):
     monkeypatch.setattr(hyprland, "snapshot", lambda: empty_snap())
     d.set_state("sleeping")
     assert d.pushes[-1] == "move 8 56"
-    assert d.motion.spot == (8, 56)
+    assert d.roaming.spot == (8, 56)
 
 
 def test_resleeping_pushes_nothing_new(d, monkeypatch):
@@ -363,3 +363,22 @@ def test_a_turn_wakes_and_restarts_the_clock(d):
 
     assert d.state == "idle"
     assert time.time() - d.last_turn < 2
+
+
+def test_bubble_seconds_matches_the_overlay_read_pause():
+    assert bubble_seconds("") == 2.2
+    assert bubble_seconds("hello") == 2.475
+    assert bubble_seconds("x" * 1000) == 15.0
+
+
+def test_any_open_panel_pauses_movement(d):
+    d.set_state("idle")
+    assert d.movement_allowed()
+    d.set_panel("chat", True)
+    assert not d.movement_allowed()
+    d.set_panel("menu", True)
+    assert not d.movement_allowed()
+    d.set_panel("chat", False)
+    assert not d.movement_allowed()  # the menu is still up
+    d.set_panel("menu", False)
+    assert d.movement_allowed()

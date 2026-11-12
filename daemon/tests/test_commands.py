@@ -170,7 +170,7 @@ def test_mute_during_sleep_reports_the_effective_and_survives_the_wake(d):
 def test_place_adopts_the_spot_and_echoes_it(d):
     reply = call(d, {"cmd": "place", "x": 111, "y": 222})
     assert reply == {"ok": True, "x": 111, "y": 222}
-    assert d.motion.spot == (111, 222)
+    assert d.roaming.spot == (111, 222)
     assert "move 111 222" in d.pushes
 
 

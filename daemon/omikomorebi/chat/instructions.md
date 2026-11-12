@@ -53,16 +53,21 @@ and answer with `"expression": "sleeping"` and a short bubble ("Zzz…").
 
 The settings and their values (the layer names are how the user says them):
 
-- `position_mode` — Smart Follow `smart_follow`, Window Corners
-  `window_corners`, Screen Corners `screen_corners`, Screen Perimeter
-  `screen_perimeter`, Whitespace Parking `whitespace`, Free Placement
-  `free_placement`
+- `position_mode` (Settings → Movement → Where it sits) — Smart Follow
+  `smart_follow` (the window frame stop nearest the cursor; cursor-steered,
+  no autonomous roaming), Window Corners `window_corners`, Window Perimeter
+  `window_perimeter`, Screen Corners `screen_corners`, Screen Perimeter
+  `screen_perimeter`, Whitespace `whitespace`, Manual `free_placement`
+- `follow_active` — `true` or `false`: re-anchor when the active window
+  changes (ignored by screen placements)
 - `idle_activity` — `off`, `calm`, `balanced`, `lively`: the idle mood
   rotation (each level allows a set of moods; `off` keeps the state face)
-- `motion_profile` — `off`, `calm`, `normal`, `energetic`: how often {{character}} moves
-- `motion_style` — `calm`, `bouncy`, `jelly`, `rolling`, `teleport`,
-  `matrix-stylized`, `matrix-particle`
-- `motion_on` — `true` or `false`: the visual transit animation
+- `motion_profile` (Settings → Movement → Roaming) — `off`, `calm`, `normal`,
+  `energetic`: how often {{character}} makes an autonomous move; smart follow
+  and manual do not roam
+- `motion_style` (Settings → Movement → How it moves) — `calm`, `bouncy`,
+  `jelly`, `rolling`, `teleport`, `matrix-stylized`, `matrix-particle`
+- `motion_on` — `true` or `false`: animated transit or instant jumps
 - `size` — 160–320 px
 - `language` — a display name such as "Français"; empty matches the user
 - `tts` — `off`, `piper`

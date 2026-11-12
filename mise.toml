@@ -75,13 +75,17 @@ run = "node tools/settings.js"
 description = "Check the character size range shared by the slider, the wheel, the drag and the CLI"
 run = "node tools/size.js"
 
+[tasks.check-bubble]
+description = "Check the speech bubble's top/bottom/right/left placement"
+run = "node tools/bubble.js"
+
 [tasks.previews]
 description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
 run = "node tools/avatars/preview.js --pack all --png"
 
 [tasks.check]
 description = "Everything: the test suite, the marketplace gate, the avatar checks, the settings index, and the size range"
-depends = ["test", "gate", "check-avatars", "check-settings", "check-size"]
+depends = ["test", "gate", "check-avatars", "check-settings", "check-size", "check-bubble"]
 run = "echo all green"
 
 [tasks.install]

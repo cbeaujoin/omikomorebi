@@ -32,10 +32,15 @@ from . import commands, config, loops, schema, skills
 from . import avatars
 from .chat import agentchat, policy
 from .chat.brain import Brain
-from .desktop import activity, hyprland, motion, position
+from .desktop import activity, hyprland, placement, roaming
 from .state import write
 from .voice import ear, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
+
+
+def bubble_seconds(text: str) -> float:
+    """The speech bubble's reading pause, matched by Overlay.qml's bubbleReadMs."""
+    return min(15.0, 2.2 + len(text) * 0.055)
 
 SOCKET_NAME = "omikomorebi.sock"
 
@@ -58,6 +63,7 @@ class Daemon:
         self._server: socket.socket | None = None
         self.state = "offline"
         self.bubble = ""
+        self._bubble_token = 0
         # Voice turns now live in the agent session; this is only a counter
         # for `ctl status` (the reply memory is the session's own context).
         self.turns = 0
@@ -66,8 +72,7 @@ class Daemon:
         self.last_turn = time.time()
         self.cancel_event = threading.Event()
         self._tts_process: subprocess.Popen | None = None
-        self.world = hyprland.HyprlandState()
-        self.motion = motion.Motion()
+        self.roaming = roaming.Roaming()
         self.activity = activity.Activity()
         # The mood the client is showing, if any. The idle rotation avoids
         # repeating it; the client reverts to the state face on its own.
@@ -184,10 +189,10 @@ class Daemon:
                     self._push_to(conn, "state " + self.state)
                     # The bubble is on-screen text, not state: a reconnecting
                     # overlay starts clean instead of replaying the last line.
-                    if self.motion.spot is not None:
+                    if self.roaming.spot is not None:
                         self._push_to(
                             conn,
-                            f"move {self.motion.spot[0]} {self.motion.spot[1]}",
+                            f"move {self.roaming.spot[0]} {self.roaming.spot[1]}",
                         )
                     settings = config.config()
                     self._push_to(conn, f"size {int(settings.get('size') or 240)}")
@@ -285,7 +290,7 @@ class Daemon:
         self.push("motionon " + ("1" if settings.get("motion_on", True) else "0"))
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
-        self.motion.reset_dwell()
+        self.roaming.reset_dwell()
         self._apply_policy(settings)
         self._apply_skills(settings)
         # The bar reads the mirrored file, not the socket: write the new
@@ -378,6 +383,10 @@ class Daemon:
     def has_panel(self, name: str) -> bool:
         return any(name in names for names in self.panels.values())
 
+    def movement_allowed(self) -> bool:
+        """Idle, no bubble, no panel: the roaming policy's gate."""
+        return self.state == "idle" and not self.bubble and not self.panel_open
+
     def set_panel(self, name: str, open: bool) -> None:
         """Record an overlay panel for this connection; closing the last one
         restarts the dwell."""
@@ -391,7 +400,7 @@ class Daemon:
             if not names:
                 self.panels.pop(owner, None)
         if not self.panel_open:
-            self.motion.defer()
+            self.roaming.defer()
         if self.panel_open != was_open:
             state = "paused" if self.panel_open else "resumed"
             print(f"omikomorebi: {state} ({name})", flush=True)
@@ -401,7 +410,7 @@ class Daemon:
         if self.panels.pop(threading.get_ident(), None) is None:
             return
         if not self.panel_open:
-            self.motion.defer()
+            self.roaming.defer()
             print("omikomorebi: resumed (disconnect)", flush=True)
 
     def set_state(self, state: str) -> None:
@@ -457,19 +466,36 @@ class Daemon:
         # user drag: the motion layer will not yank the sleeping Omi away,
         # and the dwell clock starts on the wake.
         settings = config.config()
-        spot = position.empty_corner(
+        spot = placement.empty_corner(
             hyprland.snapshot(),
             int(settings.get("size") or hyprland.OMI_BOX),
-            self.motion.spot,
+            self.roaming.spot,
         )
         if spot is None:
             return
-        self.motion.on_move(*spot)
+        self.roaming.on_move(*spot)
         self.push(f"move {spot[0]} {spot[1]}")
 
     def set_bubble(self, text: str) -> None:
         self.bubble = text
         self.push("bubble:" + text)
+        self._mirror()
+        self._bubble_token += 1
+        if not text:
+            return
+        token = self._bubble_token
+        timer = threading.Timer(
+            bubble_seconds(text), self._expire_bubble, args=(token,)
+        )
+        timer.daemon = True
+        timer.start()
+
+    def _expire_bubble(self, token: int) -> None:
+        """Clear a bubble after its reading pause, so movement resumes."""
+        if token != self._bubble_token or not self.bubble:
+            return
+        self.bubble = ""
+        self.push("bubble:")
         self._mirror()
 
     def _mirror(self) -> None:
@@ -575,7 +601,7 @@ class Daemon:
             self.show_mood(omi["mood"])
         for action in omi["actions"]:
             if action["type"] == "move":
-                self.motion.on_move(action["x"], action["y"])
+                self.roaming.on_move(action["x"], action["y"])
                 self.push(f"move {action['x']} {action['y']}")
         self.set_bubble(omi["bubble"])
         # The agent may have put Omi to sleep during the turn ("omi go to

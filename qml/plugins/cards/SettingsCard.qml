@@ -242,6 +242,7 @@ Item {
   // The left menu: id, label, Nerd Font glyph.
   readonly property var navSections: [
     { id: "look", title: "Look", glyph: "󰏘" },
+    { id: "movement", title: "Movement", glyph: "󰒊" },
     { id: "behavior", title: "Behavior", glyph: "󰒓" },
     { id: "voice", title: "Voice", glyph: "󰍬" },
     { id: "media", title: "Media", glyph: "󰝚" },
@@ -318,22 +319,70 @@ Item {
   readonly property bool inkIsHex: /^#[0-9a-fA-F]{6}$/.test(inkSetting)
   readonly property color inkColor: inkIsHex ? inkSetting : accent
 
+  readonly property string placementMode: String(cfg("position_mode", "smart_follow"))
+
+  function placementFollowsWindows(mode) {
+    return ["smart_follow", "window_corners", "window_perimeter", "whitespace"]
+      .indexOf(String(mode)) >= 0
+  }
+
+  function placementRoams(mode) {
+    return ["free_placement", "smart_follow"].indexOf(String(mode)) < 0
+  }
+
+  readonly property string movementSummary: {
+    const mode = root.placementMode
+    var where = "Smart follow: cursor-steered"
+    if (mode === "window_corners") where = "Window corners"
+    else if (mode === "window_perimeter") where = "Window perimeter"
+    else if (mode === "screen_corners") where = "Screen corners"
+    else if (mode === "screen_perimeter") where = "Screen perimeter"
+    else if (mode === "whitespace") where = "Whitespace"
+    else if (mode === "free_placement") where = "Manual"
+    var roam = "no roaming"
+    if (root.placementRoams(mode)) {
+      const profile = String(root.cfg("motion_profile", "normal"))
+      if (profile === "calm") roam = "roams every 60 s"
+      else if (profile === "energetic") roam = "roams every 8 s"
+      else if (profile !== "off") roam = "roams every 20 s"
+    }
+    const transit = root.cfg("motion_on", true) === false
+      ? "instant transit"
+      : String(root.cfg("motion_style", "calm")) + " transit"
+    return where + " · " + roam + " · " + transit
+  }
+
   readonly property string positionHelp: {
-    const mode = String(cfg("position_mode", "smart_follow"))
-    if (mode === "window_corners") return "Window corners: follow the active window's nearest free corner."
-    if (mode === "screen_corners") return "Screen corners: live in the screen's free corners; idle moves step to the next corner clockwise."
-    if (mode === "screen_perimeter") return "Screen perimeter: patrol the screen's rim; idle moves step to the next stop clockwise."
-    if (mode === "whitespace") return "Whitespace: park in the empty space between windows; the floor takes over when no gap fits."
-    if (mode === "free_placement") return "Free placement: never move on his own; only you move him."
-    return "Smart follow: perch on the active window's edges, then the floor. Window switches and cursor moves follow within ~3 s."
+    const mode = root.placementMode
+    if (mode === "window_corners")
+      return "The active window's four corners, clockwise (TL → TR → BR → BL). It follows window switches; roaming steps to the next corner."
+    if (mode === "window_perimeter")
+      return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Follows re-anchor to the nearest stop; roaming walks the frame."
+    if (mode === "screen_corners")
+      return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; roaming walks the corners."
+    if (mode === "screen_perimeter")
+      return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle."
+    if (mode === "whitespace")
+      return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
+    if (mode === "free_placement")
+      return "Manual: only you move him."
+    return "Sits on the active window's frame, on the stop nearest the cursor. The pointer steers; there is no autonomous roaming."
+  }
+
+  readonly property string followHelp: {
+    if (!root.placementFollowsWindows(root.placementMode))
+      return "Not used: this placement is screen-based."
+    if (root.cfg("follow_active", true) !== true)
+      return "Stay put when the active window changes; roaming still applies."
+    return "Re-anchor when the active window changes. The pointer crossing windows never moves him."
   }
 
   readonly property string moveHelp: {
-    const profile = String(cfg("motion_profile", "normal"))
-    if (profile === "off") return "Off: no idle moves at all. Window switches and cursor moves still make him follow within ~3 s."
-    if (profile === "calm") return "Calm: at most one idle move a minute. Follows still happen within ~3 s."
-    if (profile === "energetic") return "Energetic: at most one idle move every 8 seconds. Follows still happen within ~3 s."
-    return "Normal: at most one idle move every 20 seconds. Follows still happen within ~3 s."
+    const profile = String(root.cfg("motion_profile", "normal"))
+    if (profile === "off") return "Off: no autonomous moves. Window follows and the cursor-steered smart follow still work."
+    if (profile === "calm") return "Calm: at most one autonomous move a minute, between this placement's spots."
+    if (profile === "energetic") return "Energetic: at most one autonomous move every 8 seconds, between this placement's spots."
+    return "Normal: at most one autonomous move every 20 seconds, between this placement's spots."
   }
 
   readonly property string activityHelp: {
@@ -942,115 +991,58 @@ Item {
           text: "The eyes turn toward the cursor, inside the kit\u2019s own gaze box. Off keeps them on the face\u2019s animation. A card (settings, chat, the first-run wizard), the menu, or sleep rests the gaze until it closes."
         }
 
-        Section { text: "Motion style"; objectName: "sec-motion-style"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "on"
-            active: root.cfg("motion_on", true) === true
-            onClicked: root.patch(root.nested("motion_on", true))
-          }
-          Btn {
-            label: "off"
-            active: root.cfg("motion_on", true) === false
-            onClicked: root.patch(root.nested("motion_on", false))
-          }
-        }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "calm"
-            active: String(root.cfg("motion_style", "calm")) === "calm"
-            onClicked: root.patch(root.nested("motion_style", "calm"))
-          }
-          Btn {
-            label: "bouncy"
-            active: String(root.cfg("motion_style", "calm")) === "bouncy"
-            onClicked: root.patch(root.nested("motion_style", "bouncy"))
-          }
-          Btn {
-            label: "jelly"
-            enabled: root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "jelly"
-            onClicked: root.patch(root.nested("motion_style", "jelly"))
-          }
-          Btn {
-            label: "rolling"
-            enabled: root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "rolling"
-            onClicked: root.patch(root.nested("motion_style", "rolling"))
-          }
-          Btn {
-            label: "teleport"
-            enabled: root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "teleport"
-            onClicked: root.patch(root.nested("motion_style", "teleport"))
-          }
-          Btn {
-            label: "matrix"
-            enabled: root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
-            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
-          }
-          Btn {
-            label: "particles"
-            enabled: root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
-            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
-          }
-          Btn { label: "demo"; onClicked: root.demoMotion() }
-        }
-        Text {
-          width: parent.width
-          visible: !root.fullMotion
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Omi is position-only: jelly, rolling, teleport, matrix and particles "
-                + "are disabled. Switch to Ghostmi for the full motion set; the stored "
-                + "style is kept for the next character."
-        }
       }
 
-      // ------------------------------------------------------------- behavior
+      // -------------------------------------------------------------- movement
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.query === "" && root.section === "behavior"
+        visible: root.query === "" && root.section === "movement"
 
-        Section { text: "Position"; objectName: "sec-position"; width: parent.width }
+        Section { text: "Where it sits"; objectName: "sec-where"; width: parent.width }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: root.accent
+          font.pixelSize: 10
+          text: root.movementSummary
+        }
         Flow {
           width: parent.width
           spacing: 6
           Btn {
             label: "smart follow"
-            active: String(root.cfg("position_mode", "smart_follow")) === "smart_follow"
+            active: root.placementMode === "smart_follow"
             onClicked: root.patch(root.nested("position_mode", "smart_follow"))
           }
           Btn {
             label: "window corners"
-            active: String(root.cfg("position_mode", "smart_follow")) === "window_corners"
+            active: root.placementMode === "window_corners"
             onClicked: root.patch(root.nested("position_mode", "window_corners"))
           }
           Btn {
+            label: "window perimeter"
+            active: root.placementMode === "window_perimeter"
+            onClicked: root.patch(root.nested("position_mode", "window_perimeter"))
+          }
+          Btn {
             label: "screen corners"
-            active: String(root.cfg("position_mode", "smart_follow")) === "screen_corners"
+            active: root.placementMode === "screen_corners"
             onClicked: root.patch(root.nested("position_mode", "screen_corners"))
           }
           Btn {
             label: "screen perimeter"
-            active: String(root.cfg("position_mode", "smart_follow")) === "screen_perimeter"
+            active: root.placementMode === "screen_perimeter"
             onClicked: root.patch(root.nested("position_mode", "screen_perimeter"))
           }
           Btn {
-            label: "whitespace parking"
-            active: String(root.cfg("position_mode", "smart_follow")) === "whitespace"
+            label: "whitespace"
+            active: root.placementMode === "whitespace"
             onClicked: root.patch(root.nested("position_mode", "whitespace"))
           }
           Btn {
-            label: "free placement"
-            active: String(root.cfg("position_mode", "smart_follow")) === "free_placement"
+            label: "manual"
+            active: root.placementMode === "free_placement"
             onClicked: root.patch(root.nested("position_mode", "free_placement"))
           }
         }
@@ -1062,35 +1054,56 @@ Item {
           text: root.positionHelp
         }
 
-        Section { text: "Roaming"; objectName: "sec-roaming"; width: parent.width }
+        Section { text: "Follow window switches"; objectName: "sec-follow"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.cfg("follow_active", true) === true
+            enabled: root.placementFollowsWindows(root.placementMode)
+            onClicked: root.patch(root.nested("follow_active", true))
+          }
+          Btn {
+            label: "off"
+            active: root.cfg("follow_active", true) === false
+            enabled: root.placementFollowsWindows(root.placementMode)
+            onClicked: root.patch(root.nested("follow_active", false))
+          }
+        }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The minimum gap between the character's own idle moves. Switching windows or moving the cursor still follows within ~3 s, even with roaming off."
+          text: root.followHelp
         }
+
+        Section { text: "Roaming"; objectName: "sec-roaming"; width: parent.width }
         Flow {
           width: parent.width
           spacing: 6
           Btn {
             label: "off"
             active: String(root.cfg("motion_profile", "normal")) === "off"
+            enabled: root.placementRoams(root.placementMode)
             onClicked: root.patch(root.nested("motion_profile", "off"))
           }
           Btn {
             label: "calm 60 s"
             active: String(root.cfg("motion_profile", "normal")) === "calm"
+            enabled: root.placementRoams(root.placementMode)
             onClicked: root.patch(root.nested("motion_profile", "calm"))
           }
           Btn {
             label: "normal 20 s"
             active: String(root.cfg("motion_profile", "normal")) === "normal"
+            enabled: root.placementRoams(root.placementMode)
             onClicked: root.patch(root.nested("motion_profile", "normal"))
           }
           Btn {
             label: "energetic 8 s"
             active: String(root.cfg("motion_profile", "normal")) === "energetic"
+            enabled: root.placementRoams(root.placementMode)
             onClicked: root.patch(root.nested("motion_profile", "energetic"))
           }
         }
@@ -1101,6 +1114,97 @@ Item {
           font.pixelSize: 10
           text: root.moveHelp
         }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          visible: !root.placementRoams(root.placementMode)
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.pixelSize: 10
+          text: root.placementMode === "smart_follow"
+            ? "Cursor-steered: smart follow does not wander on its own."
+            : "Manual: only you move him; there is no second spot."
+        }
+
+        Section { text: "How it moves"; objectName: "sec-transit"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "instant"
+            active: root.cfg("motion_on", true) === false
+            onClicked: root.patch(root.nested("motion_on", false))
+          }
+          Btn {
+            label: "animated"
+            active: root.cfg("motion_on", true) === true
+            onClicked: root.patch(root.nested("motion_on", true))
+          }
+        }
+        Flow {
+          width: parent.width
+          spacing: 6
+          Btn {
+            label: "calm"
+            enabled: root.cfg("motion_on", true) === true
+            active: String(root.cfg("motion_style", "calm")) === "calm"
+            onClicked: root.patch(root.nested("motion_style", "calm"))
+          }
+          Btn {
+            label: "bouncy"
+            enabled: root.cfg("motion_on", true) === true
+            active: String(root.cfg("motion_style", "calm")) === "bouncy"
+            onClicked: root.patch(root.nested("motion_style", "bouncy"))
+          }
+          Btn {
+            label: "jelly"
+            enabled: root.cfg("motion_on", true) === true && root.fullMotion
+            active: String(root.cfg("motion_style", "calm")) === "jelly"
+            onClicked: root.patch(root.nested("motion_style", "jelly"))
+          }
+          Btn {
+            label: "rolling"
+            enabled: root.cfg("motion_on", true) === true && root.fullMotion
+            active: String(root.cfg("motion_style", "calm")) === "rolling"
+            onClicked: root.patch(root.nested("motion_style", "rolling"))
+          }
+          Btn {
+            label: "teleport"
+            enabled: root.cfg("motion_on", true) === true && root.fullMotion
+            active: String(root.cfg("motion_style", "calm")) === "teleport"
+            onClicked: root.patch(root.nested("motion_style", "teleport"))
+          }
+          Btn {
+            label: "matrix"
+            enabled: root.cfg("motion_on", true) === true && root.fullMotion
+            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
+            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
+          }
+          Btn {
+            label: "particles"
+            enabled: root.cfg("motion_on", true) === true && root.fullMotion
+            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
+            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
+          }
+          Btn {
+            label: "demo"
+            enabled: root.cfg("motion_on", true) === true
+            onClicked: root.demoMotion()
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Transit only; it never changes where he goes."
+                + (root.fullMotion ? "" : " Omi is position-only: jelly, rolling, teleport, matrix and particles are disabled; switch to Ghostmi for the full set.")
+        }
+      }
+
+      // ------------------------------------------------------------- behavior
+      Column {
+        width: parent.width
+        spacing: root.rowGap
+        visible: root.query === "" && root.section === "behavior"
 
         Section { text: "Idle mood"; objectName: "sec-idle-mood"; width: parent.width }
         Row {

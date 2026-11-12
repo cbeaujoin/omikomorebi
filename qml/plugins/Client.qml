@@ -87,9 +87,8 @@ Item {
   // True once the deferred hello has gone out. A ctl line sent before it
   // would make the daemon treat this connection as a one-shot ctl client.
   property bool announced: false
-  // The panel state is replayed after hello, so a reconnect never loses it.
-  property string panelName: "settings"
-  property bool panelOpen: false
+  // The open panels, replayed after hello so a reconnect never loses them.
+  property var openPanels: ({})
 
   signal moved(real x, real y)
   signal pointerMoved(real x, real y)
@@ -125,12 +124,16 @@ Item {
   }
   function setSize(size) { return send(JSON.stringify({cmd: "size", size: size})) }
   function setPanel(name, open) {
-    root.panelName = String(name)
-    root.panelOpen = open === true
-    return root.announced ? root.flushPanel() : false
+    const key = String(name)
+    if (open === true) root.openPanels[key] = true
+    else delete root.openPanels[key]
+    if (!root.announced) return false
+    return send(JSON.stringify({cmd: "panel", name: key, open: open === true}))
   }
-  function flushPanel() {
-    return send(JSON.stringify({cmd: "panel", name: root.panelName, open: root.panelOpen}))
+  function flushPanels() {
+    for (const name in root.openPanels)
+      send(JSON.stringify({cmd: "panel", name: name, open: true}))
+    return true
   }
   function testVoice() { return send(JSON.stringify({cmd: "tts test"})) }
   function place(x, y) {
@@ -310,7 +313,7 @@ Item {
               root.send(JSON.stringify({cmd: "config"}))
               // Only now is this an avatar connection; replay the panel state.
               root.announced = true
-              root.flushPanel()
+              root.flushPanels()
             })
           }
         } else {

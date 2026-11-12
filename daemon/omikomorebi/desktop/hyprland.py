@@ -5,8 +5,10 @@ geometry, so Omi's desktop comes from Hyprland's own IPC (`hyprctl` JSON).
 This is Omarchy-on-Hyprland by design; elsewhere the daemon simply has no
 desktop to read and Omi stays where the user put him.
 
-Only *reading* lives here: snapshots, monitors, windows, the cursor, and the
-change tracker that notices windows opening and closing.
+Only *reading* lives here: the snapshot the placement layer works on, the
+monitor, and the cursor. The cursor is read by the gaze loop and by the one
+placement that steers with it (smart follow); it is not a general placement
+input.
 """
 
 from __future__ import annotations
@@ -16,8 +18,6 @@ import subprocess
 
 # The overlay's default box, in pixels (Overlay.qml's omiSize).
 OMI_BOX = 240
-# Room a bubble needs above Omi, used by the window-edge perches.
-BUBBLE_ROOM = 96
 # How far a window perch sits from the window's edge.
 MARGIN = 24
 # The shell bar's height: the very top of the screen is not free.
@@ -39,6 +39,7 @@ def available() -> bool:
 
 
 def cursor() -> tuple[int, int] | None:
+    """The global pointer, for the gaze and for cursor-steered smart follow."""
     try:
         result = subprocess.run(
             ["hyprctl", "cursorpos"], capture_output=True, text=True, timeout=5
@@ -50,11 +51,11 @@ def cursor() -> tuple[int, int] | None:
 
 
 def snapshot() -> dict:
+    """The world the placement layer reads: windows, monitors, active."""
     return {
         "clients": _json("clients", "-j") or [],
         "monitors": _json("monitors", "-j") or [],
         "active": _json("activewindow", "-j") or {},
-        "cursor": cursor(),
     }
 
 
@@ -67,67 +68,14 @@ def monitor(snap: dict) -> dict | None:
     return monitors[0] if monitors else None
 
 
-def window_titles(snap: dict) -> dict[str, str]:
-    """Mapped, visible windows: address → title (or class)."""
-    return {
-        str(client.get("address")): str(client.get("title") or client.get("class") or "")
-        for client in snap.get("clients") or []
-        if client.get("mapped") and not client.get("hidden")
-    }
-
-
 def inside(omi: tuple[int, int], box: int, point: tuple[int, int] | None) -> bool:
+    """Whether a point is inside the character's box.
+
+    Movement no longer uses this to avoid the pointer; it is the click-safe
+    guard: while the pointer is on Omi, a cursor-steered move waits so the
+    mouth and the menu stay reachable.
+    """
     if point is None:
         return False
     x, y = omi
     return x <= point[0] <= x + box and y <= point[1] <= y + box
-
-
-def window_at(snap: dict, point: tuple[int, int] | None) -> str:
-    """The active window if the cursor is over it, else the first window."""
-    if point is None:
-        return ""
-    active = snap.get("active") or {}
-    active_address = str(active.get("address") or "")
-    fallback = ""
-    for client in snap.get("clients") or []:
-        if not client.get("mapped") or client.get("hidden"):
-            continue
-        at = client.get("at") or []
-        size = client.get("size") or []
-        if len(at) != 2 or len(size) != 2:
-            continue
-        x, y, w, h = int(at[0]), int(at[1]), int(size[0]), int(size[1])
-        if x <= point[0] < x + w and y <= point[1] < y + h:
-            address = str(client.get("address") or "")
-            if address == active_address:
-                return address
-            fallback = fallback or address
-    return fallback
-
-
-class HyprlandState:
-    """Polls Hyprland and remembers what changed since the last look."""
-
-    def __init__(self) -> None:
-        self.ready = False
-        self.windows: dict[str, str] = {}
-
-    def step(self) -> dict:
-        """One look: the window diff, the active/cursor windows, and the snapshot."""
-        snap = snapshot()
-        windows = window_titles(snap)
-        was_ready = self.ready
-        opened = [title for key, title in windows.items() if key not in self.windows]
-        closed = [title for key, title in self.windows.items() if key not in windows]
-        self.windows = windows
-        self.ready = True
-        active = snap.get("active") or {}
-        return {
-            "opened": opened if was_ready else [],
-            "closed": closed,
-            "active": str(active.get("address") or ""),
-            "cursor_window": window_at(snap, snap.get("cursor")),
-            "cursor": snap.get("cursor"),
-            "snap": snap,
-        }

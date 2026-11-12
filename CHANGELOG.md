@@ -3,6 +3,37 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.0 — 2026-11-12
+
+Movement, rebuilt around one question per layer.
+
+- **Movement** is its own Settings section: **Where it sits** (seven places),
+  **Follow window switches**, **Roaming**, and **How it moves**. Idle mood is
+  no longer next to them; motion style is no longer in Look.
+- Places now declare their triggers and expose only ordered **candidates**;
+  the old per-mode `tick()` is gone. `position/` became `placement/`,
+  `motion.py` became `roaming.py`.
+- **Window perimeter** is new: the active window's eight frame stops, walked
+  clockwise. Window and screen corners are four stops, **TL → TR → BR → BL**;
+  the screen perimeter is the eight-stop rim. The floor is the fallback when
+  no place candidate is clear.
+- **Smart follow is cursor-steered**: it sits on the window-frame stop nearest
+  the pointer, with hysteresis, and does not roam. While the pointer is on the
+  character it waits, so the mouth and the menu stay reachable.
+- The pointer is no longer a general placement input: the cursor-window
+  follow and the step-aside trigger are gone. No candidate-avoidance penalties.
+- **Panels pause movement** for Settings, the docked chat, the menu and the
+  first-run wizard. The popped-out chat is a normal window and does not pause.
+  A change during a panel is followed when it closes, not silently consumed.
+- The **speech bubble** now picks a side: top by default, then bottom, right
+  or left, clearing the bar. `BUBBLE_ROOM` and the top-perch restriction are
+  gone. The daemon clears a bubble after the same reading pause, so movement
+  resumes, and the input mask stays on the character wherever the bubble sits
+  (the mouth and menu are always clickable).
+- `follow_active` is the one new config key. Tests pin the candidate orders,
+  the cursor-nearest follow, the click-safe guard, panel pending, and the
+  bubble sides (`tools/bubble.js`).
+
 ## 0.17.0 — 2026-11-12
 
 soVITS is gone.

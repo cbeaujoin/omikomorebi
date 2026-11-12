@@ -36,6 +36,7 @@ import "qml/plugins"
 import "qml/plugins/omi"
 import "qml/plugins/cards"
 import "qml/plugins/PanelLayout.js" as PanelLayout
+import "qml/plugins/BubbleLayout.js" as BubbleLayout
 import "qml/plugins/Size.js" as Size
 import "qml/plugins/omi/Gaze.js" as Gaze
 
@@ -331,7 +332,7 @@ Item {
     id: bubbleTimer
     interval: root.bubbleReadMs
     onTriggered: {
-      if (client.petState === "speaking") {
+      if (client.omiState === "speaking") {
         bubbleTimer.interval = 1200
         bubbleTimer.restart()
       } else {
@@ -378,9 +379,20 @@ Item {
   onOpenedChanged: root.maybeShowSetup()
   // The settings card is a face the QML draws, but the daemon still pauses
   // roaming and the idle mood while it is up.
-  onSettingsOpenChanged: {
-    if (client.connected) client.setPanel("settings", root.settingsOpen)
+  // Every overlay panel pauses movement; the popped-out chat is a normal
+  // window, so only the docked card counts. The client keeps the open set and
+  // replays it after a reconnect.
+  function syncPanels() {
+    client.setPanel("settings", root.settingsOpen)
+    client.setPanel("chat", root.chatOpen && !root.chatPopout)
+    client.setPanel("menu", root.menuOpen)
+    client.setPanel("setup", root.setupOpen)
   }
+
+  onSettingsOpenChanged: root.syncPanels()
+  onChatPopoutChanged: root.syncPanels()
+  onMenuOpenChanged: root.syncPanels()
+  onSetupOpenChanged: root.syncPanels()
 
   function open(payload) {
     var args = payload || {}
@@ -616,14 +628,15 @@ Item {
     anchors { top: true; bottom: true; left: true; right: true }
     margins { top: 0; bottom: 0; left: 0; right: 0 }
 
-    // Input over Omi, and over the bubble while it is shown (it is centered
-    // above him and never wider, so one column covers both). Everywhere else
+    // Input over Omi only. The bubble is display-only, so it never needs the
+    // mask; keeping the mask on the character also keeps the mouth and the
+    // menu reachable when the bubble flips below or beside it. Everywhere else
     // stays click-through.
     mask: Region {
       x: omi.x
-      y: root.bubbleShown ? bubble.y : omi.y
+      y: omi.y
       width: omi.width
-      height: (omi.y + omi.height) - y
+      height: omi.height
     }
 
     OmiAvatar {
@@ -826,9 +839,14 @@ Item {
       opacity: root.bubbleOpacity
       width: Math.min(root.omiSize - 16, Math.max(64, bubbleText.implicitWidth + 28))
       height: bubbleText.implicitHeight + 20
-      x: Math.max(8, Math.min(root.screenW - width - 8,
-             omi.x + (omi.width - width) / 2))
-      y: Math.max(8, omi.y - height - 10)
+      // Top first, then bottom, right, left; the top clears the shell bar.
+      readonly property var placement: BubbleLayout.place(
+        { x: omi.x, y: omi.y, w: omi.width, h: omi.height },
+        { w: root.screenW, h: root.screenH },
+        { w: width, h: height },
+        { gap: 10, edge: 8, topEdge: 60 })
+      x: placement.x
+      y: placement.y
       radius: 10
       color: Color.background
       border.width: 1
@@ -1033,7 +1051,10 @@ Item {
     onTriggered: client.chatHistory()
   }
 
-  onChatOpenChanged: if (chatOpen) client.chatHistory(30, true)
+  onChatOpenChanged: {
+    root.syncPanels()
+    if (chatOpen) client.chatHistory(30, true)
+  }
 
   CardShell {
     id: chatPanel

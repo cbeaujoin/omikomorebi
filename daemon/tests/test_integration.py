@@ -96,7 +96,7 @@ def test_hello_replays_the_full_state(daemon):
 
 def test_hello_replays_the_move_but_not_an_old_bubble(daemon):
     daemon.set_bubble("hey")
-    daemon.motion.spot = (123, 45)
+    daemon.roaming.spot = (123, 45)
     conn, stream = open_client(hello=True)
     got = read_lines(stream, len(HELLO_LINES) + 1)
     assert got[0] == "state idle"

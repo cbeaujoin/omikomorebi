@@ -1,0 +1,174 @@
+"""The placement layer: where the character can sit, in order.
+
+A placement is a module with a ``candidates`` function and three flags. It
+says *where* the spots are; ``roaming.py`` says *when* to take one.
+
+- ``FOLLOWS_WINDOWS`` — an active-window change is a reactive trigger.
+- ``FOLLOWS_CURSOR`` — the stop is chosen by the pointer (smart follow).
+- ``ROAMS`` — the motion profile can step to the next stop.
+
+The dispatcher resolves the monitor and the windows, keeps only on-screen
+candidates, and clamps the final spot. A follow takes the clear candidate
+nearest the current spot (or the pointer), then falls back to the floor; a
+roam takes the next clear candidate in the declared order.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from types import ModuleType
+
+from .. import hyprland
+from . import (
+    common,
+    free_placement,
+    screen_corners,
+    screen_perimeter,
+    smart_follow,
+    whitespace,
+    window_corners,
+    window_perimeter,
+)
+
+
+@dataclass(frozen=True)
+class Placement:
+    id: str
+    module: ModuleType
+    follows_windows: bool
+    follows_cursor: bool
+    roams: bool
+
+    @property
+    def follow_policy(self) -> str:
+        return "cursor" if self.follows_cursor else "nearest"
+
+
+def _placement(module: ModuleType, mode: str) -> Placement:
+    return Placement(
+        id=mode,
+        module=module,
+        follows_windows=bool(getattr(module, "FOLLOWS_WINDOWS", False)),
+        follows_cursor=bool(getattr(module, "FOLLOWS_CURSOR", False)),
+        roams=bool(getattr(module, "ROAMS", True)),
+    )
+
+
+PLACEMENTS: dict[str, Placement] = {
+    "smart_follow": _placement(smart_follow, "smart_follow"),
+    "window_corners": _placement(window_corners, "window_corners"),
+    "window_perimeter": _placement(window_perimeter, "window_perimeter"),
+    "screen_corners": _placement(screen_corners, "screen_corners"),
+    "screen_perimeter": _placement(screen_perimeter, "screen_perimeter"),
+    "whitespace": _placement(whitespace, "whitespace"),
+    "free_placement": _placement(free_placement, "free_placement"),
+}
+
+
+def get(mode: str) -> Placement:
+    """The placement, falling back to smart follow for an unknown value."""
+    return PLACEMENTS.get(str(mode or ""), PLACEMENTS["smart_follow"])
+
+
+def _world(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | None:
+    entry = hyprland.monitor(snap)
+    if not entry:
+        return None
+    mx = int(entry.get("x", 0))
+    my = int(entry.get("y", 0))
+    mw = int(entry.get("width", 0))
+    mh = int(entry.get("height", 0))
+    if mw <= 0 or mh <= 0:
+        return None
+    active = snap.get("active") or {}
+    others = [
+        client
+        for client in snap.get("clients") or []
+        if client.get("mapped") and not client.get("hidden")
+    ]
+    active_address = str(active.get("address") or "")
+    return active, others, mx, my, mw, mh, active_address
+
+
+def candidates(
+    snap: dict,
+    box: int = hyprland.OMI_BOX,
+    mode: str = "smart_follow",
+    current: tuple[int, int] | None = None,
+) -> list[tuple[int, int]]:
+    """The placement's spots, on this monitor and on screen, in order."""
+    world = _world(snap)
+    if world is None:
+        return []
+    active, others, mx, my, mw, mh, _ = world
+    module = get(mode).module
+    found = module.candidates(active, box, mx, my, mw, mh, others, current)
+    return [
+        spot
+        for spot in found
+        if common.on_screen(spot, mx, my, mw, mh, box)
+    ]
+
+
+def follow(
+    snap: dict,
+    box: int = hyprland.OMI_BOX,
+    mode: str = "smart_follow",
+    current: tuple[int, int] | None = None,
+    cursor: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    """The spot for a reactive follow, or the floor fallback."""
+    world = _world(snap)
+    if world is None:
+        return None
+    active, others, mx, my, mw, mh, active_address = world
+    placement = get(mode)
+    spots = candidates(snap, box, mode, current)
+    found = common.pick_follow(
+        spots,
+        current,
+        placement.follow_policy,
+        box,
+        mx,
+        my,
+        mw,
+        mh,
+        others,
+        active_address,
+        cursor,
+    )
+    if found is None:
+        if not placement.roams and not placement.follows_windows and not placement.follows_cursor:
+            return None
+        found = common.floor_spot(
+            mx, my, mw, mh, box, others, active_address, current
+        )
+    return common.clamp(found, mx, my, mw, mh, box)
+
+
+def next(
+    snap: dict,
+    box: int = hyprland.OMI_BOX,
+    mode: str = "smart_follow",
+    current: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    """The next spot for an autonomous move, or None."""
+    placement = get(mode)
+    if not placement.roams:
+        return None
+    world = _world(snap)
+    if world is None:
+        return None
+    _, others, mx, my, mw, mh, active_address = world
+    spots = candidates(snap, box, mode, current)
+    found = common.pick_next(
+        spots, current, box, mx, my, mw, mh, others, active_address
+    )
+    if found is None:
+        found = common.floor_spot(
+            mx, my, mw, mh, box, others, active_address, current
+        )
+    return common.clamp(found, mx, my, mw, mh, box)
+
+
+from .common import empty_corner  # noqa: E402,F401

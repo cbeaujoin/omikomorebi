@@ -27,14 +27,18 @@ Editing the checkout does **not** change the running shell until
 
 ## Golden rules
 
-- **Keep the five display layers decoupled.** `position_modes` answers *where*,
-  `motion_profile` *how often on its own*, `activity` *which idle face*,
-  `motion_styles` *how the transit looks*, and the active pack is
-  `animation_library`. `avatar` selects the pack; it is not a sixth display
-  layer and must not reach into the other four. Invariants:
-  - changing the dwell/profile or style never mutates geometry;
-  - follow triggers work even with `motion_profile: off`;
-  - a position mode owns both its `spot()` and its `tick()` — no shared wander;
+- **Keep the display layers decoupled.** `placement` answers *where*,
+  `roaming` *whether and when on its own*, `transit` *how the move looks*,
+  `activity` *which idle face*, and the active pack is `animation_library`.
+  `avatar` selects the pack; it is not another display layer and must not
+  reach into the others. Invariants:
+  - changing the dwell or transit never mutates geometry;
+  - follows work even with `motion_profile: off`;
+  - a place owns only its ordered `candidates()`; every decision to move lives
+    in `roaming.py` — no `tick()` and no shared wander hidden in a place;
+  - the pointer is not a general placement input; only smart follow reads it,
+    for its nearest frame stop, and the click-safe guard in `roaming.py` may
+    pause that move while the pointer is on the character;
   - idle moods are validated against the active pack's level pool, with the
     state face as the fallback;
   - sleeping stops autonomous movement and rotation and locks the position
@@ -130,17 +134,18 @@ Editing the checkout does **not** change the running shell until
 
 ## Change recipes
 
-### Add or change a position mode
+### Add or change a place
 
-1. One module in `daemon/omikomorebi/desktop/position/` exposing `spot(...)`
-   and `tick(...)` with the shared signature:
-   `(active, box, mx, my, mw, mh, others, cursor, current)`.
-2. Add it to `MODES` in `position/__init__.py`.
-3. Add the settings button in `SettingsCard.qml`, and the wizard option in
-   `SetupCard.qml` if it is a first-run choice.
-4. Add pins to `daemon/tests/test_world.py` for both the follow and the tick.
-5. `tick` is the mode's own move. **Do not** add a shared wander fallback; the
-   pure-c decision is deliberate.
+1. One module in `daemon/omikomorebi/desktop/placement/` exposing
+   `candidates(active, box, mx, my, mw, mh, others, current)` and the three
+   flags: `FOLLOWS_WINDOWS`, `FOLLOWS_CURSOR`, `ROAMS`.
+2. Add it to `PLACEMENTS` in `placement/__init__.py`.
+3. Add the button in the Movement section of `SettingsCard.qml`, and the wizard
+   option in `SetupCard.qml` if it is a first-run choice.
+4. Add pins to `daemon/tests/test_world.py` for the candidate order, the
+   follow, and the roam.
+5. A place owns only its ordered candidates. **Do not** add a `tick()` or a
+   shared wander fallback; `roaming.py` owns every move decision.
 
 ### Add a config key
 
@@ -245,7 +250,7 @@ Editing the checkout does **not** change the running shell until
 
 - Python 3.14, `from __future__ import annotations`, type hints on public
   functions, module docstrings that explain *why*.
-- Conventional names: `hyprland`, `position`, `motion`, `activity`, `avatars`.
+- Conventional names: `hyprland`, `placement`, `roaming`, `activity`, `avatars`.
   No "stage" or `behavior.World` leftovers.
 - QML: `pragma ComponentBehavior: Bound`, theme colours (`root.foreground`,
   `root.accent`, `root.background`), no hard-coded panel colours; cards are
@@ -264,7 +269,7 @@ Editing the checkout does **not** change the running shell until
 - `daemon/omikomorebi/chat/instructions.md` — the character's runtime
   instructions.
 - `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes.
-- `daemon/omikomorebi/desktop/position/README.md` — the position layer's map.
+- `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
 - `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.
 - `qml/plugins/omi/Paint.js` — the kit→pixel mapping the canvas and the checks
   share; `qml/plugins/omi/Face.js` — the diamond mouth's state table;
