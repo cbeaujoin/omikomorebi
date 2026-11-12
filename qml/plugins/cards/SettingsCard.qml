@@ -369,7 +369,7 @@ Item {
   readonly property string positionHelp: {
     const mode = root.placementMode
     if (mode === "window_corners")
-      return "The active window's four corners, clockwise (TL → TR → BR → BL). At each corner there are two outside choices (side-aligned or edge-aligned); the one with less overlap and more free gap wins, and it is clamped inside at a screen edge. A window switch follows to TL, then roaming steps through the four corners of the current active window — even while Follow window switches is on."
+      return "The active window's four corners, clockwise (TL → TR → BR → BL). At each corner there are two outside choices (side-aligned or edge-aligned); a spot outside the active window always wins, then the one with less overlap and more free gap. A clamped-inside spot is used only when both choices are inside (a full-height window at the screen edge). A window switch follows to TL, then roaming steps through the four corners of the current active window — even while Follow window switches is on."
     if (mode === "window_perimeter")
       return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Follows re-anchor to the nearest stop; roaming walks the frame."
     if (mode === "screen_corners")

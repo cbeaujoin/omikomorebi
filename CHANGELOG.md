@@ -3,6 +3,23 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.11 — 2026-11-12
+
+Window corners: outside the window is a hard rule.
+
+- Between a corner's two choices, a spot outside the active window now always
+  wins in **window corners**, ahead of the overlap/free weight. The clamped
+  inside spot is used only when both members are inside (a full-height window
+  at the screen edge, where no outside option exists). This keeps the
+  character off the followed window's content even when the inside spot
+  overlaps a little less.
+- Smart follow keeps the outside preference as a tie-break only: the pointer
+  still decides between two equally covered positions.
+- `corner.choose` takes `outside_first`; window corners sets it, smart follow
+  leaves it off. The window perimeter pass can opt into the same flag.
+- Placement README and the Movement help document the rule.
+
+Tests: 349.
 ## 0.18.10 — 2026-11-12
 
 Window corners: stable choice, outside before inside.

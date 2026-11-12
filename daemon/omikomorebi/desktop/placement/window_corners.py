@@ -3,9 +3,10 @@
 Each corner has two outside choices (side-aligned or edge-aligned); the same
 weighted choice as smart follow picks one per corner. The choice depends only
 on the world, never on the character's current spot: the four corners must not
-move under a roam. A tie prefers the position outside the active window, then
-the declared pair order. A follow always goes to TL; roaming steps through the
-four chosen corners on the current active window.
+move under a roam. Outside the active window is a **hard rule** here: a spot
+clamped inside it is used only when both choices are inside (the edge of a
+full-height window). A follow always goes to TL; roaming steps through the four
+chosen corners on the current active window.
 """
 
 from __future__ import annotations
@@ -37,7 +38,17 @@ def candidates(
         ("left", "bottom"),
     ):
         pair = common.corner_pair(active, box, mx, my, mw, mh, zone, row)
-        spot = corner.choose(pair, box, mx, my, mw, mh, others, active=active)
+        spot = corner.choose(
+            pair,
+            box,
+            mx,
+            my,
+            mw,
+            mh,
+            others,
+            active=active,
+            outside_first=True,
+        )
         if spot is not None:
             chosen.append(spot)
     return chosen

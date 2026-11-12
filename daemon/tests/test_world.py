@@ -134,12 +134,14 @@ def test_window_corners_do_not_change_under_the_roam():
         ],
     )
     first = placement.candidates(s, BOX, "window_corners")
-    # TL is the position outside the active window, over the neighbour.
-    assert first == [(1058, 52), (1672, 52), (1672, 832), (1314, 832)]
+    # Outside the active window is a hard rule: TL and BL sit over the
+    # neighbour even though the clamped-inside spots overlap less. TR/BR have
+    # both choices inside, so the weight decides.
+    assert first == [(1058, 52), (1672, 52), (1672, 832), (1058, 796)]
     for current in first:
         assert placement.candidates(s, BOX, "window_corners", current) == first
     # The roam visits all four and wraps to the same TL.
-    assert placement.next(s, BOX, "window_corners", (1314, 832)) == (1058, 52)
+    assert placement.next(s, BOX, "window_corners", (1058, 796)) == (1058, 52)
 
 
 def test_window_corners_follow_always_goes_to_tl():

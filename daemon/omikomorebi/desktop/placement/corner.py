@@ -7,9 +7,16 @@ Both smart follow and window corners have two outside choices at a corner
     free%    = free-screen gap containing the box / monitor area
     score    = overlap% * CORNER_OVERLAP_WEIGHT - free% * CORNER_FREE_WEIGHT
 
-Lower wins. A tie prefers the position that is **outside** the active window
-over one clamped inside it (no room at a screen edge), and only then the pointer
-distance (smart follow) or the declared pair order (window corners).
+Lower wins, then the position **outside** the active window beats one clamped
+inside it (no room at a screen edge), then the pointer distance (smart follow)
+or the declared pair order (window corners).
+
+`outside_first` makes that outside preference the first key instead of a
+tie-break: window corners uses it, so a clamped-inside spot only wins when both
+members of the pair are inside the window (the right/left edge of a full-height
+window has no other option). Smart follow keeps it as a tie-break — the pointer
+still decides between two equally covered positions. The window perimeter pass
+can opt into the same flag.
 """
 
 from __future__ import annotations
@@ -29,18 +36,20 @@ def choose(
     active: dict | None = None,
     current: tuple[int, int] | None = None,
     cursor: tuple[int, int] | None = None,
+    outside_first: bool = False,
 ) -> tuple[int, int] | None:
     if not pair:
         return None
     reference = cursor if cursor is not None else current
 
-    def key(spot: tuple[int, int]) -> tuple[float, int, float]:
+    def key(spot: tuple[int, int]) -> tuple[int, float, float] | tuple[float, int, float]:
         overlap = common.overlap_area(spot, box, others) / float(box * box)
         free = whitespace.free_area_at(
             spot, box, mx, my, mw, mh, others
         ) / float(mw * mh)
         # 1 when the spot is clamped inside the active window; 0 when it is
-        # outside it. On a tie the outside position is the intended one.
+        # outside it. Window corners makes this the first key; the other
+        # places only use it to break a tie.
         inside = (
             1
             if active is not None
@@ -52,11 +61,12 @@ def choose(
             if reference is not None
             else 0.0
         )
-        return (
+        score = (
             overlap * common.CORNER_OVERLAP_WEIGHT
-            - free * common.CORNER_FREE_WEIGHT,
-            inside,
-            distance,
+            - free * common.CORNER_FREE_WEIGHT
         )
+        if outside_first:
+            return (inside, score, distance)
+        return (score, inside, distance)
 
     return min(pair, key=key)
