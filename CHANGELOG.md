@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.12.0 — 2026-11-12
+
+The chat can leave the dock.
+
+- **float** in the chat header opens the conversation as a normal window
+  (movable, resizable, tileable); **dock** returns it to the card beside the
+  character; **close** ends it. Escape closes the window too.
+- The window is created only while popped out and destroyed on dock or close,
+  so no hidden window lingers. The docked layout yields its space while popped.
+- A tiled window keeps a readable 640 px conversation column instead of
+  stretching bubbles to the screen edges. A Hyprland title rule floats it at
+  460 × 620; the README has the Lua snippet.
+- `{"chat": true, "popout": true}` on the summon payload opens it directly.
+
 ## 0.11.0 — 2026-11-12
 
 Find a setting: the Settings header has a search box.

@@ -239,6 +239,16 @@ agent's own history) and, for OpenCode, **open** — the same session in its TUI
 started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden.
 
+**float** turns the chat into a normal window you can move, resize or tile;
+**dock** returns it to the character's side. Hyprland tiles new windows by
+default, so add a rule to float it at a comfortable size (`hyprland.lua`):
+
+```lua
+o.window({ title = "^Omikomorebi chat$" }, { float = true })
+o.window({ title = "^Omikomorebi chat$" }, { center = true })
+o.window({ title = "^Omikomorebi chat$" }, { size = { 460, 620 } })
+```
+
 When OpenCode asks before running a command or editing a file, the request
 appears above the transcript with **allow once**, **always** and **deny**. It
 is OpenCode's own permission request, not a re-implementation: the panel and
@@ -572,6 +582,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── plugins/                    # the views (the controller injects the daemon state)
 │       ├── Client.qml              # the socket: pushed verbs → QML properties
 │       ├── CardShell.qml           # shared panel window + keyboard shell for the cards
+│       ├── ChatWindow.qml          # the chat as a normal, movable window (float/dock)
 │       ├── PanelLayout.js          # one layout(ctx): where chat/settings sit
 │       ├── omi/                    # Omi the character
 │       │   ├── OmiAvatar.qml       # the Canvas: kit faces, mood, mouth, squash/stretch
@@ -746,6 +757,12 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **[Omarchy](https://omarchy.org)** ([omacom/omarchy](https://github.com/omacom/omarchy)):
   the shell, the plugin system, voxtype and the agent registry the companion
   builds on.
+- **[Pawmpt](https://github.com/qempexe/omarchy-pawmpt)** by
+  [qempexe](https://github.com/qempexe): another desktop pal for Omarchy. Its
+  feature set — chat actions and stop, approval cards, selection prompts,
+  settings search, a popout window, quiet sleep, and eyes that follow the
+  pointer — shaped this project's roadmap. No Pawmpt code is vendored here;
+  Pawmpt is MIT.
 - **[Dragosol](https://github.com/dragosol)** (Dragos Robu) for the ideas and
   the support that shaped the project.
 

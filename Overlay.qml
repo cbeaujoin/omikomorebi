@@ -49,6 +49,8 @@ Item {
   property bool settingsOpen: false
   property bool menuOpen: false
   property bool chatOpen: false
+  // The chat as a normal window instead of the docked card beside Omi.
+  property bool chatPopout: false
   property bool setupOpen: false
   // The first-run wizard is offered once per run (and only until onboarded).
   property bool setupShown: false
@@ -360,6 +362,7 @@ Item {
     } else if (args.chat === true) {
       setupOpen = false
       openChat()
+      if (args.popout === true) root.chatPopout = true
     } else if (args.about === true) {
       setupOpen = false
       settingsOpen = true
@@ -374,6 +377,7 @@ Item {
     settingsOpen = false
     menuOpen = false
     chatOpen = false
+    chatPopout = false
     setupOpen = false
     if (omi) omi.stopPlayback()
     root.bubbleText = ""
@@ -392,8 +396,43 @@ Item {
     // Closing the chat closes the conversation view; it does not resurrect a
     // bubble. Only a new spoken reply brings the bubble back.
     chatOpen = false
+    chatPopout = false
     bubbleTimer.stop()
     root.bubbleOpacity = 0
+  }
+
+  // The chat actions, shared by the docked card and the popout window.
+  function sendChat(text) {
+    client.chatSend(text)
+    chatPoll.restart()
+  }
+
+  function cancelChat() {
+    client.chatCancel()
+    chatPoll.restart()
+  }
+
+  function resetChat() {
+    client.chatReset()
+    chatPoll.restart()
+  }
+
+  function answerPermission(id, decision) {
+    client.chatPermission(id, decision)
+    chatPoll.restart()
+  }
+
+  function openSession() {
+    // The same OpenCode session in its own TUI, in the workspace folder.
+    // The session id was already validated by ChatCard.canOpen.
+    const session = client.chat && client.chat.session
+      ? String(client.chat.session.id) : ""
+    const dir = String((client.settings || {}).agent_dir || "")
+    if (!/^ses_[A-Za-z0-9_-]+$/.test(session) || dir === "") return
+    Quickshell.execDetached([
+      "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
+      "opencode", "--session", session
+    ])
   }
 
   function quitOmi() {
@@ -501,7 +540,7 @@ Item {
     omiSize: root.omiSize,
     screenW: root.screenW,
     screenH: root.screenH,
-    chatOpen: root.chatOpen,
+    chatOpen: root.chatOpen && !root.chatPopout,
     settingsOpen: root.settingsOpen
   })
 
@@ -933,7 +972,7 @@ Item {
   CardShell {
     id: chatPanel
     namespace: "omikomorebi-chat"
-    open: root.chatOpen
+    open: root.chatOpen && !root.chatPopout
     hostOpen: root.opened
     vanished: client.vanish
     marginX: root.panelLayout.chatX
@@ -944,7 +983,8 @@ Item {
 
     ChatCard {
       anchors.fill: parent
-      active: root.chatOpen
+      active: root.chatOpen && !root.chatPopout
+      poppedOut: false
       chat: client.chat
       notice: client.chatNotice
       state: client.omiState
@@ -953,38 +993,43 @@ Item {
       foreground: Color.foreground
       background: Color.background
 
-      onSend: function (text) {
-        client.chatSend(text)
-        chatPoll.restart()
-      }
-      onCancelRequested: {
-        client.chatCancel()
-        chatPoll.restart()
-      }
-      onResetRequested: {
-        client.chatReset()
-        chatPoll.restart()
-      }
-      onOpenRequested: {
-        // The same OpenCode session in its own TUI, in the workspace folder.
-        // The session id was already validated by ChatCard.canOpen.
-        const session = client.chat && client.chat.session
-          ? String(client.chat.session.id) : ""
-        const dir = String((client.settings || {}).agent_dir || "")
-        if (!/^ses_[A-Za-z0-9_-]+$/.test(session) || dir === "") return
-        Quickshell.execDetached([
-          "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
-          "opencode", "--session", session
-        ])
-      }
+      onSend: function (text) { root.sendChat(text) }
+      onCancelRequested: root.cancelChat()
+      onResetRequested: root.resetChat()
+      onOpenRequested: root.openSession()
       onCopyRequested: function (text) { client.chatCopy(text) }
-      onPermissionRequested: function (id, decision) {
-        client.chatPermission(id, decision)
-        chatPoll.restart()
-      }
+      onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
       onCloseRequested: root.closeChat()
       onRefresh: client.chatHistory()
+      onPopoutRequested: root.chatPopout = true
+    }
+  }
+
+  // The same conversation as a normal window; created only while popped out,
+  // so no hidden window lingers behind the shell.
+  LazyLoader {
+    active: root.chatOpen && root.chatPopout && root.opened && !client.vanish
+
+    ChatWindow {
+      chat: client.chat
+      notice: client.chatNotice
+      state: client.omiState
+      muted: client.mutedListen
+      accent: Color.accent
+      foreground: Color.foreground
+      background: Color.background
+
+      onSend: function (text) { root.sendChat(text) }
+      onCancelRequested: root.cancelChat()
+      onResetRequested: root.resetChat()
+      onOpenRequested: root.openSession()
+      onCopyRequested: function (text) { client.chatCopy(text) }
+      onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
+      onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
+      onCloseRequested: root.closeChat()
+      onRefresh: client.chatHistory()
+      onDockRequested: root.chatPopout = false
     }
   }
 }

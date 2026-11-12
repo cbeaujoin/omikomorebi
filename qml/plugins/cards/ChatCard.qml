@@ -33,6 +33,11 @@ Item {
   signal resetRequested()
   signal openRequested()
   signal permissionRequested(string id, string decision)
+  signal popoutRequested()
+  signal dockRequested()
+
+  // The docked card shows "float"; the popout window shows "dock".
+  property bool poppedOut: false
 
   readonly property var messages: chat && chat.messages ? chat.messages : []
   readonly property string sessionTitle: chat && chat.session && chat.session.title
@@ -226,6 +231,11 @@ Item {
           visible: root.canOpen
           ink: root.foreground
           onClicked: root.openRequested()
+        }
+        HeadButton {
+          label: root.poppedOut ? "dock" : "float"
+          ink: root.foreground
+          onClicked: root.poppedOut ? root.dockRequested() : root.popoutRequested()
         }
         HeadButton {
           label: "close"
