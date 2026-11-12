@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.15.0 — 2026-11-12
+
+The trust page.
+
+- A **Security and privacy** section in the README: plugins run unsandboxed in
+  the shell and as a user service, the exact files the daemon and the first-load
+  wiring touch, when the microphone opens, what goes to the agent or brain
+  endpoint, and the honest note about headless agents' unattended flags.
+  Selection and clipboard handling, the once-per-login failure notification,
+  and the absence of telemetry are stated there too.
+- `extras/hyprland-binding.lua` and `extras/omarchy-menu.jsonc`: copy-paste
+  forms of the optional keybinding and menu entry, both calling the same CLI.
+- The README's keybinding snippet was still the old `keybind = …` form, which
+  this Omarchy's Lua config does not read; it now shows `o.bind(…)`.
+
 ## 0.14.0 — 2026-11-12
 
 Install is the whole install.
