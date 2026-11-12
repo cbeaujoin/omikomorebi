@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, "../..");
 const { renderAll, validateKit, validateApp } = require("./build.js");
 const render = require("./render.js");
 const face = require("./face.js");
+const gaze = require("./gaze.js");
 const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 
 let failed = 0;
@@ -147,6 +148,7 @@ const drawn = render.check(
 // 7. The diamond mouth's state table: hover, media, the Settings cog, the
 // gallery, mute, and the hand-back to idle.
 const faceCases = face.checkFace(fail);
+const gazeCases = gaze.checkGaze(fail);
 
 if (failed) {
   console.log(`${failed} avatar check(s) failed`);
@@ -155,6 +157,6 @@ if (failed) {
 console.log(
   `ok: ${ids.size} avatar pack(s), ${drawn.modes} mode(s), ` +
   `${drawn.frames} rendered frame(s), ${faceCases} face case(s), ` +
-  `official Omi conformance, Ghostmi conformance`
+  `${gazeCases} gaze case(s), official Omi conformance, Ghostmi conformance`
 );
 if (warned) console.log(`(${warned} render warning(s), first few above)`);

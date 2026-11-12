@@ -105,6 +105,7 @@ class Daemon:
         # is no desktop to read. The world clock only needs a compositor.
         self._spawn(lambda: loops.activity_loop(self), "activity")
         if hyprland.available():
+            self._spawn(lambda: loops.gaze_loop(self), "gaze")
             self._spawn(lambda: loops.world_loop(self), "world")
         self._spawn(lambda: loops.media_loop(self), "media")
         self._spawn(lambda: loops.always_loop(self), "always-listen")

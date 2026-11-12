@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.0 — 2026-11-12
+
+The character looks at you. The eyes follow the pointer across the screen,
+inside the kit's own gaze box, and the Look section can turn it off.
+
+- The overlay is click-through, so QML never sees the pointer off the
+  character. The daemon reads Hyprland's global cursor at 4 Hz and pushes
+  `pointer <x> <y>`; `Gaze.js` maps it to the player's -1..1 vector, with full
+  tilt at 1.4× the character's size. The point is re-sent every 2 s while
+  still, so a reconnected overlay catches up without a new hello line.
+- Settings → Look → **Eyes** toggles it (`eyes_follow`, default on). Settings
+  open rests the eyes while the cog is the face; sleeping stops the feed.
+- The gaze math is pinned by `tools/avatars/gaze.js` (11 cases, including a
+  second monitor and the clamp) and runs in `mise run check-avatars`.
+
 ## 0.4.0 — 2026-11-12
 
 The chat panel becomes a working conversation: an answer can be copied,

@@ -3,6 +3,7 @@ import "../../../vendor/avatars/lib/omi.js" as OmiPlayer
 import "../../../vendor/avatars/kits.js" as Kits
 import "Animations.js" as Animations
 import "Face.js" as Face
+import "Gaze.js" as Gaze
 import "Paint.js" as Paint
 
 // A character, drawn from an omi-kit v1 pack (vendor/avatars/<id>/kit.json,
@@ -592,6 +593,13 @@ Item {
 
   function lookAt(dx, dy) {
     if (internal.player) internal.player.look(dx, dy);
+  }
+
+  // The pointer is global; the item is screen-local. `reach` is how far, in
+  // pixels, gives the eyes their full tilt.
+  function lookAtPoint(px, py, screenX, screenY, reach) {
+    var v = Gaze.aim(px, py, screenX, screenY, x, y, width, height, reach)
+    lookAt(v[0], v[1])
   }
 
   function lookCenter() {

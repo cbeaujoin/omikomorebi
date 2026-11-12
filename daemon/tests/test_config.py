@@ -22,6 +22,7 @@ def test_defaults_when_no_file(sandbox):
     settings = config.config()
     assert settings["tts"] == "off"
     assert settings["size"] == 240
+    assert settings["eyes_follow"] is True
     assert settings["listen"] == {
         "seconds": 4.0,
         "language": "",

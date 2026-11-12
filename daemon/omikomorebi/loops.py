@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import config
-from .desktop import media
+from .desktop import hyprland, media
 from .voice import ear
 
 
@@ -33,6 +33,41 @@ def activity_loop(daemon) -> None:
             print(f"omikomorebi: activity stopped ({error})", flush=True)
             return
         daemon.stop_event.wait(1.0)
+
+
+# ----------------------------------------------------------------------- gaze
+
+
+def gaze_loop(daemon) -> None:
+    """Feed the overlay the pointer, so the eyes can follow it.
+
+    The overlay is a click-through layer: it only sees pointer events over the
+    character's input mask. The daemon therefore reads Hyprland's global
+    cursor. 4 Hz is enough for the gaze's 0.35 s ease. The point is re-sent
+    every 2 s even when still, so a reconnected overlay catches up without a
+    new hello-replay line.
+    """
+    last: tuple[int, int] | None = None
+    sent_at = 0.0
+    while not daemon.stop_event.is_set():
+        try:
+            settings = config.config()
+            follow = bool(settings.get("eyes_follow", True))
+            if (
+                follow
+                and daemon.state != "sleeping"
+                and not daemon.has_panel("settings")
+            ):
+                point = hyprland.cursor()
+                now = time.time()
+                if point is not None and (point != last or now - sent_at >= 2.0):
+                    daemon.push(f"pointer {point[0]} {point[1]}")
+                    last = point
+                    sent_at = now
+        except Exception as error:  # noqa: BLE001 - the gaze is optional
+            print(f"omikomorebi: gaze stopped ({error})", flush=True)
+            return
+        daemon.stop_event.wait(0.25)
 
 
 # ---------------------------------------------------------------------- world

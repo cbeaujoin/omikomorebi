@@ -48,8 +48,9 @@ Editing the checkout does **not** change the running shell until
 - **The paint mapping and the mouth table are shared.** `qml/plugins/omi/Paint.js`
   is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
   frame clamp); `qml/plugins/omi/Face.js` is the only place that decides whether
-  the diamond mouth shows. Never inline a second copy in the QML or in a tool:
-  `tools/avatars/render.js` and `tools/avatars/face.js` load these files.
+  the diamond mouth shows; `qml/plugins/omi/Gaze.js` is the only pointer→gaze
+  mapping. Never inline a second copy in the QML or in a tool:
+  `tools/avatars/render.js`, `face.js` and `gaze.js` load these files.
 - **Omi is upstream; Ghostmi is ours.** `vendor/avatars/omi/` is copied
   verbatim at the commit in `SOURCE.md`. The Omi design is **not** MIT. Ghostmi
   is an original MIT design; its source is
@@ -146,6 +147,9 @@ Editing the checkout does **not** change the running shell until
 4. Update `daemon/tests/test_integration.py`. The hello replay is strict:
    13 lines, plus `move` at index 1 when a spot is known. Config-set pushes
    arrive before the JSON reply, in a fixed order.
+5. A high-frequency verb (`pointer`) stays out of the hello replay: re-send
+   it periodically, so a reconnected overlay catches up without growing the
+   replay.
 
 ### Edit or add a character pack
 
@@ -238,6 +242,9 @@ Editing the checkout does **not** change the running shell until
 - `daemon/omikomorebi/desktop/position/README.md` — the position layer's map.
 - `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.
 - `qml/plugins/omi/Paint.js` — the kit→pixel mapping the canvas and the checks
-  share; `qml/plugins/omi/Face.js` — the diamond mouth's state table.
-- `tools/avatars/render.js` — frames, morphs and sizes; `tools/avatars/face.js`
-  — the mouth scenarios; `tools/avatars/preview.js` — the sheets.
+  share; `qml/plugins/omi/Face.js` — the diamond mouth's state table;
+  `qml/plugins/omi/Gaze.js` — the pointer→gaze vector.
+- `tools/avatars/render.js` — frames, morphs and sizes; `face.js` and `gaze.js`
+  — the mouth and gaze scenarios; `preview.js` — the sheets.
+- `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
+  4 Hz) next to the world, activity, media and listen loops.

@@ -139,6 +139,12 @@ Item {
   // A pack may ask for the occasional full turn (Ghostmi does).
   readonly property bool avatarTurn:
     ((avatarApp.capabilities) || {}).turn === true
+  // The eyes may follow the pointer; the daemon feeds its global position
+  // because the overlay's input mask only covers the character.
+  readonly property bool eyesFollow: {
+    const settings = client.settings || {}
+    return settings.eyes_follow !== false
+  }
   // What actually moves him. A stored non-compliant style falls back to the
   // nearest position spring for Omi without rewriting the setting.
   readonly property string motionName: {
@@ -407,6 +413,17 @@ Item {
     omi.hoverMouth = omi.mouthHit(px - omi.x, py - omi.y)
   }
 
+  // The eyes look toward the global pointer. Settings replaces the face with
+  // the cog, so the eyes rest until it closes.
+  function aimGaze(px, py) {
+    if (!root.eyesFollow || root.settingsOpen) {
+      omi.lookCenter()
+      return
+    }
+    omi.lookAtPoint(px, py, root.screenX, root.screenY,
+                    Math.max(240, root.omiSize * 1.4))
+  }
+
   function applySize(px) {
     var size = Math.max(120, Math.min(400, Math.round(px)))
     root.omiSize = size
@@ -452,6 +469,8 @@ Item {
     function onStartupKnownChanged() { root.finishBoot() }
     // The config arrives just after hello; it carries `onboarded`.
     function onSettingsChanged() { root.maybeShowSetup() }
+    // The gaze loop's global cursor, four times a second.
+    function onPointerMoved(px, py) { root.aimGaze(px, py) }
   }
 
   // ------------------------------------------------------------------- panel

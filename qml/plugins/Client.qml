@@ -8,6 +8,7 @@ pragma ComponentBehavior: Bound
 //   state <name>        the shared vocabulary (idle, listening, …)
 //   mood <name>         a kit reaction (success, wink, shy, …)
 //   move <x> <y>        where Omi should sit, in screen pixels
+//   pointer <x> <y>     the global cursor, for the eyes
 //   tick                a clock nudge (the avatar keeps its own time)
 //   tts:play {json}     audio playing: {file, envelope:[…]}
 //   bubble:<text>       what the companion says on screen
@@ -58,6 +59,11 @@ Item {
   property bool startHidden: false
   property bool startupKnown: false
 
+  // The global cursor, pushed by the gaze loop. Only used to aim the eyes:
+  // the overlay's input mask cannot see the pointer off the character.
+  property real pointerX: -1
+  property real pointerY: -1
+
   // The agent list Omarchy knows, as described by a config reply; the
   // settings card renders it (nothing here decides which agent is used).
   property var agents: []
@@ -80,6 +86,7 @@ Item {
   property bool panelOpen: false
 
   signal moved(real x, real y)
+  signal pointerMoved(real x, real y)
   signal bubbleReceived(string text)
   signal ttsPlay(string file, var envelope, real duration)
   signal chatUpdated(var payload)
@@ -135,6 +142,16 @@ Item {
   function handleLine(raw) {
     const line = String(raw || "").trim()
     if (line === "" || line === "tick") return
+    if (line.indexOf("pointer ") === 0) {
+      const parts = line.split(" ")
+      const px = Number(parts[1]), py = Number(parts[2])
+      if (isFinite(px) && isFinite(py)) {
+        root.pointerX = px
+        root.pointerY = py
+        root.pointerMoved(px, py)
+      }
+      return
+    }
     if (line.indexOf("state ") === 0) { root.omiState = line.substring(6).trim(); return }
     if (line.indexOf("mood ") === 0) { root.mood = line.substring(5).trim(); return }
     if (line.indexOf("bubble:") === 0) {

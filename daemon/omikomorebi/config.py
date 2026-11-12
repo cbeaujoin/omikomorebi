@@ -42,6 +42,8 @@ def config_path() -> Path:
 DEFAULTS = {
     "tts": "off",  # off | piper | sovits
     "size": 240,  # the character's box, px (Overlay's omiSize)
+    # The eyes look toward the pointer (the daemon feeds the global cursor).
+    "eyes_follow": True,
     # The character pack: ghostmi (the original MIT default) or omi (the
     # official Omarchy mascot). Unknown ids fall back to the default.
     "avatar": "ghostmi",

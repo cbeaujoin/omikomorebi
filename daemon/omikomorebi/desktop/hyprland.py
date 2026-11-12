@@ -38,7 +38,7 @@ def available() -> bool:
     return _json("version", "-j") is not None
 
 
-def _cursor() -> tuple[int, int] | None:
+def cursor() -> tuple[int, int] | None:
     try:
         result = subprocess.run(
             ["hyprctl", "cursorpos"], capture_output=True, text=True, timeout=5
@@ -54,7 +54,7 @@ def snapshot() -> dict:
         "clients": _json("clients", "-j") or [],
         "monitors": _json("monitors", "-j") or [],
         "active": _json("activewindow", "-j") or {},
-        "cursor": _cursor(),
+        "cursor": cursor(),
     }
 
 

@@ -619,6 +619,24 @@ Item {
           Btn { label: "320"; active: Number(root.cfg("size", 240)) === 320; onClicked: root.sizeRequested(320) }
         }
 
+        Section { text: "Eyes"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "follow the pointer"
+            active: root.cfg("eyes_follow", true) === true
+            onClicked: root.patch(root.nested("eyes_follow",
+              !(root.cfg("eyes_follow", true) === true)))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "The eyes turn toward the cursor, inside the kit's own gaze box. Off keeps them on the face's animation."
+        }
+
         Section { text: "Motion style"; width: parent.width }
         Row {
           spacing: 6
