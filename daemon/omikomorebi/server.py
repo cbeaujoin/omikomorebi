@@ -25,6 +25,7 @@ import os
 import socket
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from . import commands, config, loops, schema
@@ -60,6 +61,9 @@ class Daemon:
         # Voice turns now live in the agent session; this is only a counter
         # for `ctl status` (the reply memory is the session's own context).
         self.turns = 0
+        # When the last real turn happened (a chat send, a listen, an ask, a
+        # wake). The optional quiet timer sleeps the character from here.
+        self.last_turn = time.time()
         self.cancel_event = threading.Event()
         self._tts_process: subprocess.Popen | None = None
         self.world = hyprland.HyprlandState()
@@ -375,6 +379,10 @@ class Daemon:
             return
         previous = self.state
         self.state = state
+        # Any state but sleep is activity: a turn, a panel-free wake, a listen.
+        # The quiet timer counts from here.
+        if state != "sleeping":
+            self.last_turn = time.time()
         self.push("state " + state)
         # Sleeping closes the ears and the mouth; any other state releases
         # whatever the sleep held (a no-op when the sleep is not engaged).
@@ -387,6 +395,30 @@ class Daemon:
         else:
             self.mutes.release("sleep")
         self._mirror()
+
+    def note_turn(self) -> None:
+        """A real turn: wake a sleeping character and restart the quiet clock."""
+        self.last_turn = time.time()
+        if self.state == "sleeping":
+            self.set_state("idle")
+
+    def rest_step(self, now: float) -> None:
+        """Fall asleep after the configured quiet spell.
+
+        Only a quiet, idle, panel-free character sleeps: a card, music or a
+        video is a reason to stay awake. The setting is in minutes; 0 is off.
+        `set_state` has already restarted the clock for every turn.
+        """
+        if self.state != "idle" or self.panel_open or self.vanish:
+            return
+        if self.media != "none":
+            return
+        try:
+            minutes = float(config.config().get("sleep_after") or 0)
+        except (TypeError, ValueError):
+            return
+        if minutes > 0 and now - self.last_turn >= minutes * 60:
+            self.set_state("sleeping")
 
     def _tuck(self) -> None:
         # Sleeping leaves the window he is ignoring behind: the emptiest

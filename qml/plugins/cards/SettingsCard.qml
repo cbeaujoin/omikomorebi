@@ -829,6 +829,43 @@ Item {
           text: root.activityHelp
         }
 
+        Section { text: "Rest"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "off"
+            active: Number(root.cfg("sleep_after", 0)) === 0
+            onClicked: root.patch(root.nested("sleep_after", 0))
+          }
+          Btn {
+            label: "5 min"
+            active: Number(root.cfg("sleep_after", 0)) === 5
+            onClicked: root.patch(root.nested("sleep_after", 5))
+          }
+          Btn {
+            label: "15 min"
+            active: Number(root.cfg("sleep_after", 0)) === 15
+            onClicked: root.patch(root.nested("sleep_after", 15))
+          }
+          Btn {
+            label: "30 min"
+            active: Number(root.cfg("sleep_after", 0)) === 30
+            onClicked: root.patch(root.nested("sleep_after", 30))
+          }
+          Btn {
+            label: "60 min"
+            active: Number(root.cfg("sleep_after", 0)) === 60
+            onClicked: root.patch(root.nested("sleep_after", 60))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "After this long without a message or a listen, the character tucks into an empty corner, closes its ears and mouth, and stops roaming. A new message, a listen or Wake up wakes it. Off by default."
+        }
+
         Section { text: "At startup"; width: parent.width }
         Row {
           spacing: 6

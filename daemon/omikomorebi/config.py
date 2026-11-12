@@ -73,6 +73,8 @@ DEFAULTS = {
     "motion_profile": "normal",  # off | calm | normal | energetic
     "motion_style": "calm",  # calm | bouncy | jelly | rolling | teleport | matrix…
     "motion_on": True,  # the visual transit animation, independent of the cadence
+    # Minutes of quiet before falling asleep; 0 keeps the character awake.
+    "sleep_after": 0,
     "media": {
         "mute_voice": False,
         "mute_listen": False,

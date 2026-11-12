@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.6.0 — 2026-11-12
+
+The character can doze off on its own.
+
+- **Fall asleep after** a chosen quiet spell (off by default; 5, 15, 30 or 60
+  minutes) in Settings → Behavior → Rest. A quiet, idle, panel-free character
+  tucks into an empty corner, closes its ears and mouth, and stops roaming —
+  the same regime as the menu's Sleep.
+- Any real turn wakes it and restarts the clock: a chat message, a listen, an
+  ask, or the menu's **Wake up**. Opening Settings or the chat does not.
+- Panels, music and video hold the timer: a card, a playing track or a video
+  is a reason to stay awake.
+- A sent chat message now wakes a sleeping character too; previously the
+  panel could keep him asleep.
+
 ## 0.5.0 — 2026-11-12
 
 The character looks at you. The eyes follow the pointer across the screen,

@@ -23,6 +23,7 @@ def test_defaults_when_no_file(sandbox):
     assert settings["tts"] == "off"
     assert settings["size"] == 240
     assert settings["eyes_follow"] is True
+    assert settings["sleep_after"] == 0
     assert settings["listen"] == {
         "seconds": 4.0,
         "language": "",

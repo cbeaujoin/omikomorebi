@@ -29,6 +29,7 @@ def activity_loop(daemon) -> None:
     while not daemon.stop_event.is_set():
         try:
             daemon.activity.step(daemon, config.config(), time.time())
+            daemon.rest_step(time.time())
         except Exception as error:  # noqa: BLE001 - the activity is optional
             print(f"omikomorebi: activity stopped ({error})", flush=True)
             return

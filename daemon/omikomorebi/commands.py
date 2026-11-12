@@ -140,6 +140,7 @@ def _place(daemon, message: dict) -> dict:
 def _chat(daemon, message: dict) -> dict:
     action = str(message.get("action") or "history")
     if action == "send":
+        daemon.note_turn()
         return agentchat.send(str(message.get("text") or ""))
     if action == "reset":
         return agentchat.reset()

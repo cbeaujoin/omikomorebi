@@ -592,3 +592,17 @@ def test_chat_copy_goes_through_stdin(d, monkeypatch):
 
 def test_chat_copy_refuses_an_empty_answer(d):
     assert call(d, {"cmd": "chat", "action": "copy", "text": "  "})["ok"] is False
+
+
+def test_chat_send_counts_as_a_turn(d, monkeypatch):
+    seen = []
+
+    def send(text):
+        seen.append(text)
+        return {"ok": True, "chat": True, "sent": True}
+
+    monkeypatch.setattr(commands.agentchat, "send", send)
+    monkeypatch.setattr(d, "note_turn", lambda: seen.append("turn"))
+
+    assert call(d, {"cmd": "chat", "action": "send", "text": "hi"})["ok"] is True
+    assert seen == ["turn", "hi"]

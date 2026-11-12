@@ -3,6 +3,7 @@ mouth, media holds the mutes the settings ask for, and the two compose by key
 over the user's baseline — which never moves under them."""
 
 import json
+import time
 
 import pytest
 
@@ -311,3 +312,54 @@ def test_voice_on_is_off_while_media_holds_voice(d):
     assert config.config()["muted"]["voice"] is False  # the baseline never moves
     loops.apply_media(d, STOP)
     assert d._voice_on() is True
+
+
+# ------------------------------------------------------------------- the quiet timer
+
+
+def test_rest_is_off_by_default(d):
+    d.set_state("idle")
+    d.last_turn = time.time() - 3600
+
+    d.rest_step(time.time())
+
+    assert d.state == "idle"
+
+
+def test_rest_sleeps_after_the_quiet_spell(d):
+    config.update({"sleep_after": 5})
+    d.set_state("idle")
+    d.last_turn = time.time() - (5 * 60 + 1)
+
+    d.rest_step(time.time())
+
+    assert d.state == "sleeping"
+
+
+def test_rest_waits_for_panels_and_media(d):
+    config.update({"sleep_after": 5})
+    d.set_state("idle")
+    d.last_turn = time.time() - (5 * 60 + 1)
+    d.set_panel("settings", True)
+
+    d.rest_step(time.time())
+    assert d.state == "idle"
+
+    d.set_panel("settings", False)
+    d.media = "music"
+    d.rest_step(time.time())
+    assert d.state == "idle"
+
+    d.media = "none"
+    d.rest_step(time.time())
+    assert d.state == "sleeping"
+
+
+def test_a_turn_wakes_and_restarts_the_clock(d):
+    d.set_state("sleeping")
+    d.last_turn = time.time() - 3600
+
+    d.note_turn()
+
+    assert d.state == "idle"
+    assert time.time() - d.last_turn < 2

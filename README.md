@@ -234,7 +234,7 @@ right-click. A section menu on the left, the active section on the right.
 | Section | What is there |
 | --- | --- |
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (160/210/260/320), eyes follow the pointer (on/off), motion style on/off and calm/bouncy/jelly/rolling/teleport/matrix/particles, and a **demo** button. The styles that would deform Omi are disabled while Omi is the character. |
-| **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), and at-startup visibility. |
+| **Behavior** | Position mode (six, with an explanation), roaming profile (off/calm 60 s/normal 20 s/energetic 8 s), idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), and at-startup visibility. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/soVITS, test, model paths); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out), the workspace folder, and **new session**. |
