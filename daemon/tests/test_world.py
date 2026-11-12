@@ -127,13 +127,22 @@ def test_smart_follow_takes_the_stop_nearest_the_cursor():
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (680, 144)
 
 
-def test_smart_follow_keeps_its_stop_inside_the_hysteresis():
+def test_smart_follow_left_third_stays_on_the_left_column():
     s = window_snap()
-    # The cursor is slightly nearer the top-middle than TL, but TL is still
-    # within HYSTERESIS of the best: stay on TL.
-    cursor = (550, 400)
-    spot = placement.follow(s, BOX, "smart_follow", (144, 400), cursor)
-    assert spot == (144, 400)
+    # The raw nearest stop is the bottom middle, but the cursor is in the left
+    # third: the left column wins.
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (500, 700)) == (144, 560)
+
+
+def test_smart_follow_center_third_uses_the_top_and_bottom_middle():
+    s = window_snap()
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (680, 144)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 780)) == (680, 816)
+
+
+def test_smart_follow_right_third_uses_the_right_column():
+    s = window_snap()
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 500)) == (1216, 480)
 
 
 def test_smart_follow_clamps_its_frame_at_the_screen_edge():
@@ -178,6 +187,25 @@ def test_smart_follow_treats_a_border_gap_as_the_screen_edge():
     spots = placement.candidates(s, BOX, "smart_follow")
     assert (8, 400) in spots
     assert (8, 480) in spots
+
+
+def test_smart_follow_maximized_uses_the_screen_rim_thirds():
+    active = {"address": "c:1", "at": [0, 52], "size": [1920, 1028]}
+    s = snap(active=active, clients=[win("c:1", "A", [0, 52], [1920, 1028])])
+    left = placement.follow(s, BOX, "smart_follow", (8, 446), (200, 400))
+    right = placement.follow(s, BOX, "smart_follow", (8, 446), (1700, 400))
+    assert left == (8, 446)
+    assert right == (1672, 446)
+
+
+def test_smart_follow_left_edge_goes_outside_vertically():
+    # The window is against the left edge: the left perches are clamped inside
+    # it, but there is free space above/below. The left third borrows the top/
+    # bottom middle instead of sitting inside the window.
+    active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 500)) == (292, 816)
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 400)) == (292, 144)
 
 
 def test_smart_follow_horizontal_steering_can_cross_a_neighbouring_window():

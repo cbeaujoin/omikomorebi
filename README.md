@@ -333,7 +333,7 @@ Movement has four layers, and **Idle mood is not one of them**.
 
 | Place | Behaviour |
 | --- | --- |
-| Smart follow | The active window's **outer frame**: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle, clamped to the screen where the window meets an edge (the real edge gap, with an 8 px fixed margin). The frame is the anchor, so it may sit over a neighbouring window. It follows window switches; **when the pointer is inside the active window**, the nearest frame stop steers it. No autonomous roaming; the pointer is the clock. |
+| Smart follow | The active window's **outer frame** (TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle), split into **left/centre/right thirds**: the pointer's third picks that column; the centre picks the top/bottom middle; the nearest stop in the column follows the pointer vertically. Stops outside the active window are preferred, so a left/right side blocked by the screen edge borrows the top/bottom outside instead of sitting inside the window. The frame is the anchor and may sit over a neighbouring window. Follows window switches; no autonomous roaming — the pointer is the clock. |
 | Window corners | The active window's four corners, clockwise **TL → TR → BR → BL**. While **Follow window switches** is on it stays on the followed corner; turn follow off to roam the four corners. |
 | Window perimeter | The active window's eight frame stops, clockwise. While follow is on it stays on the followed stop; turn follow off to walk the frame. |
 | Screen corners | The screen's four corners, clockwise **TL → TR → BR → BL**. Screen-based: window switches never move it. |

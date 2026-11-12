@@ -37,9 +37,12 @@ __all__ = [
     "on_screen",
     "overlap_area",
     "perimeter_waypoints",
+    "horizontal_zone",
+    "overlaps_client",
     "pick_cursor",
     "pick_follow",
     "pick_nearest",
+    "stop_zone",
     "pick_next",
     "screen_corners",
     "usable",
@@ -316,6 +319,53 @@ def pick_follow(
     if current is None:
         return clear[0]
     return min(clear, key=lambda spot: distance(spot, current))
+
+
+def overlaps_client(spot: tuple[int, int], box: int, client: dict) -> bool:
+    """Whether the box overlaps one window's rectangle."""
+    at = client.get("at") or []
+    size = client.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return False
+    return overlap_area(spot, box, [client]) > 0
+
+
+def horizontal_zone(active: dict, cursor: tuple[int, int] | None) -> str | None:
+    """Left, centre or right third of the active window under the cursor."""
+    if cursor is None:
+        return None
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return None
+    wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
+    if not (wx <= cursor[0] <= wx + ww and wy <= cursor[1] <= wy + wh):
+        return None
+    if cursor[0] < wx + ww / 3:
+        return "left"
+    if cursor[0] < wx + 2 * ww / 3:
+        return "center"
+    return "right"
+
+
+def stop_zone(spot: tuple[int, int], active: dict, box: int) -> str:
+    """Which horizontal third of the window a perch belongs to.
+
+    The character's centre is compared with the window's own thirds, so a
+    clamped stop on a screen-edge window keeps the side it was meant for (the
+    left column is still the left column when it sits at x=8).
+    """
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return "center"
+    wx, ww = int(at[0]), int(size[0])
+    centre = spot[0] + box / 2
+    if centre < wx + ww / 3:
+        return "left"
+    if centre < wx + 2 * ww / 3:
+        return "center"
+    return "right"
 
 
 def pick_cursor(

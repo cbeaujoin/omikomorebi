@@ -3,6 +3,23 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.4 — 2026-11-12
+
+Smart follow's thirds and its outside preference.
+
+- The active window is split into **left/centre/right thirds**. The pointer's
+  third picks that column; the centre picks the top/bottom middle; the nearest
+  stop in the column follows the pointer vertically. This stops the character
+  from choosing a middle stop while the pointer is still in an outer third.
+- The character's **centre** is compared with the window's thirds, so a
+  clamped stop on a screen-edge window keeps its intended column (the left
+  column stays left at x=8).
+- Stops **outside** the active window are preferred. A left/right side blocked
+  by the screen edge now borrows the top/bottom middle outside the window
+  instead of sitting inside the window frame; the clamped inside stops are
+  only used when no outside stop exists (e.g. a maximized window, where the
+  frame is the screen rim).
+- Tests: 337.
 ## 0.18.3 — 2026-11-12
 
 Smart follow's horizontal steering and edge gap.

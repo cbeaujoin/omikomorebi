@@ -131,12 +131,35 @@ def follow(
     spots = candidates(snap, box, mode, current)
     if placement.follows_cursor:
         # The active window's frame is the anchor; a neighbouring window does
-        # not block a smart-follow stop (the overlay may sit over it).
-        found = (
-            common.pick_cursor(spots, cursor, current)
-            if cursor is not None
-            else common.pick_nearest(spots, current)
-        )
+        # not block a smart-follow stop (the overlay may sit over it). Prefer
+        # stops outside the active window; the edge-clamped ones are inside it.
+        outside = [
+            spot for spot in spots if not common.overlaps_client(spot, box, active)
+        ]
+        pool = outside or spots
+        if cursor is not None:
+            # Horizontal thirds: left/right thirds use their column; the centre
+            # uses the top/bottom middle. When a side column is blocked by the
+            # screen edge, an outer third borrows the centre top/bottom instead
+            # of sitting inside the window.
+            zone = common.horizontal_zone(active, cursor)
+            if zone is not None:
+                zoned = [
+                    spot
+                    for spot in pool
+                    if common.stop_zone(spot, active, box) == zone
+                ]
+                if not zoned and zone in ("left", "right"):
+                    zoned = [
+                        spot
+                        for spot in pool
+                        if common.stop_zone(spot, active, box) == "center"
+                    ]
+                if zoned:
+                    pool = zoned
+            found = common.pick_cursor(pool, cursor, current)
+        else:
+            found = common.pick_nearest(pool, current)
     else:
         found = common.pick_follow(
             spots,

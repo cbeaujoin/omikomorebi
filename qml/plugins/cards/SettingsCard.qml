@@ -379,7 +379,7 @@ Item {
       return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
     if (mode === "free_placement")
       return "Manual: only you move him."
-    return "The active window's outer frame, clamped to the screen where the window meets an edge. The edge gap is the real gap to the screen (8 px fixed); the frame may sit over a neighbouring window. It follows window switches; when the pointer is inside the active window, the nearest frame stop steers it. The pointer is the clock; no autonomous roaming."
+    return "The active window's outer frame, split into left/centre/right thirds. The pointer's third picks the left or right column; the centre picks the top/bottom middle, and the nearest stop in that column follows the pointer vertically. Where a side is blocked by the screen edge, that third borrows the top/bottom outside the window instead of sitting inside it; stops outside the active window are preferred. It may sit over a neighbouring window. Follows window switches; no autonomous roaming — the pointer is the clock."
   }
 
   readonly property string followHelp: {
