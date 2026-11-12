@@ -555,3 +555,40 @@ def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):
 
 def test_tts_test_acknows_and_never_fails_the_call(d):
     assert call(d, {"cmd": "tts test"}) == {"ok": True}
+
+
+# ----------------------------------------------------------------------- chat
+
+
+def test_chat_cancel_asks_the_agent_to_stop(d, monkeypatch):
+    calls = []
+
+    def interrupt():
+        calls.append(True)
+        return {"ok": True, "chat": True, "cancelled": True}
+
+    monkeypatch.setattr(commands.agentchat, "interrupt", interrupt)
+
+    assert call(d, {"cmd": "chat", "action": "cancel"})["cancelled"] is True
+    assert calls == [True]
+
+
+def test_chat_copy_goes_through_stdin(d, monkeypatch):
+    seen = {}
+
+    def run(argv, **kwargs):
+        seen["argv"] = argv
+        seen["input"] = kwargs.get("input")
+        return None
+
+    monkeypatch.setattr(commands.subprocess, "run", run)
+
+    reply = call(d, {"cmd": "chat", "action": "copy", "text": "a < b & c"})
+
+    assert reply == {"ok": True, "copied": 9}
+    assert seen["argv"] == ["wl-copy"]
+    assert seen["input"] == "a < b & c"
+
+
+def test_chat_copy_refuses_an_empty_answer(d):
+    assert call(d, {"cmd": "chat", "action": "copy", "text": "  "})["ok"] is False

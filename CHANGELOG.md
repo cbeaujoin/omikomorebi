@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.4.0 — 2026-11-12
+
+The chat panel becomes a working conversation: an answer can be copied,
+retried, extended or simplified, and a long run can be stopped.
+
+### Chat
+
+- **Stop.** While the agent works the composer shows a stop button. OpenCode
+  is interrupted through its own session route; a headless agent's process is
+  killed, and the transcript records "Stopped." instead of an empty answer.
+- **Copy.** The last answer goes to the clipboard through the daemon on stdin
+  (never as a command-line argument), with a "copied" confirmation.
+- **Retry, go on, simpler.** Resend the last question, or ask the agent to
+  continue or simplify its last answer.
+
 ## 0.3.1 — 2026-11-12
 
 The character work gets a regression net: geometry, morphs and the mouth are

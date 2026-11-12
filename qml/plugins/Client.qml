@@ -127,6 +127,10 @@ Item {
     return send(JSON.stringify({cmd: "chat", action: "send", text: text}))
   }
   function chatReset() { return send(JSON.stringify({cmd: "chat", action: "reset"})) }
+  function chatCancel() { return send(JSON.stringify({cmd: "chat", action: "cancel"})) }
+  function chatCopy(text) {
+    return send(JSON.stringify({cmd: "chat", action: "copy", text: text}))
+  }
 
   function handleLine(raw) {
     const line = String(raw || "").trim()

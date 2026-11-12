@@ -220,6 +220,12 @@ A reply outside the envelope is shown as plain text. There is no second model
 call either way. **new session** starts a fresh conversation and clears the
 voice turns with it.
 
+Under the transcript, **copy**, **retry**, **go on** and **simpler** act on the
+last answer or question. While the agent works, a **stop** button interrupts
+the run: OpenCode through its own session route, a headless agent by killing
+its process. Copy goes to the clipboard through the daemon on stdin, never as
+a command-line argument.
+
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's

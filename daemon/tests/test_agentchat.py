@@ -21,6 +21,8 @@ def fake_omarchy(monkeypatch):
     monkeypatch.setattr(agents, "default_agent", lambda: "opencode")
     monkeypatch.setattr(agents, "installed", lambda agent_id: True)
     agentchat._BUSY.clear()
+    agentchat._PROCS.clear()
+    agentchat._CANCEL.clear()
     agentchat._CACHE.update({"session": None, "messages": []})
 
 
@@ -148,12 +150,12 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     config.update({"agent": "pi"})
     seen = {}
 
-    def run(argv, cwd=None, **kwargs):
+    def run(argv, cwd=None, *args, **kwargs):
         seen["argv"] = argv
         seen["cwd"] = cwd
         return Finished(stdout="hello from pi\n")
 
-    monkeypatch.setattr(agentchat.subprocess, "run", run)
+    monkeypatch.setattr(agentchat, "_run_command", run)
 
     assert agentchat.send("hi pi")["ok"] is True
     _wait_idle("pi")
@@ -175,11 +177,11 @@ def test_headless_context_replays_the_recent_turns(workspace, monkeypatch):
     config.update({"agent": "claude"})
     prompts = []
 
-    def run(argv, cwd=None, **kwargs):
+    def run(argv, cwd=None, *args, **kwargs):
         prompts.append(argv[-1])
         return Finished(stdout="answer\n")
 
-    monkeypatch.setattr(agentchat.subprocess, "run", run)
+    monkeypatch.setattr(agentchat, "_run_command", run)
     agentchat.send("first")
     _wait_idle("claude")
     agentchat.send("second")
@@ -194,11 +196,11 @@ def test_a_second_message_while_the_agent_works_is_refused(workspace, monkeypatc
     config.update({"agent": "codex"})
     release = threading.Event()
 
-    def run(argv, cwd=None, **kwargs):
+    def run(argv, cwd=None, *args, **kwargs):
         release.wait(2)
         return Finished(stdout="done\n")
 
-    monkeypatch.setattr(agentchat.subprocess, "run", run)
+    monkeypatch.setattr(agentchat, "_run_command", run)
     assert agentchat.send("one")["ok"] is True
     assert agentchat.send("two")["ok"] is False
     release.set()
@@ -208,10 +210,10 @@ def test_a_second_message_while_the_agent_works_is_refused(workspace, monkeypatc
 def test_a_failed_run_still_answers_with_its_error(workspace, monkeypatch):
     config.update({"agent": "pi"})
 
-    def run(argv, cwd=None, **kwargs):
+    def run(argv, cwd=None, *args, **kwargs):
         return Finished(stderr="boom", returncode=2)
 
-    monkeypatch.setattr(agentchat.subprocess, "run", run)
+    monkeypatch.setattr(agentchat, "_run_command", run)
     agentchat.send("hi")
     _wait_idle("pi")
 
@@ -221,7 +223,7 @@ def test_a_failed_run_still_answers_with_its_error(workspace, monkeypatch):
 
 def test_switching_agents_starts_a_fresh_transcript(workspace, monkeypatch):
     monkeypatch.setattr(
-        agentchat.subprocess, "run", lambda argv, cwd=None, **k: Finished(stdout="ok\n")
+        agentchat, "_run_command", lambda argv, cwd=None, *args, **k: Finished(stdout="ok\n")
     )
     config.update({"agent": "pi"})
     agentchat.send("hi")
@@ -305,9 +307,9 @@ def test_opencode_ask_returns_the_new_assistant_turn(workspace, monkeypatch):
 def test_headless_ask_returns_the_thread_reply(workspace, monkeypatch):
     config.update({"agent": "pi"})
     monkeypatch.setattr(
-        agentchat.subprocess,
-        "run",
-        lambda argv, cwd=None, **kwargs: Finished(stdout="pi says hi\n"),
+        agentchat,
+        "_run_command",
+        lambda argv, cwd=None, *args, **kwargs: Finished(stdout="pi says hi\n"),
     )
     monkeypatch.setattr(agentchat, "WAIT_INTERVAL", 0.01)
     reply = agentchat.ask("hello", timeout=2.0)
@@ -330,8 +332,8 @@ def test_ask_without_an_agent_reports_the_fallback(workspace, monkeypatch):
 def test_ask_times_out(workspace, monkeypatch):
     config.update({"agent": "pi"})
     monkeypatch.setattr(
-        agentchat.subprocess, "run",
-        lambda argv, cwd=None, **kwargs: Finished(stdout="late"),
+        agentchat, "_run_command",
+        lambda argv, cwd=None, *args, **kwargs: Finished(stdout="late"),
     )
     monkeypatch.setattr(agentchat, "WAIT_INTERVAL", 0.01)
     monkeypatch.setattr(
@@ -351,8 +353,8 @@ def test_ask_times_out(workspace, monkeypatch):
 def test_ask_can_be_cancelled(workspace, monkeypatch):
     config.update({"agent": "pi"})
     monkeypatch.setattr(
-        agentchat.subprocess, "run",
-        lambda argv, cwd=None, **kwargs: Finished(stdout="late"),
+        agentchat, "_run_command",
+        lambda argv, cwd=None, *args, **kwargs: Finished(stdout="late"),
     )
     monkeypatch.setattr(agentchat, "WAIT_INTERVAL", 0.01)
     monkeypatch.setattr(
@@ -462,3 +464,48 @@ def test_the_agent_name_follows_the_active_character():
     assert agentchat.character_name() == "Ghostmi"
     config.update({"avatar": "omi"})
     assert agentchat.character_name() == "Omi"
+
+
+# ------------------------------------------------------------------- interrupt
+
+
+def test_interrupt_uses_opencodes_own_stop(workspace, monkeypatch):
+    client = FakeOpencode()
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    reply = agentchat.interrupt()
+
+    assert reply == {
+        "ok": True,
+        "chat": True,
+        "cancelled": True,
+        "session": "ses_omi",
+    }
+    stops = [call for call in client.calls if call[0].endswith("/interrupt")]
+    assert stops == [("/api/session/ses_omi/interrupt", {})]
+
+
+def test_interrupt_flags_a_headless_run(workspace):
+    config.update({"agent": "pi"})
+
+    reply = agentchat.interrupt()
+
+    assert reply == {"ok": True, "chat": True, "cancelled": False}
+    assert agentchat._CANCEL["pi"].is_set()
+
+
+def test_interrupt_stops_a_run_left_over_from_another_agent(workspace, monkeypatch):
+    client = FakeOpencode()
+    monkeypatch.setattr(agentchat, "_request", client)
+    stopped = []
+    monkeypatch.setattr(
+        agentchat, "_stop_process", lambda process, grace=0.3: stopped.append(process)
+    )
+    leftover = object()
+    agentchat._PROCS["pi"] = leftover
+
+    reply = agentchat.interrupt()
+
+    assert reply["cancelled"] is True
+    assert stopped == [leftover]
+    assert agentchat._CANCEL["pi"].is_set()

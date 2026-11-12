@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import signal
 import subprocess
 import threading
 import time
@@ -179,7 +180,12 @@ def selected_agent() -> str:
 # A headless run owns its agent for the duration: one message at a time, so
 # two prompts cannot interleave in the transcript.
 _LOCK = threading.Lock()
+# Headless runs are one per agent, killable while they work: the Stop button
+# sets the event and the watcher kills the process. OpenCode is stopped
+# through its own interrupt route instead.
 _BUSY: dict[str, bool] = {}
+_PROCS: dict[str, subprocess.Popen] = {}
+_CANCEL: dict[str, threading.Event] = {}
 
 
 # ------------------------------------------------------------------ the reply
@@ -416,20 +422,82 @@ def _prompt_with_context(state: dict, text: str) -> str:
     )
 
 
+def _run_command(argv, cwd, timeout, process_ready=None):
+    """Run one headless agent command.
+
+    A `subprocess.run` cannot be reached once it starts, so Stop needs the
+    handle while it runs: `process_ready` gets the Popen, and the caller
+    kills it from the watcher. Tests replace this whole function.
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        # One process group: Claude, Codex and the custom commands start
+        # children of their own, and Stop must end those too.
+        start_new_session=True,
+    )
+    if process_ready is not None:
+        process_ready(process)
+    try:
+        out, err = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop_process(process, grace=0.3)
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(argv, process.returncode, out, err)
+
+
+def _stop_process(process, grace: float = 0.3) -> None:
+    """Stop a headless run and everything it started.
+
+    SIGTERM first, so an agent can write its own state; SIGKILL the group if
+    it is still there after the grace. A process that already exited is fine.
+    """
+    def send(sig: int) -> None:
+        try:
+            os.killpg(os.getpgid(process.pid), sig)
+        except OSError:
+            try:
+                process.send_signal(sig)
+            except OSError:
+                pass
+
+    send(signal.SIGTERM)
+    if grace and process.poll() is None:
+        deadline = time.time() + grace
+        while process.poll() is None and time.time() < deadline:
+            time.sleep(0.05)
+        if process.poll() is None:
+            send(signal.SIGKILL)
+
+
 def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     output = ""
+    cancel = _CANCEL.setdefault(agent_id, threading.Event())
+    cancel.clear()
+
+    def started(process) -> None:
+        _PROCS[agent_id] = process
+
+        def watch() -> None:
+            while process.poll() is None:
+                if cancel.is_set():
+                    _stop_process(process)
+                    return
+                time.sleep(0.1)
+
+        threading.Thread(target=watch, name="omi-chat-watch", daemon=True).start()
+
     try:
         state = _load()
         prompt = _prompt_with_context(state, text)
         spec = agents.headless(agent_id) or ()
         argv = [part.replace("{prompt}", prompt) for part in spec]
-        result = subprocess.run(
-            argv,
-            cwd=str(directory),
-            capture_output=True,
-            text=True,
-            timeout=RUN_TIMEOUT,
-        )
+        result = _run_command(argv, str(directory), RUN_TIMEOUT, started)
         output = (result.stdout or "").strip()
         if not output:
             output = (result.stderr or "").strip()
@@ -441,6 +509,11 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         output = f"cannot run {agents.name(agent_id)}: {error}"
     except Exception as error:  # noqa: BLE001 - an answer always lands
         output = f"{agents.name(agent_id)} failed: {error}"
+    finally:
+        _PROCS.pop(agent_id, None)
+
+    if cancel.is_set() and not output.strip():
+        output = "Stopped."
 
     with _LOCK:
         state = _load()
@@ -534,6 +607,45 @@ def send(text: str) -> dict:
         return _local_send(agent_id, text)
     except RuntimeError as error:
         return {"ok": False, "chat": True, "error": str(error)}
+
+
+def interrupt() -> dict:
+    """Stop the current chat turn, whichever agent is running it.
+
+    A headless run can outlive a switch in Settings, so every live process is
+    stopped first; only then is the selected agent's own stop used.
+    """
+    stopped = False
+    with _LOCK:
+        running = list(_PROCS.items())
+    for running_id, process in running:
+        cancel = _CANCEL.setdefault(running_id, threading.Event())
+        cancel.set()
+        _stop_process(process)
+        stopped = True
+
+    agent_id = selected_agent()
+    problem = _unsupported(agent_id)
+    if problem:
+        if stopped:
+            return {"ok": True, "chat": True, "cancelled": True}
+        return {"ok": False, "chat": True, "error": problem}
+
+    if agent_id == "opencode":
+        try:
+            session_id, _ = _opencode_session(agent_dir())
+            # OpenCode's own stop: the session keeps its partial answer and
+            # the transcript reconciles on the next poll.
+            _request(f"/api/session/{session_id}/interrupt", {})
+            return {"ok": True, "chat": True, "cancelled": True, "session": session_id}
+        except RuntimeError as error:
+            return {"ok": False, "chat": True, "error": str(error)}
+
+    # Nothing is running yet (the thread may be about to start): flag it so
+    # the watcher stops it on its first check.
+    cancel = _CANCEL.setdefault(agent_id, threading.Event())
+    cancel.set()
+    return {"ok": True, "chat": True, "cancelled": stopped}
 
 
 def _new_id() -> str:

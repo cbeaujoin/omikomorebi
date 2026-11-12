@@ -28,6 +28,8 @@ Item {
   signal closeRequested()
   signal refresh()
   signal voiceRequested()
+  signal cancelRequested()
+  signal copyRequested(string text)
 
   readonly property var messages: chat && chat.messages ? chat.messages : []
   readonly property string sessionTitle: chat && chat.session && chat.session.title
@@ -35,6 +37,39 @@ Item {
   readonly property string agentName: chat && chat.session && chat.session.agent
     ? String(chat.session.agent) : ""
   readonly property bool busy: chat && chat.busy === true
+
+  // The two ends of the conversation, for the action row: retry the last
+  // question, or copy/continue the last answer.
+  readonly property string lastUser: {
+    for (var i = root.messages.length - 1; i >= 0; i--) {
+      var message = root.messages[i]
+      if (message && message.role === "user" && String(message.text || "") !== "")
+        return String(message.text)
+    }
+    return ""
+  }
+  readonly property string lastAssistant: {
+    for (var j = root.messages.length - 1; j >= 0; j--) {
+      var answer = root.messages[j]
+      if (answer && answer.role === "assistant" && String(answer.text || "") !== "")
+        return String(answer.text)
+    }
+    return ""
+  }
+  property bool copied: false
+
+  function copyLast() {
+    if (root.lastAssistant === "") return
+    root.copyRequested(root.lastAssistant)
+    root.copied = true
+    copiedTimer.restart()
+  }
+
+  Timer {
+    id: copiedTimer
+    interval: 1500
+    onTriggered: root.copied = false
+  }
   readonly property bool voiceBlocked:
     root.busy || root.state === "listening" || root.state === "transcribing" ||
     root.state === "thinking" || root.state === "speaking"
@@ -60,6 +95,40 @@ Item {
   onChatChanged: Qt.callLater(root.scrollToEnd)
   onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
   onMessagesChanged: Qt.callLater(root.scrollToEnd)
+
+  // A small text action: copy, retry, or one of the follow-ups. `on` is the
+  // enabled state; a disabled action stays visible so the row does not jump.
+  component TinyButton: Rectangle {
+    id: button
+    property string label: ""
+    property bool on: true
+    property color ink: "#cacccc"
+    signal clicked()
+
+    width: textItem.implicitWidth + 14
+    height: 18
+    radius: 4
+    color: button.on ? Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.07)
+                     : "transparent"
+    border.width: 1
+    border.color: Qt.rgba(button.ink.r, button.ink.g, button.ink.b,
+                          button.on ? 0.22 : 0.08)
+
+    Text {
+      id: textItem
+      anchors.centerIn: parent
+      text: button.label
+      color: button.on ? button.ink
+                       : Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.28)
+      font.pixelSize: 9
+    }
+    MouseArea {
+      anchors.fill: parent
+      enabled: button.on
+      cursorShape: Qt.PointingHandCursor
+      onClicked: button.clicked()
+    }
+  }
 
   // The expanded bubble: same rounded surface, same ink accent. It grows
   // from the bubble's spot rather than appearing as an unrelated panel.
@@ -147,7 +216,7 @@ Item {
       anchors.topMargin: 6
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.bottom: inputBar.top
+      anchors.bottom: actions.top
       anchors.margins: 12
       clip: true
       spacing: 6
@@ -202,6 +271,45 @@ Item {
       }
     }
 
+    // The answer actions: copy it, ask the last question again, or continue.
+    // They sit above the input so the conversation keeps its full height.
+    Row {
+      id: actions
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: 12
+      anchors.rightMargin: 12
+      anchors.bottom: inputBar.top
+      anchors.bottomMargin: 6
+      height: 18
+      spacing: 6
+
+      TinyButton {
+        label: root.copied ? "copied" : "copy"
+        on: root.lastAssistant !== ""
+        ink: root.foreground
+        onClicked: root.copyLast()
+      }
+      TinyButton {
+        label: "retry"
+        on: root.lastUser !== "" && !root.busy
+        ink: root.foreground
+        onClicked: root.send(root.lastUser)
+      }
+      TinyButton {
+        label: "go on"
+        on: root.lastAssistant !== "" && !root.busy
+        ink: root.foreground
+        onClicked: root.send("Go on.")
+      }
+      TinyButton {
+        label: "simpler"
+        on: root.lastAssistant !== "" && !root.busy
+        ink: root.foreground
+        onClicked: root.send("Explain that more simply, in a few sentences.")
+      }
+    }
+
     // ----------------------------------------------------------------- input
     Rectangle {
       id: inputBar
@@ -238,7 +346,7 @@ Item {
       // conversation. Disabled while the agent works or listening is muted.
       Rectangle {
         id: micBtn
-        anchors.right: sendBtn.left
+        anchors.right: root.busy ? stopBtn.left : sendBtn.left
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         width: 34
@@ -265,6 +373,33 @@ Item {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
           onClicked: root.voiceRequested()
+        }
+      }
+
+      // Stop the running turn. OpenCode is interrupted through its own route;
+      // a headless agent is killed. It only appears while the agent works.
+      Rectangle {
+        id: stopBtn
+        anchors.right: sendBtn.left
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        width: 44
+        height: 30
+        radius: 6
+        visible: root.busy
+        color: Qt.rgba(0.97, 0.46, 0.56, 0.14)
+        border.width: 1
+        border.color: "#f7768e"
+        Text {
+          anchors.centerIn: parent
+          text: "stop"
+          color: "#f7768e"
+          font.pixelSize: 10
+        }
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.cancelRequested()
         }
       }
 

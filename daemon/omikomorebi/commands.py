@@ -143,9 +143,29 @@ def _chat(daemon, message: dict) -> dict:
         return agentchat.send(str(message.get("text") or ""))
     if action == "reset":
         return agentchat.reset()
+    if action == "cancel":
+        return agentchat.interrupt()
+    if action == "copy":
+        return _copy(str(message.get("text") or ""))
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )
+
+
+def _copy(text: str) -> dict:
+    """Put text on the clipboard through stdin.
+
+    Never as an argument: every user on the machine can list a process's
+    command line. Capped like the transcript itself.
+    """
+    text = text[:20000]
+    if not text.strip():
+        return {"ok": False, "error": "nothing to copy"}
+    try:
+        subprocess.run(["wl-copy"], input=text, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, "copied": len(text)}
 
 
 def _clear(daemon, message: dict) -> dict:

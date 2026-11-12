@@ -933,6 +933,11 @@ Item {
         client.chatSend(text)
         chatPoll.restart()
       }
+      onCancelRequested: {
+        client.chatCancel()
+        chatPoll.restart()
+      }
+      onCopyRequested: function (text) { client.chatCopy(text) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
       onCloseRequested: root.closeChat()
       onRefresh: client.chatHistory()
