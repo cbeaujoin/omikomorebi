@@ -796,6 +796,8 @@ Item {
             root.applySize(Math.round(root.omiSize / 10) * 10)
           } else {
             root.menuOpen = !root.menuOpen
+            // Fresh config for the rows: the voice ones follow tts/always.
+            if (root.menuOpen) client.requestConfig()
           }
           resizing = false
         } else if (mouse.button === Qt.MiddleButton) {
@@ -934,11 +936,6 @@ Item {
   // The rows and their actions are decided here (the controller knows the
   // client's state and the open/close functions); the window itself is the
   // pure view OmiMenu.
-  // Each open re-reads the config so the voice rows match the settings card.
-  onMenuOpenChanged: {
-    if (root.menuOpen) client.requestConfig()
-  }
-
   OmiMenu {
     id: menu
     open: root.menuOpen

@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.18 — 2026-11-12
+
+The menu's config refresh lives on the right-click now.
+
+- Asking for a fresh config when the menu opens moved from a root-level
+  `onMenuOpenChanged` handler to the right-click branch that toggles
+  `menuOpen`. Quickshell logged the handler as "Property value set multiple
+  times" on load; the behaviour is the same.
+- `mise run install` restarts the shell, which closes the overlay: after an
+  install, summon it back with `omikomorebi-ctl show` (or the bar widget).
+
+Tests: 353.
 ## 0.18.17 — 2026-11-12
 
 The right-click menu: covered background and a grouped order.
