@@ -152,9 +152,28 @@ def test_window_corners_follow_always_goes_to_tl():
 
 def test_window_perimeter_is_the_eight_stop_frame():
     s = window_snap()
-    assert placement.candidates(s, BOX, "window_perimeter") == common.window_frame(
-        window(), BOX
+    assert placement.candidates(
+        s, BOX, "window_perimeter"
+    ) == common.clamped_window_frame(
+        window(), BOX, 0, 0, 1920, 1080
     )
+
+
+def test_window_perimeter_clamps_at_the_screen_edge():
+    # A window against the left edge has no outside left stops; they are clamped
+    # inside at the screen edge, and the ring keeps all eight.
+    active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
+    s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
+    assert placement.candidates(s, BOX, "window_perimeter") == [
+        (8, 400),
+        (292, 144),
+        (828, 400),
+        (828, 480),
+        (828, 560),
+        (292, 816),
+        (8, 560),
+        (8, 480),
+    ]
 
 
 def test_screen_corners_are_four_stops_clockwise():
@@ -388,10 +407,10 @@ def test_smart_follow_follows_a_window_change_with_the_cursor_outside():
     assert move.reason == "follow:window"
 
 
-def test_window_perimeter_follow_takes_the_nearest_stop():
+def test_window_perimeter_follow_always_goes_to_tl():
     s = window_snap()
-    assert placement.follow(s, BOX, "window_perimeter", (1216, 560)) == (1216, 560)
-    assert placement.follow(s, BOX, "window_perimeter", (100, 100)) == (144, 400)
+    for current in ((1216, 560), (680, 816), (100, 100)):
+        assert placement.follow(s, BOX, "window_perimeter", current) == (144, 400)
 
 
 def test_screen_corners_follow_takes_the_nearest_corner():
@@ -573,16 +592,33 @@ def test_the_dwell_roams_to_the_next_stop():
     assert move.spot == (840, 60)
 
 
-def test_window_perimeter_stays_put_while_following():
+def test_window_perimeter_roams_while_following():
     m = primed(spot=(144, 400))
     s = window_snap()
-    # Follow is on: the perimeter does not roam.
-    assert m.decide(s, settings(), 1e9, True) is None
-    # Follow off: it roams the frame again.
+    # Follow is on: the perimeter still roams the current active window.
+    move = m.decide(s, settings(), 1e9, True)
+    assert move is not None
+    assert move.reason == "roam"
+    assert move.spot == (680, 144)
+    # Follow off: it roams the frame too.
     m._move_at = 0.0
     move = m.decide(s, settings(follow_active=False), 1e9, True)
     assert move is not None
     assert move.reason == "roam"
+
+
+def test_a_window_switch_follows_window_perimeter_to_tl_then_roams():
+    m = primed(mode="window_perimeter", spot=(680, 816), active="")
+    s = window_snap()
+    move = m.decide(s, settings(position_mode="window_perimeter"), 100.0, True)
+    assert move is not None
+    assert move.reason == "follow:window"
+    assert move.spot == (144, 400)
+    # Next dwell: the frame walk continues on the new active window.
+    move = m.decide(s, settings(position_mode="window_perimeter"), 1e9, True)
+    assert move is not None
+    assert move.reason == "roam"
+    assert move.spot == (680, 144)
 
 
 def test_window_corners_roam_while_following():

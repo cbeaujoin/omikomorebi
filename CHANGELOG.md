@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.12 — 2026-11-12
+
+Window perimeter: frame stops, follow TL, roam while following.
+
+- The eight stops now come from `clamped_window_frame`: each is used outside
+  the window when it fits on the screen and clamped inside at the screen edge
+  otherwise. Before, an off-screen stop was simply dropped, which could break
+  the walk at an edge.
+- A window switch **follows to TL** — previously the nearest stop.
+- Roaming steps **TL → top-middle → TR → right-middle → BR → bottom-middle →
+  BL → left-middle** on the current active window, **even while Follow window
+  switches is on**. `roaming.py` no longer suppresses any place.
+- The roam uses `pick_next_any`: the ring is walked in order, without jumping
+  over a stop that a neighbouring window touches.
+- The corners stay the plain frame corners here (no weighted corner pair).
+- Placement README gains a window-perimeter section; Movement and wizard help,
+  the README table and the Roaming notes follow.
+
+Tests: 351.
 ## 0.18.11 — 2026-11-12
 
 Window corners: outside the window is a hard rule.

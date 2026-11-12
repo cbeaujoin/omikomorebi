@@ -329,9 +329,8 @@ Item {
   function placementRoams(mode) {
     const id = String(mode)
     if (["free_placement", "smart_follow"].indexOf(id) >= 0) return false
-    // Window corners roams the active window even while following; only the
-    // window perimeter stays on the followed stop.
-    if (id === "window_perimeter" && root.cfg("follow_active", true) === true) return false
+    // Window corners and window perimeter both roam the current active window
+    // even while Follow window switches is on.
     return true
   }
 
@@ -371,7 +370,7 @@ Item {
     if (mode === "window_corners")
       return "The active window's four corners, clockwise (TL → TR → BR → BL). At each corner there are two outside choices (side-aligned or edge-aligned); a spot outside the active window always wins, then the one with less overlap and more free gap. A clamped-inside spot is used only when both choices are inside (a full-height window at the screen edge). A window switch follows to TL, then roaming steps through the four corners of the current active window — even while Follow window switches is on."
     if (mode === "window_perimeter")
-      return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Follows re-anchor to the nearest stop; roaming walks the frame."
+      return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each stop is used outside the window when it fits on the screen, clamped inside at the screen edge otherwise. A window switch follows to TL, then roaming walks the frame of the current active window — even while Follow window switches is on."
     if (mode === "screen_corners")
       return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; roaming walks the corners."
     if (mode === "screen_perimeter")
@@ -1161,9 +1160,7 @@ Item {
           font.pixelSize: 10
           text: root.placementMode === "smart_follow"
             ? "Cursor-steered: the pointer moves it inside the active window; there is no clock."
-            : (root.placementMode === "free_placement"
-              ? "Manual: only you move him; there is no second spot."
-              : "Follow window switches is on: this window place stays on the followed stop. Turn it off to roam.")
+            : "Manual: only you move him; there is no second spot."
         }
 
         Section { text: "How it moves"; objectName: "sec-transit"; width: parent.width }

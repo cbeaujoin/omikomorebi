@@ -2,7 +2,9 @@
 
 The eight stops are the corners and edge midpoints around the window, walked
 clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle.
-Follows re-anchor to the nearest stop; roaming steps to the next one.
+Each is used outside the window when it fits on the screen and clamped inside
+at the screen edge when it does not. A follow lands on TL; roaming walks the
+ring on the current active window, including while Follow window switches is on.
 """
 
 from __future__ import annotations
@@ -24,4 +26,5 @@ def candidates(
     others: list[dict],
     current: tuple[int, int] | None = None,
 ) -> list[tuple[int, int]]:
-    return common.window_frame(active, box)
+    # `current` is unused: the eight stops depend on the world alone.
+    return common.clamped_window_frame(active, box, mx, my, mw, mh)

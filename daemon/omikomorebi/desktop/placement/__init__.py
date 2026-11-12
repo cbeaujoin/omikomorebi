@@ -44,8 +44,8 @@ class Placement:
     def follow_policy(self) -> str:
         if self.follows_cursor:
             return "cursor"
-        if self.id == "window_corners":
-            return "ordered"   # follow always returns the first corner (TL)
+        if self.id in ("window_corners", "window_perimeter"):
+            return "ordered"   # follow always goes to the first stop (TL)
         return "nearest"
 
 
@@ -227,8 +227,8 @@ def follow(
             else:
                 found = common.pick_nearest(pool, current)
     elif placement.follow_policy == "ordered":
-        # Window corners: a follow always goes to TL. The chosen TL already
-        # carries the overlap/free corner weight, so no window filter here.
+        # Window corners/perimeter: a follow always goes to TL. The chosen TL
+        # already carries the placement's own choice, so no window filter here.
         found = spots[0] if spots else None
     else:
         found = common.pick_follow(
@@ -268,9 +268,9 @@ def next(
         return None
     _, others, mx, my, mw, mh, active_address = world
     spots = candidates(snap, box, mode, current)
-    if mode == "window_corners":
-        # The four chosen corners are the stops; step to the next one even
-        # when a neighbouring window touches it (the corner weight chose it).
+    if mode in ("window_corners", "window_perimeter"):
+        # The chosen corners/frame stops are the ring; step to the next one even
+        # when a neighbouring window touches it (the placement chose it).
         found = common.pick_next_any(spots, current)
     else:
         found = common.pick_next(

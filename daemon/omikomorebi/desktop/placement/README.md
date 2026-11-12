@@ -51,18 +51,18 @@ it can work over a neighbouring window when the frame position is there.
 |---|---|---|---|---|
 | Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair |
 | Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
-| Window perimeter | yes | no | yes (not while follow is on) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
+| Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes | TL → TR → BR → BL |
 | Screen perimeter | no | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
 
-- **Window perimeter** walks the active window's frame; it stays on the
-  followed stop while `follow_active` is on (turn it off to walk the frame).
+- **Window perimeter** walks the active window's frame (see below). A follow
+  always goes to **TL**; roaming steps the eight stops clockwise on the current
+  active window **even while `follow_active` is on**.
 - **Window corners** is the frame's four-corner subset but chooses one weighted
-  spot per corner (see below). A follow always goes to **TL**; roaming steps
-  TL → TR → BR → BL on the current active window **even while
-  `follow_active` is on**. `roaming.py` only suppresses the perimeter now.
+  spot per corner. A follow always goes to **TL**; roaming steps
+  TL → TR → BR → BL on the current active window, also while following.
 - **Screen corners/perimeter** are screen-anchored: a window switch can never
   move them. A monitor change still re-places every place.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
@@ -167,19 +167,37 @@ the corner's slot, so the order stays TL → TR → BR → BL.
 - The dispatcher keeps only on-screen spots, so every chosen corner is
   reachable.
 
+## Window perimeter in detail
+
+The eight stops are the active window's frame, clockwise from TL: TL,
+top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. They come from
+`common.clamped_window_frame`, so each stop is used **outside** the window when
+it fits on the screen and **clamped inside** at the screen edge when it does
+not. The corners stay the plain frame corners here (no weighted corner pair);
+only the outside/clamped rule applies, and a clamped stop that coincides with
+another is dropped by the dispatcher's dedupe.
+
+- **Follow** (`follow_policy == "ordered"`): always the first stop, **TL**.
+- **Roam** (`placement.next`): `pick_next_any` steps the ring clockwise,
+  wrapping, without the "avoid other windows" clear filter — every stop of the
+  frame is visited in order. This happens while `follow_active` is on too.
+- The stops do not depend on the current spot, so the ring is stable for a
+  given world.
+
 ## Shared geometry: `common.py`
 
 - `window_frame(active, box)` — the eight outside perches, clockwise from TL:
   TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
   sits `PERCH` (16 px) outside the frame.
-- `clamped_window_frame(...)` — smart follow's frame: each of those eight is
-  clamped to the screen (`EDGE`/`BAR`) when its outside position does not fit.
+- `clamped_window_frame(...)` — smart follow and window perimeter's frame: each
+  of those eight is clamped to the screen (`EDGE`/`BAR`) when its outside
+  position does not fit.
 - `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
   corner, clamped to the screen.
 - `corner_side(current, ...)` / `side_middle(side, ...)` — the diagonal-to-
   centre adjustment (BL/TL → ML, BR/TR → MR).
-- `pick_next_any(candidates, current)` — window corners' roam step: the next
-  candidate in order, wrapping, with no window clear filter.
+- `pick_next_any(candidates, current)` — window corners/perimeter roam step:
+  the next candidate in order, wrapping, with no window clear filter.
 - `window_corners(active, box)` — the four corner perches from the raw frame.
 - `screen_corners(...)` / `perimeter_waypoints(...)` — the screen stops.
 - `horizontal_zone` / `vertical_zone` — the pointer's cell in the 3×3.
