@@ -142,7 +142,10 @@ def test_smart_follow_center_third_uses_the_top_and_bottom_middle():
 
 def test_smart_follow_right_third_uses_the_right_column():
     s = window_snap()
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 500)) == (1216, 480)
+    # Top, centre and bottom rows of the right third.
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 450)) == (1216, 400)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 600)) == (1216, 480)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 750)) == (1216, 560)
 
 
 def test_smart_follow_clamps_its_frame_at_the_screen_edge():
@@ -204,13 +207,13 @@ def test_smart_follow_left_edge_goes_outside_vertically():
     # bottom middle instead of sitting inside the window.
     active = {"address": "c:1", "at": [12, 400], "size": [800, 400]}
     s = snap(active=active, clients=[win("c:1", "A", [12, 400], [800, 400])])
-    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 500)) == (292, 816)
-    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 400)) == (292, 144)
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 450)) == (292, 144)
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (100, 750)) == (292, 816)
 
 
-def test_smart_follow_horizontal_steering_can_cross_a_neighbouring_window():
-    # The browser covers the right perches. Smart follow's frame is the anchor,
-    # so the right stop is still reachable; the other places would avoid it.
+def test_smart_follow_prefers_free_space_over_a_neighbouring_window():
+    # The browser covers the right perches; the bottom middle is still free, so
+    # the character uses the free space instead of sitting over the browser.
     active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
     s = snap(
         active=active,
@@ -219,7 +222,7 @@ def test_smart_follow_horizontal_steering_can_cross_a_neighbouring_window():
             win("c:2", "B", [1200, 400], [400, 400]),
         ],
     )
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (1216, 560)
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (680, 816)
 
 
 def test_smart_follow_edge_gap_is_the_screen_margin_not_the_window_size():
@@ -229,6 +232,81 @@ def test_smart_follow_edge_gap_is_the_screen_margin_not_the_window_size():
     s = snap(active=active, clients=[win("c:1", "A", [20, 400], [800, 400])])
     spots = placement.candidates(s, BOX, "smart_follow")
     assert (8, 400) not in spots
+
+
+def test_smart_follow_uses_the_inside_frame_when_nothing_free_exists():
+    # A left-edge, full-height window with a neighbour filling the rest. The
+    # left perches are clamped inside it; there is no free frame stop, gap or
+    # outside space, so inside is the accepted fallback.
+    active = {"address": "c:1", "at": [0, 52], "size": [600, 1028]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [0, 52], [600, 1028]),
+            win("c:2", "B", [600, 52], [1320, 1028]),
+        ],
+    )
+    assert placement.follow(s, BOX, "smart_follow", (8, 446), (100, 600)) == (8, 446)
+
+
+def test_smart_follow_uses_a_free_gap_before_the_inside_frame():
+    # The active frame has no free stop, but there is a 400 px free gap to the
+    # right. Whitespace-style free space wins over sitting inside the window.
+    active = {"address": "c:1", "at": [0, 52], "size": [600, 1028]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [0, 52], [600, 1028]),
+            win("c:2", "B", [600, 52], [600, 1028]),
+            win("c:3", "C", [1600, 52], [320, 1028]),
+        ],
+    )
+    assert placement.follow(s, BOX, "smart_follow", (8, 446), (100, 600)) == (1200, 600)
+
+
+def test_smart_follow_uses_over_a_neighbour_only_as_a_last_resort():
+    # The active window is surrounded by four windows; no free frame stop, gap
+    # or clamped inside stop exists. The frame over a neighbour is the only
+    # candidate.
+    active = {"address": "c:1", "at": [400, 400], "size": [800, 400]}
+    s = snap(
+        active=active,
+        clients=[
+            win("c:1", "A", [400, 400], [800, 400]),
+            win("c:2", "L", [0, 0], [400, 1080]),
+            win("c:3", "R", [1200, 0], [720, 1080]),
+            win("c:4", "T", [400, 0], [800, 400]),
+            win("c:5", "B", [400, 800], [800, 280]),
+        ],
+    )
+    assert placement.follow(s, BOX, "smart_follow", (144, 480), (500, 600)) == (144, 480)
+
+
+def test_smart_follow_center_cell_stays_put():
+    s = window_snap()
+    current = (144, 480)  # left middle
+    # The centre cell has no stop: keep the current spot while the pointer
+    # stays in it.
+    assert placement.follow(s, BOX, "smart_follow", current, (800, 600)) == current
+
+
+def test_smart_follow_center_cell_uses_the_nearest_side_when_forced():
+    s = window_snap()
+    # A first placement or a window/monitor change has no current to keep; the
+    # centre cell borrows the nearest of the four side middles (B here).
+    assert placement.follow(
+        s, BOX, "smart_follow", (144, 480), (800, 600), reanchor=True
+    ) == (680, 816)
+
+
+def test_smart_follow_center_cell_does_not_move_a_steady_character():
+    m = primed(mode="smart_follow", active="c:1", spot=(144, 480))
+    m._cursor_target = (144, 480)
+    m._cursor = (800, 600)
+    assert m.decide(
+        window_snap(), settings(position_mode="smart_follow"), 100.0, True,
+        cursor=(800, 600),
+    ) is None
 
 
 def test_smart_follow_does_not_steer_from_outside_the_active_window():

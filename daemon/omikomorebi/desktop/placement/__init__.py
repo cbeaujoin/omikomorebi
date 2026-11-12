@@ -121,6 +121,7 @@ def follow(
     mode: str = "smart_follow",
     current: tuple[int, int] | None = None,
     cursor: tuple[int, int] | None = None,
+    reanchor: bool = False,
 ) -> tuple[int, int] | None:
     """The spot for a reactive follow, or the floor fallback."""
     world = _world(snap)
@@ -130,33 +131,103 @@ def follow(
     placement = get(mode)
     spots = candidates(snap, box, mode, current)
     if placement.follows_cursor:
+        # The centre cell of the 3 x 3 grid has no frame stop. It is a dead
+        # zone: stay where we are until the pointer enters another cell. A
+        # window/monitor change (reanchor) still moves us, and a first
+        # placement falls through to the nearest side middle.
+        zone = common.horizontal_zone(active, cursor)
+        row = common.vertical_zone(active, cursor)
+        if (
+            cursor is not None
+            and current is not None
+            and not reanchor
+            and zone == "center"
+            and row == "center"
+        ):
+            return current
+
         # The active window's frame is the anchor; a neighbouring window does
         # not block a smart-follow stop (the overlay may sit over it). Prefer
         # stops outside the active window; the edge-clamped ones are inside it.
-        outside = [
-            spot for spot in spots if not common.overlaps_client(spot, box, active)
+        gaps = whitespace.candidates(
+            active, box, mx, my, mw, mh, others, cursor or current
+        )
+
+        # Priority: a free frame stop (outside every window) first, then the
+        # free gaps (whitespace-style parking), then the frame stops clamped
+        # inside the active window, then stops that sit over a neighbouring
+        # window. A left-edge window with no free space above/below can still
+        # be shown inside its own frame, but never before real free space.
+        frame_free = [
+            spot
+            for spot in spots
+            if common.overlap_area(spot, box, others) == 0
         ]
-        pool = outside or spots
-        if cursor is not None:
-            # Horizontal thirds: left/right thirds use their column; the centre
-            # uses the top/bottom middle. When a side column is blocked by the
-            # screen edge, an outer third borrows the centre top/bottom instead
-            # of sitting inside the window.
+        inside = [
+            spot for spot in spots if common.overlaps_client(spot, box, active)
+        ]
+        over_other = [
+            spot
+            for spot in spots
+            if not common.overlaps_client(spot, box, active)
+            and common.overlap_area(spot, box, others) > 0
+        ]
+
+        def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:
+            """Keep the pointer's cell in the 3 x 3 grid.
+
+            The centre cell has no frame stop; it borrows the nearest of the
+            four side middles (its column's top/bottom and its row's left/
+            right) instead.
+            """
+            if cursor is None:
+                return pool
+            original = pool
             zone = common.horizontal_zone(active, cursor)
             if zone is not None:
-                zoned = [
+                column = [
                     spot
                     for spot in pool
                     if common.stop_zone(spot, active, box) == zone
                 ]
-                if not zoned and zone in ("left", "right"):
-                    zoned = [
+                if not column and zone in ("left", "right"):
+                    column = [
                         spot
                         for spot in pool
                         if common.stop_zone(spot, active, box) == "center"
                     ]
-                if zoned:
-                    pool = zoned
+                if column:
+                    pool = column
+            row = common.vertical_zone(active, cursor)
+            if row is not None:
+                rows = [
+                    spot
+                    for spot in pool
+                    if common.stop_row(spot, active, box) == row
+                ]
+                if rows:
+                    pool = rows
+                elif zone == "center" and row == "center":
+                    pool = [
+                        spot
+                        for spot in original
+                        if common.stop_zone(spot, active, box) == "center"
+                        or common.stop_row(spot, active, box) == "center"
+                    ]
+            return pool
+
+        if frame_free:
+            pool = narrow(frame_free)
+        elif gaps:
+            pool = gaps
+        elif inside:
+            pool = narrow(inside)
+        elif over_other:
+            pool = narrow(over_other)
+        else:
+            pool = narrow(spots)
+
+        if cursor is not None:
             found = common.pick_cursor(pool, cursor, current)
         else:
             found = common.pick_nearest(pool, current)

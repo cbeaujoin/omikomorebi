@@ -469,9 +469,9 @@ Item {
         }
         Help {
           text: "Smart follow sits on the active window's outer frame, following "
-                + "window switches; inside the window its left/centre/right third "
-                + "picks the column, and stops outside the window are preferred. "
-                + "Window perimeter walks that frame "
+                + "window switches; inside the window a 3×3 grid picks the stop, "
+                + "the centre cell keeps the current spot, and free space or a free "
+                + "gap is preferred over the inside frame. Window perimeter walks that frame "
                 + "clockwise; window corners walks its four corners; screen "
                 + "corners and perimeter walk the screen's rim; whitespace parks "
                 + "in the gaps; manual never moves unless you move me."

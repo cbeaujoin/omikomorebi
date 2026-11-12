@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.5 — 2026-11-12
+
+Smart follow, the 3×3 grid and free space.
+
+- The active window is split into **nine cells** (three vertical columns and
+  three horizontal rows). The pointer's cell picks the stop; the character's
+  centre is compared with the thirds, so clamped edge stops keep their intended
+  column and row.
+- The **centre cell is a dead zone**: with no frame stop there, the character
+  stays put until the pointer enters another cell. A window/monitor change
+  still re-anchors, and a first placement borrows the nearest side middle.
+- Candidate priority is now: **free frame stop** outside every window → **free
+  gap** between windows (whitespace-style parking) → the clamped stop **inside**
+  the active frame → a stop **over a neighbouring** window. A left-edge window
+  uses free space above/below when it exists; a free gap wins over sitting
+  inside the frame; over-a-neighbour is the last resort.
+- Smart follow may still cross a neighbouring window when that is the only
+  candidate; the other places keep their window avoidance.
+
+Tests: 343.
 ## 0.18.4 — 2026-11-12
 
 Smart follow's thirds and its outside preference.

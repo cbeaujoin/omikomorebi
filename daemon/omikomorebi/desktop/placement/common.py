@@ -38,6 +38,8 @@ __all__ = [
     "overlap_area",
     "perimeter_waypoints",
     "horizontal_zone",
+    "stop_row",
+    "vertical_zone",
     "overlaps_client",
     "pick_cursor",
     "pick_follow",
@@ -366,6 +368,39 @@ def stop_zone(spot: tuple[int, int], active: dict, box: int) -> str:
     if centre < wx + 2 * ww / 3:
         return "center"
     return "right"
+
+
+def vertical_zone(active: dict, cursor: tuple[int, int] | None) -> str | None:
+    """Top, centre or bottom third of the active window under the cursor."""
+    if cursor is None:
+        return None
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return None
+    wx, wy, ww, wh = int(at[0]), int(at[1]), int(size[0]), int(size[1])
+    if not (wx <= cursor[0] <= wx + ww and wy <= cursor[1] <= wy + wh):
+        return None
+    if cursor[1] < wy + wh / 3:
+        return "top"
+    if cursor[1] < wy + 2 * wh / 3:
+        return "center"
+    return "bottom"
+
+
+def stop_row(spot: tuple[int, int], active: dict, box: int) -> str:
+    """Which vertical third of the window a perch belongs to."""
+    at = active.get("at") or []
+    size = active.get("size") or []
+    if len(at) != 2 or len(size) != 2:
+        return "center"
+    wy, wh = int(at[1]), int(size[1])
+    centre = spot[1] + box / 2
+    if centre < wy + wh / 3:
+        return "top"
+    if centre < wy + 2 * wh / 3:
+        return "center"
+    return "bottom"
 
 
 def pick_cursor(

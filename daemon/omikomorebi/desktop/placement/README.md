@@ -67,15 +67,22 @@ clear spot exists. If no candidate is clear, the floor is the fallback.
   window size. It may sit over a neighbouring window: the frame is the anchor,
   so `pick_cursor`/`pick_nearest` do not apply the other-window filter. It
   follows window switches; when the pointer is **inside the active window** it
-  splits the window into left/centre/right thirds: the pointer's third picks
-  that column, the centre picks the top/bottom middle, and the nearest stop in
-  that column follows the pointer vertically. Stops **outside** the active
-  window are preferred; a side blocked by the screen edge borrows the
-  top/bottom outside instead of sitting inside the window. The character's
-  centre is used for the third, so a clamped edge stop keeps its intended
-  side. Outside the window the pointer does not steer. While the pointer is on
-  the character, `roaming.py` waits (click safety). No autonomous roam: the
-  pointer is the clock.
+  splits the window into a **3×3 grid** (three vertical columns, three
+  horizontal rows). The pointer's cell picks the stop. The centre cell has no
+  frame stop and is a **dead zone**: the character stays until the pointer
+  enters another cell; a window/monitor change still re-anchors to the nearest
+  side middle. The character's
+  centre is compared with the thirds, so a clamped edge stop keeps its
+  intended side. Candidate priority:
+  1. a **free frame stop** outside every window;
+  2. a **free gap** between windows (whitespace-style parking);
+  3. the clamped stop **inside** the active frame;
+  4. a stop **over a neighbouring** window.
+  This lets a left-edge window use free space above/below when it exists, a
+  free gap when the frame is all blocked, and its own inside frame only when
+  nothing free is left. Outside the window the pointer does not steer. While
+  the pointer is on the character, `roaming.py` waits (click safety). No
+  autonomous roam: the pointer is the clock.
 - **Window perimeter** walks the active window's frame; **window corners** is
   its four-corner subset. Both stay on the followed stop while
   `follow_active` is on; turn it off to roam. Smart follow never roams.

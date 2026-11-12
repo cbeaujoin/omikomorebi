@@ -130,7 +130,14 @@ class Roaming:
             # active window. Outside it, a follow uses the nearest frame stop
             # to the current spot; the pointer itself does not steer.
             steer = cursor if _inside_window(active_entry, cursor) else None
-            target = placement.follow(snap, box, mode, self.spot, steer)
+            target = placement.follow(
+                snap,
+                box,
+                mode,
+                self.spot,
+                steer,
+                reanchor=follow_window or follow_monitor,
+            )
             cursor_changed = target is not None and target != self._cursor_target
             self._active = active
             self._monitor = monitor
