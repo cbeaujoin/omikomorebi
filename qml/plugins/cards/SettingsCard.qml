@@ -5,6 +5,7 @@ import QtQuick.Controls
 import qs.Commons
 import "../omi"
 import "../omi/Animations.js" as Animations
+import "SettingsIndex.js" as SettingsIndex
 import "../../../vendor/avatars/kits.js" as Kits
 
 // Omi's settings card: a section menu on the left (Look, Behavior, Voice,
@@ -57,6 +58,55 @@ Item {
   property string version: ""
   property string author: ""
   function show(name) { root.section = String(name || "look") }
+
+  // The search box: matches come from the static index, and a pick switches
+  // to the entry's section and scrolls to its heading.
+  property string query: ""
+  readonly property var searchResults: SettingsIndex.search(root.query)
+
+  function clearSearch() {
+    root.query = ""
+    searchField.text = ""
+  }
+
+  function sectionTitle(id) {
+    for (var i = 0; i < root.navSections.length; i++) {
+      if (root.navSections[i].id === id) return String(root.navSections[i].title)
+    }
+    return ""
+  }
+
+  function jumpTo(entry) {
+    if (!entry) return
+    root.section = String(entry.section || "look")
+    root.clearSearch()
+    // Let the section page become visible and lay out before measuring it.
+    root.pendingAnchor = String(entry.anchor || "")
+    jumpTimer.restart()
+  }
+
+  property string pendingAnchor: ""
+  Timer {
+    id: jumpTimer
+    interval: 60
+    onTriggered: root.scrollToAnchor(root.pendingAnchor)
+  }
+
+  function scrollToAnchor(anchor) {
+    if (anchor === "") return
+    for (var i = 0; i < contentColumn.children.length; i++) {
+      var page = contentColumn.children[i]
+      if (!page || !page.visible || !page.children) continue
+      for (var j = 0; j < page.children.length; j++) {
+        var item = page.children[j]
+        if (item && item.objectName === anchor) {
+          var most = Math.max(0, contentScroll.contentHeight - contentScroll.height)
+          contentScroll.contentY = Math.max(0, Math.min(most, item.y - 4))
+          return
+        }
+      }
+    }
+  }
 
   readonly property string activeAvatar: {
     var id = String(root.avatar || root.cfg("avatar", Kits.defaultAvatar))
@@ -387,13 +437,30 @@ Item {
       anchors.margins: 16
       height: 28
       Text {
+        id: settingsTitle
         anchors.verticalCenter: parent.verticalCenter
         text: "Settings"
         color: root.foreground
         font.pixelSize: 18
         font.bold: true
       }
+      Field {
+        id: searchField
+        anchors.left: settingsTitle.right
+        anchors.leftMargin: 16
+        anchors.right: closeBtn.left
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        placeholderText: "search settings"
+        text: root.query
+        onTextEdited: root.query = text
+        Keys.onEscapePressed: root.clearSearch()
+        Keys.onReturnPressed: {
+          if (root.searchResults.length > 0) root.jumpTo(root.searchResults[0])
+        }
+      }
       Btn {
+        id: closeBtn
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         label: "close"
@@ -473,7 +540,10 @@ Item {
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.section = navRow.modelData.id
+              onClicked: {
+                root.section = navRow.modelData.id
+                root.clearSearch()
+              }
             }
           }
         }
@@ -505,13 +575,68 @@ Item {
             width: contentScroll.width - 8
             spacing: root.rowGap
 
+      // --------------------------------------------------------------- search
+      Column {
+        width: parent.width
+        spacing: root.rowGap
+        visible: root.query !== ""
+
+        Section {
+          width: parent.width
+          text: root.searchResults.length > 0
+            ? root.searchResults.length + " setting(s)"
+            : "No setting matches “" + root.query + "”"
+        }
+        Repeater {
+          model: root.searchResults
+          delegate: Rectangle {
+            id: resultRow
+            required property var modelData
+
+            width: contentColumn.width
+            height: 30
+            radius: 6
+            color: resultHover.hovered
+              ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+              : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
+
+            Text {
+              anchors.left: parent.left
+              anchors.leftMargin: 10
+              anchors.right: resultSection.left
+              anchors.rightMargin: 8
+              anchors.verticalCenter: parent.verticalCenter
+              text: String(resultRow.modelData.label || "")
+              color: root.foreground
+              font.pixelSize: 11
+              elide: Text.ElideRight
+            }
+            Text {
+              id: resultSection
+              anchors.right: parent.right
+              anchors.rightMargin: 10
+              anchors.verticalCenter: parent.verticalCenter
+              text: root.sectionTitle(String(resultRow.modelData.section || ""))
+              color: root.dimInk
+              font.pixelSize: 10
+            }
+            HoverHandler { id: resultHover }
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.jumpTo(resultRow.modelData)
+            }
+          }
+        }
+      }
+
       // ----------------------------------------------------------------- look
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "look"
+        visible: root.query === "" && root.section === "look"
 
-        Section { text: "Character"; width: parent.width }
+        Section { text: "Character"; objectName: "sec-character"; width: parent.width }
         Flow {
           width: parent.width
           spacing: 8
@@ -582,7 +707,7 @@ Item {
                 + "the Omi design is not covered by the MIT license."
         }
 
-        Section { text: "Ink"; width: parent.width }
+        Section { text: "Ink"; objectName: "sec-ink"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -610,7 +735,7 @@ Item {
           }
         }
 
-        Section { text: "Size"; width: parent.width }
+        Section { text: "Size"; objectName: "sec-size"; width: parent.width }
         Row {
           spacing: 6
           Btn { label: "160"; active: Number(root.cfg("size", 240)) === 160; onClicked: root.sizeRequested(160) }
@@ -619,7 +744,7 @@ Item {
           Btn { label: "320"; active: Number(root.cfg("size", 240)) === 320; onClicked: root.sizeRequested(320) }
         }
 
-        Section { text: "Eyes"; width: parent.width }
+        Section { text: "Eyes"; objectName: "sec-eyes"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -637,7 +762,7 @@ Item {
           text: "The eyes turn toward the cursor, inside the kit's own gaze box. Off keeps them on the face's animation."
         }
 
-        Section { text: "Motion style"; width: parent.width }
+        Section { text: "Motion style"; objectName: "sec-motion-style"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -712,9 +837,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "behavior"
+        visible: root.query === "" && root.section === "behavior"
 
-        Section { text: "Position"; width: parent.width }
+        Section { text: "Position"; objectName: "sec-position"; width: parent.width }
         Flow {
           width: parent.width
           spacing: 6
@@ -757,7 +882,7 @@ Item {
           text: root.positionHelp
         }
 
-        Section { text: "Roaming"; width: parent.width }
+        Section { text: "Roaming"; objectName: "sec-roaming"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -797,7 +922,7 @@ Item {
           text: root.moveHelp
         }
 
-        Section { text: "Idle mood"; width: parent.width }
+        Section { text: "Idle mood"; objectName: "sec-idle-mood"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -829,7 +954,7 @@ Item {
           text: root.activityHelp
         }
 
-        Section { text: "Rest"; width: parent.width }
+        Section { text: "Rest"; objectName: "sec-rest"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -866,7 +991,7 @@ Item {
           text: "After this long without a message or a listen, the character tucks into an empty corner, closes its ears and mouth, and stops roaming. A new message, a listen or Wake up wakes it. Off by default."
         }
 
-        Section { text: "At startup"; width: parent.width }
+        Section { text: "At startup"; objectName: "sec-startup"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -894,9 +1019,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "voice"
+        visible: root.query === "" && root.section === "voice"
 
-        Section { text: "Mutes"; width: parent.width }
+        Section { text: "Mutes"; objectName: "sec-mutes"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -918,7 +1043,7 @@ Item {
           text: "The standing switches for the ears and the mouth. Sleeping and music hold the matching keys temporarily; those holds release on wake / when the music stops."
         }
 
-        Section { text: "Hearing (voxtype)"; width: parent.width }
+        Section { text: "Hearing (voxtype)"; objectName: "sec-hearing"; width: parent.width }
         Row {
           spacing: 6
           Btn { label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
@@ -966,7 +1091,7 @@ Item {
           }
         }
 
-        Section { text: "Reply language"; width: parent.width }
+        Section { text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
         Select {
           width: parent.width
           options: root.replyLanguages()
@@ -979,7 +1104,7 @@ Item {
           }
         }
 
-        Section { text: "Always listen"; width: parent.width }
+        Section { text: "Always listen"; objectName: "sec-always-listen"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -1001,7 +1126,7 @@ Item {
           text: "Microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
         }
 
-        Section { text: "Voice"; width: parent.width }
+        Section { text: "Voice"; objectName: "sec-voice"; width: parent.width }
         Row {
           spacing: 6
           Btn { label: "off"; active: root.cfg("tts", "off") === "off"; onClicked: root.patch(root.nested("tts", "off")) }
@@ -1022,7 +1147,7 @@ Item {
           onEditingFinished: root.patch(root.nested("sovits.url", text.trim()))
         }
 
-        Section { text: "Agent replies"; width: parent.width }
+        Section { text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -1049,9 +1174,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "media"
+        visible: root.query === "" && root.section === "media"
 
-        Section { text: "Music"; width: parent.width }
+        Section { text: "Music"; objectName: "sec-music"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -1068,7 +1193,7 @@ Item {
           }
         }
 
-        Section { text: "Fullscreen & video"; width: parent.width }
+        Section { text: "Fullscreen & video"; objectName: "sec-video"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -1091,9 +1216,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "agent"
+        visible: root.query === "" && root.section === "agent"
 
-        Section { text: "Chat agent"; width: parent.width }
+        Section { text: "Chat agent"; objectName: "sec-chat-agent"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -1135,7 +1260,7 @@ Item {
           text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice. Greyed agents have no headless mode or are not installed."
         }
 
-        Section { text: "Workspace"; width: parent.width }
+        Section { text: "Workspace"; objectName: "sec-workspace"; width: parent.width }
         Field {
           width: parent.width
           text: String(root.cfg("agent_dir", ""))
@@ -1154,7 +1279,7 @@ Item {
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
 
-        Section { text: "Acting"; width: parent.width }
+        Section { text: "Acting"; objectName: "sec-acting"; width: parent.width }
         Row {
           spacing: 6
           Btn {
@@ -1177,9 +1302,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "animations"
+        visible: root.query === "" && root.section === "animations"
 
-        Section { text: "Animation library"; width: parent.width }
+        Section { text: "Animation library"; objectName: "sec-animation-library"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -1224,9 +1349,9 @@ Item {
       Column {
         width: parent.width
         spacing: root.rowGap
-        visible: root.section === "about"
+        visible: root.query === "" && root.section === "about"
 
-        Section { text: "Omikomorebi"; width: parent.width }
+        Section { text: "Omikomorebi"; objectName: "sec-about"; width: parent.width }
         Text {
           width: parent.width
           color: root.foreground
@@ -1242,7 +1367,7 @@ Item {
           text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
                 + "  ·  Ghostmi + Omi"
         }
-        Section { text: "Character"; width: parent.width }
+        Section { text: "Character"; objectName: "sec-about-character"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap

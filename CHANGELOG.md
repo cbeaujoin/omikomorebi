@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.11.0 — 2026-11-12
+
+Find a setting: the Settings header has a search box.
+
+- A static index of 24 headings across the seven sections, each with the words
+  people actually type ("sleep", "pointer", "mute", "ask acting", "new
+  session"). Every word must match; a pick switches to the section and scrolls
+  to the heading.
+- `tools/settings.js` checks that every anchor still exists in
+  SettingsCard.qml, that the section ids are the nav's, and that the expected
+  searches land. It runs in `mise run check` as `check-settings`.
+
 ## 0.10.0 — 2026-11-12
 
 **Ask before acting**: the permission cards now have a way to appear.

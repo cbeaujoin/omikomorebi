@@ -255,7 +255,8 @@ file, not your global OpenCode configuration.
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's
-right-click. A section menu on the left, the active section on the right.
+right-click. A section menu on the left, the active section on the right. The
+header's search box filters an index of every setting heading and jumps to it.
 
 | Section | What is there |
 | --- | --- |
@@ -642,13 +643,16 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       └── README.md               # design notes
 ├── bin/omikomorebi-ctl             # the one CLI: ask/listen/status/config/mute/toggle/chat…
 ├── systemd/omikomorebi.service     # user unit that runs daemon/run.py
-├── tools/avatars/
-│   ├── sources/ghostmi.js          # declarative Ghostmi source
-│   ├── build.js                    # kit/app/conformance/kits.js generator
-│   ├── check.js                    # structure, player, conformance, render, face
-│   ├── render.js                   # frames/morphs/sizes invariants (uses Paint.js)
-│   ├── preview.js                  # contact sheets + per-mode strips
-│   └── face.js                     # the diamond mouth's state table (uses Face.js)
+├── tools/
+│   ├── avatars/
+│   │   ├── sources/ghostmi.js      # declarative Ghostmi source
+│   │   ├── build.js                # kit/app/conformance/kits.js generator
+│   │   ├── check.js                # structure, player, conformance, render, face
+│   │   ├── render.js               # frames/morphs/sizes invariants (uses Paint.js)
+│   │   ├── preview.js              # contact sheets + per-mode strips
+│   │   ├── face.js                 # the diamond mouth's state table (uses Face.js)
+│   │   └── gaze.js                 # the pointer→gaze mapping (uses Gaze.js)
+│   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/
 │   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
 │   └── voxtype.md                  # STT: capture → VAD → transcription
