@@ -239,6 +239,12 @@ agent's own history) and, for OpenCode, **open** — the same session in its TUI
 started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden.
 
+When OpenCode asks before running a command or editing a file, the request
+appears above the transcript with **allow once**, **always** and **deny**. It
+is OpenCode's own permission request, not a re-implementation: the panel and
+the TUI can answer the same request. A request that cannot be read does not
+hide the transcript.
+
 ### Settings
 
 `omikomorebi-ctl settings`, the menu's **Settings…**, or the bar widget's

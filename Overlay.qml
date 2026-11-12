@@ -978,6 +978,10 @@ Item {
         ])
       }
       onCopyRequested: function (text) { client.chatCopy(text) }
+      onPermissionRequested: function (id, decision) {
+        client.chatPermission(id, decision)
+        chatPoll.restart()
+      }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
       onCloseRequested: root.closeChat()
       onRefresh: client.chatHistory()

@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.9.0 — 2026-11-12
+
+When OpenCode asks before an action, the chat panel can answer it.
+
+- Pending permission requests are read from OpenCode's own session API with
+  every history poll and shown above the transcript: **allow once**,
+  **always**, **deny**. They are real requests, not a re-implementation; the
+  TUI and the panel answer the same one.
+- The action is shaped for the panel (`bash` → "Run a command", resources in
+  a three-line preview); long or unreadable requests are capped or dropped
+  without breaking the transcript.
+- Reply ids and decisions are validated before the API call. Headless agents
+  have no permission requests, so their payload stays empty.
+
 ## 0.8.0 — 2026-11-12
 
 The chat panel closes the loop with the agent's own tools.

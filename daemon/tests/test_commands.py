@@ -650,3 +650,17 @@ def test_chat_selection_without_a_selection(d, monkeypatch):
 
     assert reply["ok"] is False
     assert reply["error"] == "nothing is selected"
+
+
+def test_chat_permission_replies(d, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        commands.agentchat,
+        "reply_permission",
+        lambda request_id, decision: seen.append((request_id, decision)) or {"ok": True},
+    )
+
+    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1", "decision": "reject"})
+
+    assert reply["ok"] is True
+    assert seen == [("per_1", "reject")]

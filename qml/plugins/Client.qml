@@ -141,6 +141,9 @@ Item {
   function chatSelection(mode) {
     return send(JSON.stringify({cmd: "chat", action: "selection", mode: mode}))
   }
+  function chatPermission(id, decision) {
+    return send(JSON.stringify({cmd: "chat", action: "permission", id: id, decision: decision}))
+  }
 
   function handleLine(raw) {
     const line = String(raw || "").trim()

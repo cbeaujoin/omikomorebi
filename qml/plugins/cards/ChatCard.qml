@@ -32,17 +32,20 @@ Item {
   signal copyRequested(string text)
   signal resetRequested()
   signal openRequested()
+  signal permissionRequested(string id, string decision)
 
   readonly property var messages: chat && chat.messages ? chat.messages : []
   readonly property string sessionTitle: chat && chat.session && chat.session.title
     ? String(chat.session.title) : "agent"
   readonly property string agentName: chat && chat.session && chat.session.agent
     ? String(chat.session.agent) : ""
-  readonly property bool busy: chat && chat.busy === true
+  readonly property bool busy: !!(chat && chat.busy === true)
   // OpenCode sessions have a server id (`ses_…`) that its own TUI can reopen;
   // a headless agent's transcript is ours alone, so the button stays hidden.
   readonly property bool canOpen:
-    chat && chat.session && /^ses_[A-Za-z0-9_-]+$/.test(String(chat.session.id))
+    !!(chat && chat.session && /^ses_[A-Za-z0-9_-]+$/.test(String(chat.session.id)))
+  // OpenCode may be waiting for the user before it continues.
+  readonly property var permissions: chat && chat.permissions ? chat.permissions : []
 
   // The two ends of the conversation, for the action row: retry the last
   // question, or copy/continue the last answer.
@@ -247,10 +250,91 @@ Item {
       wrapMode: Text.WordWrap
     }
 
+    // Pending permission requests: OpenCode is waiting for Allow or Deny
+    // before it can continue. They sit above the transcript, so the answer
+    // is always in reach.
+    Column {
+      id: permissionCards
+      anchors.top: status.visible ? status.bottom : chatHeader.bottom
+      anchors.topMargin: 6
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: 12
+      anchors.rightMargin: 12
+      spacing: 4
+      height: childrenRect.height
+
+      Repeater {
+        model: root.permissions
+        delegate: Rectangle {
+          id: permissionCard
+          required property var modelData
+
+          width: permissionCards.width
+          height: permissionColumn.implicitHeight + 12
+          radius: 6
+          color: Qt.rgba(0.94, 0.78, 0.45, 0.10)
+          border.width: 1
+          border.color: Qt.rgba(0.94, 0.78, 0.45, 0.55)
+
+          Column {
+            id: permissionColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 6
+            spacing: 3
+
+            Text {
+              width: parent.width
+              text: "The agent wants to: " + String(permissionCard.modelData.title || "")
+              color: "#f0c674"
+              font.pixelSize: 10
+              font.bold: true
+              wrapMode: Text.WordWrap
+            }
+            Text {
+              width: parent.width
+              visible: text !== ""
+              text: String(permissionCard.modelData.detail || "")
+              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
+              font.family: "monospace"
+              font.pixelSize: 9
+              wrapMode: Text.WrapAnywhere
+              maximumLineCount: 3
+              elide: Text.ElideRight
+            }
+            Row {
+              spacing: 4
+              TinyButton {
+                label: "allow once"
+                ink: root.foreground
+                onClicked: root.permissionRequested(
+                  String(permissionCard.modelData.id), "once")
+              }
+              TinyButton {
+                label: "always"
+                ink: root.foreground
+                onClicked: root.permissionRequested(
+                  String(permissionCard.modelData.id), "always")
+              }
+              TinyButton {
+                label: "deny"
+                ink: root.foreground
+                onClicked: root.permissionRequested(
+                  String(permissionCard.modelData.id), "reject")
+              }
+            }
+          }
+        }
+      }
+    }
+
     // -------------------------------------------------------------- messages
     ListView {
       id: list
-      anchors.top: status.visible ? status.bottom : chatHeader.bottom
+      anchors.top: permissionCards.height > 0 ? permissionCards.bottom
+                 : (status.visible ? status.bottom : chatHeader.bottom)
       anchors.topMargin: 6
       anchors.left: parent.left
       anchors.right: parent.right

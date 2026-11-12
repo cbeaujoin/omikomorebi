@@ -152,6 +152,10 @@ def _chat(daemon, message: dict) -> dict:
         return _copy(str(message.get("text") or ""))
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
+    if action == "permission":
+        return agentchat.reply_permission(
+            str(message.get("id") or ""), str(message.get("decision") or "")
+        )
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )

@@ -509,3 +509,84 @@ def test_interrupt_stops_a_run_left_over_from_another_agent(workspace, monkeypat
     assert reply["cancelled"] is True
     assert stopped == [leftover]
     assert agentchat._CANCEL["pi"].is_set()
+
+
+# ------------------------------------------------------------------ permissions
+
+
+def _with_permissions(client, requests):
+    def request(path, payload=None):
+        if path.endswith("/permission") and payload is None:
+            client.calls.append((path, payload))
+            return {"data": requests}
+        return client(path, payload)
+
+    return request
+
+
+def test_history_shapes_pending_permission_requests(workspace, monkeypatch):
+    client = FakeOpencode()
+    monkeypatch.setattr(
+        agentchat,
+        "_request",
+        _with_permissions(client, [{
+            "id": "per_1",
+            "sessionID": "ses_omi",
+            "action": "bash",
+            "resources": ["git status", "ls"],
+            "message": "Run git status?",
+        }]),
+    )
+
+    reply = agentchat.history(30, False)
+
+    assert reply["permissions"] == [{
+        "id": "per_1",
+        "title": "Run git status?",
+        "detail": "git status\nls",
+    }]
+
+
+def test_history_without_permissions_is_empty(workspace, monkeypatch):
+    client = FakeOpencode()
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    assert agentchat.history(30, False)["permissions"] == []
+
+
+def test_permission_reply_posts_the_decision(workspace, monkeypatch):
+    client = FakeOpencode()
+    calls = []
+
+    def request(path, payload=None):
+        calls.append((path, payload))
+        if "/permission/" in path:
+            return None
+        return client(path, payload)
+
+    monkeypatch.setattr(agentchat, "_request", request)
+
+    reply = agentchat.reply_permission("per_1", "once")
+
+    assert reply["ok"] is True
+    assert (
+        "/api/session/ses_omi/permission/per_1/reply",
+        {"decision": "once"},
+    ) in calls
+
+
+def test_permission_reply_rejects_bad_input(workspace, monkeypatch):
+    client = FakeOpencode()
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    assert agentchat.reply_permission("nope", "once")["ok"] is False
+    assert agentchat.reply_permission("per_1", "maybe")["ok"] is False
+
+
+def test_permissions_are_opencode_only(workspace):
+    config.update({"agent": "pi"})
+
+    reply = agentchat.reply_permission("per_1", "once")
+
+    assert reply["ok"] is False
+    assert "opencode" in reply["error"]

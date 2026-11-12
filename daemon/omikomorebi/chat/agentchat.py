@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -44,6 +45,26 @@ CONTEXT_TURNS = 8
 CONTEXT_CHARS = 1200
 MAX_REPLY = 12000
 MAX_MESSAGES = 80
+
+# OpenCode's permission ids are `per…`; decisions are its own three words.
+PERMISSION_ID = re.compile(r"^per[A-Za-z0-9_-]{1,128}$")
+PERMISSION_DECISIONS = {"once", "always", "reject"}
+PERMISSION_ACTIONS = {
+    "bash": "Run a command",
+    "shell": "Run a command",
+    "execute": "Run code",
+    "edit": "Edit a file",
+    "write": "Write a file",
+    "read": "Read a file",
+    "webfetch": "Open a web page",
+    "websearch": "Search the web",
+    "codesearch": "Search code online",
+    "grep": "Search the files",
+    "task": "Start another agent",
+    "subagent": "Start another agent",
+    "skill": "Use a skill",
+    "external_directory": "Work outside the workspace",
+}
 
 
 # --------------------------------------------------------------------- state
@@ -206,12 +227,15 @@ def _unsupported(agent_id: str) -> str:
     return ""
 
 
-def _shape(session: dict, busy: bool, messages: list[dict]) -> dict:
+def _shape(session: dict, busy: bool, messages: list[dict], permissions: list[dict] | None = None) -> dict:
     return {
         "ok": True,
         "chat": True,
         "session": session,
         "busy": busy,
+        # OpenCode may be waiting for the user before it continues. An empty
+        # list for headless agents, which run one prompt to completion.
+        "permissions": permissions or [],
         "messages": [
             {
                 "role": m.get("role"),
@@ -382,7 +406,71 @@ def _opencode_history(limit: int, full: bool) -> dict:
         "title": str((info or {}).get("title") or character_name()),
         "agent": str((info or {}).get("agent") or ""),
     }
-    return _shape(session, busy, messages[-limit:])
+    return _shape(session, busy, messages[-limit:], _permissions(session_id))
+
+
+def _permissions(session_id: str) -> list[dict]:
+    """Pending permission requests, shaped for the panel.
+
+    A failure here is never fatal: the transcript still loads, and a request
+    that cannot be read simply does not show. The panel is one place to
+    answer; OpenCode's own TUI can answer the same request.
+    """
+    try:
+        reply = _request(f"/api/session/{session_id}/permission")
+    except RuntimeError:
+        return []
+    rows = _payload_data(reply)
+    if not isinstance(rows, list):
+        return []
+    shaped = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        request_id = str(row.get("id") or "")
+        if not PERMISSION_ID.match(request_id):
+            continue
+        action = str(row.get("action") or "")
+        title = str(row.get("message") or "").strip()
+        if not title:
+            title = PERMISSION_ACTIONS.get(action, action or "Continue")
+        resources = [
+            str(item) for item in (row.get("resources") or []) if str(item).strip()
+        ]
+        detail = "\n".join(resources[:3])
+        if len(resources) > 3:
+            detail += f"\n… and {len(resources) - 3} more"
+        if len(detail) > 600:
+            detail = detail[:600].rstrip() + " …"
+        shaped.append({
+            "id": request_id,
+            "title": title[:200],
+            "detail": detail,
+        })
+    return shaped[:4]
+
+
+def reply_permission(request_id: str, decision: str) -> dict:
+    """Answer one pending request: once, always, or reject."""
+    if selected_agent() != "opencode":
+        return {
+            "ok": False,
+            "chat": True,
+            "error": "permission requests are only available for opencode",
+        }
+    if not PERMISSION_ID.match(str(request_id or "")):
+        return {"ok": False, "chat": True, "error": "unknown permission request"}
+    if decision not in PERMISSION_DECISIONS:
+        return {"ok": False, "chat": True, "error": "unknown permission decision"}
+    try:
+        session_id, _ = _opencode_session(agent_dir())
+        _request(
+            f"/api/session/{session_id}/permission/{request_id}/reply",
+            {"decision": decision},
+        )
+    except RuntimeError as error:
+        return {"ok": False, "chat": True, "error": str(error)}
+    return {"ok": True, "chat": True, "permission": {"id": request_id, "decision": decision}}
 
 
 def _opencode_send(text: str) -> dict:
