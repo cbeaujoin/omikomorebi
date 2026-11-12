@@ -45,6 +45,11 @@ Editing the checkout does **not** change the running shell until
 - **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
   reference player. Do not add a second `omi.js` under `qml/`, and do not edit
   the vendored copy.
+- **The paint mapping and the mouth table are shared.** `qml/plugins/omi/Paint.js`
+  is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
+  frame clamp); `qml/plugins/omi/Face.js` is the only place that decides whether
+  the diamond mouth shows. Never inline a second copy in the QML or in a tool:
+  `tools/avatars/render.js` and `tools/avatars/face.js` load these files.
 - **Omi is upstream; Ghostmi is ours.** `vendor/avatars/omi/` is copied
   verbatim at the commit in `SOURCE.md`. The Omi design is **not** MIT. Ghostmi
   is an original MIT design; its source is
@@ -78,6 +83,7 @@ Editing the checkout does **not** change the running shell until
 | Tests | `mise run test` | after Python changes |
 | Marketplace gate | `mise run gate` | after QML/manifest changes |
 | Avatar checks | `mise run check-avatars` | after a pack/source change |
+| Preview sheets | `mise run previews` | after a visual change |
 | Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
 | Everything | `mise run check` | before proposing a commit |
 | Deploy + restart | `mise run install` | QML/manifest/data change |
@@ -89,7 +95,8 @@ Editing the checkout does **not** change the running shell until
   `--delete`), copies the systemd unit, restarts the daemon, and restarts the
   shell. It excludes `.git`, `*.pid` and `.venv`.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
-  + Qt 6 `qmllint` + `check-avatars`. Run it before saying a change is done.
+  + Qt 6 `qmllint` + `check-avatars` (packs, render frames, face table). Run it
+  before saying a change is done.
 - If the gate prints the known `uncreatable-type` warning for `PanelWindow` in
   `OmiMenu.qml`, that is pre-existing. A **new** warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
@@ -151,8 +158,12 @@ Editing the checkout does **not** change the running shell until
    `anchors` (`eyeLeft`, `eyeRight`, `mouth`), and
    `capabilities.motion_styles` (`full` or `position`).
 4. Run `mise run avatars`, then `mise run check-avatars`. The check runs the
-   official player over every mode and validates the official Omi conformance.
-5. The daemon reads the packs through `daemon/omikomorebi/avatars.py`; do not
+   official player over every mode, its loop and its morphs at every size the
+   app draws, and validates the official Omi conformance.
+5. Run `mise run previews` and look at `ghostmi-modes.png` plus the strip for
+   the mode you touched. A sheet is the shared `Paint.js` mapping, so it is
+   what the canvas draws, not a sketch.
+6. The daemon reads the packs through `daemon/omikomorebi/avatars.py`; do not
    add a second table in `activity.py`, `commands.py`, or the QML.
 
 ### Touch the settings card or the wizard
@@ -226,3 +237,7 @@ Editing the checkout does **not** change the running shell until
 - `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes.
 - `daemon/omikomorebi/desktop/position/README.md` — the position layer's map.
 - `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.
+- `qml/plugins/omi/Paint.js` — the kit→pixel mapping the canvas and the checks
+  share; `qml/plugins/omi/Face.js` — the diamond mouth's state table.
+- `tools/avatars/render.js` — frames, morphs and sizes; `tools/avatars/face.js`
+  — the mouth scenarios; `tools/avatars/preview.js` — the sheets.

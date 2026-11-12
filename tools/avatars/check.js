@@ -8,6 +8,8 @@ const vm = require("vm");
 
 const root = path.resolve(__dirname, "../..");
 const { renderAll, validateKit, validateApp } = require("./build.js");
+const render = require("./render.js");
+const face = require("./face.js");
 const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 
 let failed = 0;
@@ -131,8 +133,28 @@ try {
   fail(`ghostmi conformance: ${error.message}`);
 }
 
+// 6. Render invariants: every mode, its loop and its morphs, at every size the
+// app draws. This runs the shared paint code from qml/plugins/omi/Paint.js.
+let warned = 0;
+const drawn = render.check(
+  (message) => fail(message),
+  (message) => {
+    warned++;
+    console.log(`WARN ${message}`);
+  }
+);
+
+// 7. The diamond mouth's state table: hover, media, the Settings cog, the
+// gallery, mute, and the hand-back to idle.
+const faceCases = face.checkFace(fail);
+
 if (failed) {
   console.log(`${failed} avatar check(s) failed`);
   process.exit(1);
 }
-console.log(`ok: ${ids.size} avatar pack(s), official Omi conformance, Ghostmi conformance`);
+console.log(
+  `ok: ${ids.size} avatar pack(s), ${drawn.modes} mode(s), ` +
+  `${drawn.frames} rendered frame(s), ${faceCases} face case(s), ` +
+  `official Omi conformance, Ghostmi conformance`
+);
+if (warned) console.log(`(${warned} render warning(s), first few above)`);

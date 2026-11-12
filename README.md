@@ -478,14 +478,21 @@ vendor/avatars/
 - **Ghostmi is ours.** `tools/avatars/sources/ghostmi.js` is the declarative
   source; `tools/avatars/build.js` writes `kit.json`, `app.json`,
   `conformance.json`, and the `kits.js` bundle. `tools/avatars/check.js`
-  validates every pack, the official Omi conformance, and the bundle.
+  validates every pack, the official Omi conformance, the bundle, and the
+  render invariants.
+- **The paint mapping is shared.** `qml/plugins/omi/Paint.js` turns kit units
+  into device pixels for the canvas and for `tools/avatars/render.js`, so the
+  checks exercise the shipped formula. `qml/plugins/omi/Face.js` owns the
+  diamond mouth's state table.
 - **Omi is upstream.** The official pack's `kit.json`, `omi.js`,
   `conformance.json`, `omi.schema.json`, `README.md`, and `LICENSE` are copied
   verbatim at a pinned commit (`SOURCE.md`). The design is not MIT; see
   [Credits](#credits).
 
 `mise run avatars` regenerates the generated files; `mise run check-avatars`
-runs the build check plus the conformance checks.
+runs the build check, the pack and conformance checks, every mode's render
+frames at the sizes the app uses, and the mouth state table. `mise run previews`
+writes contact sheets and per-mode strips to `/tmp/omikomorebi-previews`.
 
 
 ### The daemon
@@ -603,7 +610,10 @@ omikomorebi/                        # the plugin root Omarchy loads
 ├── tools/avatars/
 │   ├── sources/ghostmi.js          # declarative Ghostmi source
 │   ├── build.js                    # kit/app/conformance/kits.js generator
-│   └── check.js                    # structure, player, conformance, licenses
+│   ├── check.js                    # structure, player, conformance, render, face
+│   ├── render.js                   # frames/morphs/sizes invariants (uses Paint.js)
+│   ├── preview.js                  # contact sheets + per-mode strips
+│   └── face.js                     # the diamond mouth's state table (uses Face.js)
 ├── docs/
 │   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
 │   └── voxtype.md                  # STT: capture → VAD → transcription

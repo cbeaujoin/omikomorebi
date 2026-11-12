@@ -2,6 +2,8 @@ import QtQuick
 import "../../../vendor/avatars/lib/omi.js" as OmiPlayer
 import "../../../vendor/avatars/kits.js" as Kits
 import "Animations.js" as Animations
+import "Face.js" as Face
+import "Paint.js" as Paint
 
 // A character, drawn from an omi-kit v1 pack (vendor/avatars/<id>/kit.json,
 // bundled into vendor/avatars/kits.js) with the kit's reference player
@@ -39,23 +41,31 @@ Item {
     ((root.app && root.app.capabilities) || {}).talking_mouth !== false
   // Mute and Settings replace the face, but a gallery playback of a real
   // mode is allowed to show its mouth even while the card is open.
-  readonly property bool hideMouth:
-    root.muteVisible ||
-    (root.ambient === "settings" && !root.playActive) ||
-    root.playedMode === "settings"
+  readonly property bool hideMouth: Face.hideMouth({
+    muteVisible: root.muteVisible,
+    ambient: root.ambient,
+    playActive: root.playActive,
+    playedMode: root.playedMode
+  })
   // Hover is a look, not a face: it works even while media gives Ghostmi
   // another face. The permanent mouth is for speaking/love/success and the
   // gallery playback of those modes.
-  readonly property bool idleDiamond: root.hovered || root.hoverMouth
-  readonly property bool showDiamondMouth:
-    !root.talkingMouth && !root.hideMouth &&
-    (
-      root.hovered || root.hoverMouth ||
-      root.status === "speaking" ||
-      root.mood === "love" || root.mood === "success" ||
-      root.shownMode === "speaking" || root.shownMode === "love" ||
-      root.shownMode === "success"
-    )
+  readonly property bool idleDiamond: Face.hoverLook({
+    hovered: root.hovered,
+    hoverMouth: root.hoverMouth
+  })
+  readonly property bool showDiamondMouth: Face.showDiamond({
+    talkingMouth: root.talkingMouth,
+    muteVisible: root.muteVisible,
+    ambient: root.ambient,
+    playActive: root.playActive,
+    playedMode: root.playedMode,
+    hovered: root.hovered,
+    hoverMouth: root.hoverMouth,
+    status: root.status,
+    mood: root.mood,
+    shownMode: root.shownMode
+  })
   property real mouthHover: root.showDiamondMouth ? 1 : 0
   Behavior on mouthHover {
     NumberAnimation { duration: 260; easing.type: Easing.InOutQuad }
@@ -262,12 +272,8 @@ Item {
   // itself close the settings window.
   function gearHit(px, py) {
     if (!root.gearVisible) return false;
-    var v = root.kit.view, g = root.kit.grid;
-    var vw = v[2], vh = v[3];
-    var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
-    var s = cell / g;
-    var ox = (width - vw * s) / 2 - v[0] * s;
-    var oy = (height - vh * s) / 2 - v[1] * s;
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var s = L.s, ox = L.ox, oy = L.oy;
     var p = internal.player;
     if (!p) return false;
     var a = gearAnchor(p.rects());
@@ -302,12 +308,8 @@ Item {
     if (!root.muteVisible) return false;
     var p = internal.player;
     if (!p) return false;
-    var v = root.kit.view, g = root.kit.grid;
-    var vw = v[2], vh = v[3];
-    var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
-    var s = cell / g;
-    var ox = (width - vw * s) / 2 - v[0] * s;
-    var oy = (height - vh * s) / 2 - v[1] * s;
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var s = L.s, ox = L.ox, oy = L.oy;
     var a = muteAnchor(p.rects());
     var gcx = a.cx * s + ox;
     var gcy = a.cy * s + oy;
@@ -338,12 +340,8 @@ Item {
   // the talking bar lives in, mapped through the same whole-cell transform
   // the canvas uses. Generous enough to be an easy click target.
   function mouthHit(px, py) {
-    var v = root.kit.view, g = root.kit.grid;
-    var vw = v[2], vh = v[3];
-    var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
-    var s = cell / g;
-    var ox = (width - vw * s) / 2 - v[0] * s;
-    var oy = (height - vh * s) / 2 - v[1] * s;
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var s = L.s, ox = L.ox, oy = L.oy;
     var m = (root.app && root.app.anchors && root.app.anchors.mouth)
       || [124, 200, 176, 220];
     return px >= m[0] * s + ox && px <= m[2] * s + ox &&
@@ -698,15 +696,9 @@ Item {
       var p = internal.player;
       if (!p) return;
 
-      var v = root.kit.view, g = root.kit.grid;
-      var vw = v[2], vh = v[3];
-      // Whole-cell scale: every bar the same thickness (kit README).
-      var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
-      var s = cell / g;
-      var ox = (width - vw * s) / 2 - v[0] * s;
-      var oy = (height - vh * s) / 2 - v[1] * s;
+      var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+      var s = L.s, ox = L.ox, oy = L.oy, px = L.px, py = L.py;
       // Squash/stretch about the feet, then snap the edges to pixels.
-      var px = width / 2, py = height;
       var sx = root.stretchX;
       var sy = root.stretchY * (1 + (root.fullMotion ? 0.014 * root.breath : 0));
       // Teleport: collapse everything to a horizontal line at the face's
@@ -756,22 +748,9 @@ Item {
         }
         // At bar size a 10-unit frame is half a pixel; grow the outline only.
         var grow = root.thickFrame && r.role === "frame" ? 5 : 0;
-        var rx = r.x - grow, ry = r.y - grow;
-        var rw = r.w + grow * 2, rh = r.h + grow * 2;
-        var x0 = Math.round(px + (rx * s + ox - px) * sx);
-        var x1 = Math.round(px + ((rx + rw) * s + ox - px) * sx);
-        var y0 = Math.round(py + (ry * s + oy - py) * sy);
-        var y1 = Math.round(py + ((ry + rh) * s + oy - py) * sy);
-        // Keep a thin frame line (especially the peek squash) from falling
-        // below one device pixel and vanishing for a frame.
-        if (x1 <= x0) {
-          if (r.role === "frame") x1 = x0 + 1;
-          else continue;
-        }
-        if (y1 <= y0) {
-          if (r.role === "frame") y1 = y0 + 1;
-          else continue;
-        }
+        var d = Paint.rect(r, L, { sx: sx, sy: sy, grow: grow });
+        if (!d) continue;
+        var x0 = d[0], y0 = d[1], x1 = d[2], y1 = d[3];
         ctx.globalAlpha = Math.min(1, r.o);
         if (dissolve) {
           // Scatter the ink into a grid of dots; the jitter and the holes

@@ -3,6 +3,32 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.3.1 — 2026-11-12
+
+The character work gets a regression net: geometry, morphs and the mouth are
+checked before a change ships, and preview sheets are one command.
+
+### Tooling
+
+- **The paint mapping is shared.** `qml/plugins/omi/Paint.js` owns the
+  whole-cell scale, the pixel snapping and the one-pixel frame clamp. The
+  canvas and `tools/avatars/render.js` both use it, so the checks exercise the
+  shipped formula rather than a copy.
+- **The mouth has a state table.** `qml/plugins/omi/Face.js` is the only place
+  that decides whether the diamond shows.
+
+### Tests
+
+- **Render invariants.** Every mode's rest, one full loop and the morph in and
+  out are sampled at the sizes the app draws (22 px bar, 64 px preview,
+  120–400 px overlay). The check fails on a blank frame, a frame piece below
+  one device pixel, a body off the view, a bad anchor, or a non-finite rect.
+- **The mouth's reported cases.** `tools/avatars/face.js` covers hover on the
+  media face, the Settings cog, gallery playback while the card is open, mute,
+  speaking/love/success, and the return to idle.
+- **Previews.** `mise run previews` writes a contact sheet and one five-frame
+  strip per mode to `/tmp/omikomorebi-previews`.
+
 ## 0.3.0 — 2026-11-12
 
 A character system on the official `omi-kit` v1 format. Ghostmi, an original

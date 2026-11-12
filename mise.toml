@@ -64,8 +64,12 @@ description = "Regenerate the avatar data (Ghostmi kit, app tables, conformance,
 run = "node tools/avatars/build.js"
 
 [tasks.check-avatars]
-description = "Check every avatar pack, the official Omi conformance, and the generated bundle"
+description = "Check every avatar pack, its render frames, the mouth state table, the official Omi conformance, and the generated bundle"
 run = "node tools/avatars/build.js --check && node tools/avatars/check.js"
+
+[tasks.previews]
+description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
+run = "node tools/avatars/preview.js --pack all --png"
 
 [tasks.check]
 description = "Everything: the test suite, the marketplace gate, and the avatar checks"
