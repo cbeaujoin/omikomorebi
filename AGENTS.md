@@ -1,9 +1,9 @@
 # AGENTS.md — working on Omikomorebi
 
 This file is for coding agents (OpenCode, Claude Code, Codex, …) editing this
-repository. It is **not** Omi's runtime instruction file: the agent that Omi
-talks to receives `daemon/omikomorebi/chat/instructions.md`, which is written
-into his workspace as `AGENTS.md`. This one is about the code.
+repository. It is **not** the character's runtime instruction file: the agent
+the companion talks to receives `daemon/omikomorebi/chat/instructions.md`,
+which is written into its workspace as `AGENTS.md`. This one is about the code.
 
 The public map of the project is the **Architecture** section of
 [README.md](README.md). Read that first; this file is the working contract.
@@ -13,32 +13,45 @@ The public map of the project is the **Architecture** section of
 An Omarchy shell plugin, `io.github.cbeaujoin.omikomorebi`:
 
 - **QML** — the overlay (`Overlay.qml`), the bar widget (`BarWidget.qml`), the
-  views under `qml/plugins/`, and the vendored animation kit.
+  views under `qml/plugins/`, and the character renderer.
 - **Python** — a stdlib-only daemon under `daemon/omikomorebi/`, run as the
   user service `omikomorebi.service`.
-- **Data** — the kit (`vendor/omi-kit/omi.json`), the model→Omi JSON schema,
-  and the settings file (`~/.config/omikomorebi/config.json`).
+- **Data** — the character packs under `vendor/avatars/` (`kit.json` +
+  `app.json` per character), the model→character JSON schema, and the settings
+  file (`~/.config/omikomorebi/config.json`).
 
-The plugin root is copied to `~/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/`
-when installed. Editing the checkout does **not** change the running shell
-until `mise run install`.
+The plugin root is copied to
+`~/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/` when installed.
+Editing the checkout does **not** change the running shell until
+`mise run install`.
 
 ## Golden rules
 
 - **Keep the five display layers decoupled.** `position_modes` answers *where*,
-  `motion_profile` *how often on his own*, `activity` *which idle face*,
-  `motion_styles` *how the transit looks*, and the kit is `animation_library`.
-  A change in one must not reach into another's state. Invariants:
+  `motion_profile` *how often on its own*, `activity` *which idle face*,
+  `motion_styles` *how the transit looks*, and the active pack is
+  `animation_library`. `avatar` selects the pack; it is not a sixth display
+  layer and must not reach into the other four. Invariants:
   - changing the dwell/profile or style never mutates geometry;
   - follow triggers work even with `motion_profile: off`;
   - a position mode owns both its `spot()` and its `tick()` — no shared wander;
-  - idle moods are validated against the active level's pool, with the state
-    face as the fallback;
+  - idle moods are validated against the active pack's level pool, with the
+    state face as the fallback;
   - sleeping stops autonomous movement and rotation and locks the position
     until wake.
-- **Omi's geometry is fixed.** Do not change the avatar's face designs, the
-  kit's `faces` data, or the character's proportions to make a test pass. The
-  avatar must stay visually identical.
+- **Packs are data; the player is shared.** `kit.json` is an `omi-kit` v1 file.
+  App decisions (state faces, idle tiers, anchors, motion capability) live in
+  `app.json`. Never put daemon state or app tables into `kit.json`.
+- **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
+  reference player. Do not add a second `omi.js` under `qml/`, and do not edit
+  the vendored copy.
+- **Omi is upstream; Ghostmi is ours.** `vendor/avatars/omi/` is copied
+  verbatim at the commit in `SOURCE.md`. The Omi design is **not** MIT. Ghostmi
+  is an original MIT design; its source is
+  `tools/avatars/sources/ghostmi.js`, not the generated JSON.
+- **Never hand-edit generated data.** `vendor/avatars/kits.js` and
+  `vendor/avatars/ghostmi/{kit.json,app.json,conformance.json}` are written by
+  `node tools/avatars/build.js`. Edit the source, rebuild, commit both.
 - **The daemon is stdlib-only.** Do not add a runtime dependency. `pytest` is
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
@@ -48,11 +61,11 @@ until `mise run install`.
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` at a temp sandbox.
   Never write `~/.config/omikomorebi`, a real socket, Hyprland, MPRIS, the
   mic, or an agent from a test.
-- **QML cards are pure views.** They read the injected `config` and emit
-  signals; writes go through the daemon's ctl dialect. No card writes a file
-  or opens the socket itself.
+- **QML cards are pure views.** They read the injected `config`/`avatar` and
+  emit signals; writes go through the daemon's ctl dialect. No card writes a
+  file or opens the socket itself.
 - **Two processes, two restart paths.** Python changes need
-  `systemctl --user restart omikomorebi`; QML/`manifest.json` changes need a
+  `systemctl --user restart omikomorebi`; QML/manifest/data changes need a
   full shell restart (`mise run install`). `mise run rescan` only re-reads the
   plugin registry.
 
@@ -64,10 +77,10 @@ until `mise run install`.
 | Build the dev venv | `mise run setup` | once per checkout |
 | Tests | `mise run test` | after Python changes |
 | Marketplace gate | `mise run gate` | after QML/manifest changes |
-| Kit conformance | `mise run check-kit` | after kit changes |
+| Avatar checks | `mise run check-avatars` | after a pack/source change |
+| Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
 | Everything | `mise run check` | before proposing a commit |
-| Regenerate the kit runtime | `mise run kit` | after editing `omi.json` |
-| Deploy + restart | `mise run install` | QML/manifest change |
+| Deploy + restart | `mise run install` | QML/manifest/data change |
 | Read shell logs | `mise run log` | when the UI misbehaves |
 | Rescan the registry | `mise run rescan` | manifest/panel changes only |
 | Drive the daemon | `mise run ctl status` | when checking behaviour |
@@ -76,8 +89,7 @@ until `mise run install`.
   `--delete`), copies the systemd unit, restarts the daemon, and restarts the
   shell. It excludes `.git`, `*.pid` and `.venv`.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
-  + Qt 6 `qmllint` + the kit conformance check. Run it before saying a change
-  is done.
+  + Qt 6 `qmllint` + `check-avatars`. Run it before saying a change is done.
 - If the gate prints the known `uncreatable-type` warning for `PanelWindow` in
   `OmiMenu.qml`, that is pre-existing. A **new** warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
@@ -105,8 +117,10 @@ until `mise run install`.
 3. Add the row in `SettingsCard.qml` (and `SetupCard.qml` for a first-run
    choice).
 4. `commands._config_set` rejects keys not in `DEFAULTS` and the two read-only
-   keys (`agent_dir`, `onboarded`); keep that gate.
-5. Add a test in `daemon/tests/test_config.py`.
+   keys (`agent_dir`, `onboarded`); keep that gate. A key with a closed value
+   set (like `avatar`) also validates its value.
+5. Add a test in `daemon/tests/test_config.py` (and `test_commands.py` if the
+   value is validated).
 
 ### Add a ctl verb
 
@@ -123,18 +137,23 @@ until `mise run install`.
 2. Parse it in `qml/plugins/Client.qml`.
 3. Push it from `_apply_config` if a settings change should apply live.
 4. Update `daemon/tests/test_integration.py`. The hello replay is strict:
-   12 lines, plus `move` at index 1 when a spot is known. Config-set pushes
+   13 lines, plus `move` at index 1 when a spot is known. Config-set pushes
    arrive before the JSON reply, in a fixed order.
 
-### Edit the animation kit
+### Edit or add a character pack
 
-1. Edit `vendor/omi-kit/omi.json` — the single source of truth.
-2. `mise run kit` regenerates `vendor/omi-kit/omi-kit.js`. **Never** hand-edit
-   the generated file.
-3. `mise run check-kit` validates the cross-references and the player's rects.
-4. The daemon reads `faces[].hold` and `idle_moods`; keep the ids in sync.
-5. The kit has one copy in the repo. Do not add a second `omi.js` under
-   `qml/`.
+1. Ghostmi: edit `tools/avatars/sources/ghostmi.js`; Omi: **do not edit** the
+   vendored files, update the pin in `SOURCE.md` instead.
+2. A new pack is a directory `vendor/avatars/<id>/` with `kit.json`,
+   `app.json`, and `LICENSE`; add it to `vendor/avatars/index.json`.
+3. `app.json` must carry `state_faces` (subset of `schema.STATES`),
+   `idle_moods` (calm/balanced/lively, no state face, each mood once),
+   `anchors` (`eyeLeft`, `eyeRight`, `mouth`), and
+   `capabilities.motion_styles` (`full` or `position`).
+4. Run `mise run avatars`, then `mise run check-avatars`. The check runs the
+   official player over every mode and validates the official Omi conformance.
+5. The daemon reads the packs through `daemon/omikomorebi/avatars.py`; do not
+   add a second table in `activity.py`, `commands.py`, or the QML.
 
 ### Touch the settings card or the wizard
 
@@ -144,7 +163,9 @@ until `mise run install`.
    signal; do not write the config.
 3. A new user-facing setting needs the matching `DEFAULTS` key, a migration
    if it replaces something, and a test.
-4. QML changes need `mise run install` (full shell restart) to be visible.
+4. Character changes must pass the live `avatar` push (`root.avatar`) rather
+   than trusting a stale `config.avatar`.
+5. QML changes need `mise run install` (full shell restart) to be visible.
 
 ## Testing rules
 
@@ -164,36 +185,44 @@ until `mise run install`.
 
 ## Do not
 
-- Edit `vendor/omi-kit/omi-kit.js` by hand.
+- Edit `vendor/avatars/kits.js`, `vendor/avatars/ghostmi/kit.json`,
+  `app.json`, or `conformance.json` by hand.
+- Edit the vendored official Omi `kit.json`, `omi.js`, or `LICENSE`.
+- Add a second copy of the player under `qml/`.
+- Put app tables (`state_faces`, `idle_moods`, anchors) inside `kit.json`.
+- Change Ghostmi's geometry as part of an unrelated change.
 - Commit `.idea/`, `*.pid`, `.pytest_cache/`, `.ruff_cache/`, or the dev venv.
 - Write the live `~/.config/omikomorebi/config.json` from a test or a script.
-- Launch Omi through `omarchy-agent`; the plugin/shell owns the surface.
-- Wake a sleeping Omi from Settings, About, or any panel. Only a real turn
-  (a sent chat message, a successful listen) or the menu's **Wake up** row
-  wakes him.
+- Launch the companion through `omarchy-agent`; the plugin/shell owns the
+  surface.
+- Wake a sleeping character from Settings or any panel. Only a real turn (a
+  sent chat message, a successful listen) or the menu's **Wake up** row wakes
+  it.
 - Add symlinks inside the plugin root.
-- Add a second copy of the kit under `qml/`.
-- Change the avatar's geometry as part of an unrelated change.
 - Leave a new `qmllint` warning or a new empty test.
 
 ## Code style
 
 - Python 3.14, `from __future__ import annotations`, type hints on public
   functions, module docstrings that explain *why*.
-- Conventional names: `hyprland`, `position`, `motion`, `activity`. No "stage"
-  or `behavior.World` leftovers.
+- Conventional names: `hyprland`, `position`, `motion`, `activity`, `avatars`.
+  No "stage" or `behavior.World` leftovers.
 - QML: `pragma ComponentBehavior: Bound`, theme colours (`root.foreground`,
   `root.accent`, `root.background`), no hard-coded panel colours; cards are
   pure views.
 - Comments explain a decision, not the syntax.
-- Keep the README's architecture tables in sync when a module or a setting
-  changes: README and AGENTS.md are part of the code.
+- Keep the README's architecture tables in sync when a module, a setting, or a
+  pack changes: README, AGENTS.md, and THIRD_PARTY.md are part of the code.
 
 ## Where to look
 
 - `README.md` — the public map, usage, and the five display layers.
-- `daemon/omikomorebi/chat/instructions.md` — Omi's runtime instructions.
+- `THIRD_PARTY.md` — what is MIT, what is the Omi design, and what is not.
+- `vendor/avatars/README.md` — the pack layout and the app metadata.
+- `vendor/avatars/omi/README.md` — the official kit's data format and layer
+  ownership.
+- `daemon/omikomorebi/chat/instructions.md` — the character's runtime
+  instructions.
 - `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes.
 - `daemon/omikomorebi/desktop/position/README.md` — the position layer's map.
-- `vendor/omi-kit/README.md` — the kit's data format and layer ownership.
-- `qml/plugins/omi/Animations.js` — the state→face map and the holds.
+- `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.

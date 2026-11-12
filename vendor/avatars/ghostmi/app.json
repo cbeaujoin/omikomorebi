@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "ghostmi",
+  "name": "Ghostmi",
+  "author": "cbeaujoin",
+  "license": "MIT",
+  "kit": "kit.json",
+  "state_faces": {
+    "offline": "logo",
+    "idle": "idle",
+    "listening": "listening",
+    "transcribing": "typing",
+    "thinking": "thinking",
+    "speaking": "speaking",
+    "sleeping": "sleeping",
+    "error": "warning"
+  },
+  "idle_moods": {
+    "calm": [
+      "thinking-dots",
+      "wink",
+      "peek",
+      "shy"
+    ],
+    "balanced": [
+      "working",
+      "success",
+      "confused",
+      "sad",
+      "laughing",
+      "love"
+    ],
+    "lively": [
+      "excited",
+      "party"
+    ]
+  },
+  "anchors": {
+    "eyeLeft": [
+      120,
+      100
+    ],
+    "eyeRight": [
+      180,
+      100
+    ],
+    "mouth": [
+      120,
+      150,
+      180,
+      210
+    ],
+    "muteOffset": [
+      10,
+      0
+    ]
+  },
+  "capabilities": {
+    "motion_styles": "full",
+    "face_effects": true,
+    "talking_mouth": false,
+    "turn": true
+  }
+}

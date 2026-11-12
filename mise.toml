@@ -59,17 +59,17 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
 '''
 
-[tasks.kit]
-description = "Regenerate the kit runtime (omi-kit.js) from the authoring file (omi.json)"
-run = "node tools/build-kit.js"
+[tasks.avatars]
+description = "Regenerate the avatar data (Ghostmi kit, app tables, conformance, kits.js)"
+run = "node tools/avatars/build.js"
 
-[tasks.check-kit]
-description = "Check the shipped player against the kit's conformance data"
-run = "node tools/check-kit.js"
+[tasks.check-avatars]
+description = "Check every avatar pack, the official Omi conformance, and the generated bundle"
+run = "node tools/avatars/build.js --check && node tools/avatars/check.js"
 
 [tasks.check]
-description = "Everything: the test suite, the marketplace gate, and the kit conformance check"
-depends = ["test", "gate", "check-kit"]
+description = "Everything: the test suite, the marketplace gate, and the avatar checks"
+depends = ["test", "gate", "check-avatars"]
 run = "echo all green"
 
 [tasks.install]

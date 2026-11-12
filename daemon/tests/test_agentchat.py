@@ -77,10 +77,10 @@ def test_opencode_creates_omi_its_own_session_in_the_workspace(workspace, monkey
     reply = agentchat.history(30, True)
 
     assert reply["ok"] is True
-    assert reply["session"]["title"] == "Omi"
+    assert reply["session"]["title"] == "Ghostmi"
     create = [call for call in client.calls if call[0] == "/api/session"]
     assert create[0][1] == {
-        "title": "Omi",
+        "title": "Ghostmi",
         "location": {"directory": str(workspace)},
     }
     state = json.loads(agentchat._state_path().read_text())
@@ -454,3 +454,11 @@ def test_protocol_carries_the_reply_language(workspace):
     config.update({"language": "Français"})
     text = agentchat._with_protocol("hi")
     assert "Always answer in Français." in text
+
+
+def test_the_agent_name_follows_the_active_character():
+    from omikomorebi import config
+
+    assert agentchat.character_name() == "Ghostmi"
+    config.update({"avatar": "omi"})
+    assert agentchat.character_name() == "Omi"

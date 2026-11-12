@@ -31,6 +31,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import "vendor/avatars/kits.js" as Kits
 import "qml/plugins"
 import "qml/plugins/omi"
 import "qml/plugins/cards"
@@ -129,7 +130,35 @@ Item {
       stretchSpring: 0.8, stretchDamping: 0.05
     }
   })
-  readonly property var motion: motionProfiles[String(client.motion || "calm")] || motionProfiles.calm
+  readonly property string avatar: String(client.avatar || Kits.defaultAvatar)
+  readonly property var avatarApp:
+    Kits.apps[root.avatar] || Kits.apps[Kits.defaultAvatar] || ({})
+  // A full-motion pack may squash, stretch, CRT and glitch; Omi may not.
+  readonly property bool fullMotion:
+    String(((avatarApp.capabilities) || {}).motion_styles || "full") === "full"
+  // A pack may ask for the occasional full turn (Ghostmi does).
+  readonly property bool avatarTurn:
+    ((avatarApp.capabilities) || {}).turn === true
+  // What actually moves him. A stored non-compliant style falls back to the
+  // nearest position spring for Omi without rewriting the setting.
+  readonly property string motionName: {
+    const style = String(client.motion || "calm")
+    if (root.fullMotion) return style
+    if (style === "jelly" || style === "matrix-stylized" || style === "matrix-particle")
+      return "bouncy"
+    if (style === "rolling") return "calm"
+    return style
+  }
+  readonly property var motion: {
+    const base = motionProfiles[root.motionName] || motionProfiles.calm
+    if (root.fullMotion) return base
+    // Omi is position-only: keep the spring, drop every deformation.
+    return {
+      spring: base.spring, damping: base.damping, instant: base.instant === true,
+      goo: 0, gooMax: 0, squashX: 1, squashY: 1,
+      stretchSpring: 3, stretchDamping: 1
+    }
+  }
 
   // A demo of the current motion personality: stretch like a drag, launch to
   // one side with the style's spring, and settle back. The daemon's moves are
@@ -146,7 +175,8 @@ Item {
   property bool crtBusy: false
 
   function moveOmi(x, y) {
-    if (client.motion === "teleport" && client.motionOn && !root.grabbed) {
+    if (client.motion === "teleport" && client.motionOn && !root.grabbed
+        && root.fullMotion) {
       root.crtTarget = [x, y]
       if (!root.crtBusy) {
         root.crtBusy = true
@@ -289,7 +319,8 @@ Item {
     root.settingsOpen = false
     root.chatOpen = false
     root.menuOpen = false
-    root.bubbleText = "Hi! I'm Omi — let's set me up."
+    var character = String(((Kits.apps[root.avatar] || {}).name) || "your companion")
+    root.bubbleText = "Hi! I'm " + character + " — let's set me up."
     root.showBubble()
   }
 
@@ -486,13 +517,15 @@ Item {
       x: root.omiX - root.screenX
       y: root.omiY - root.screenY
       ink: root.inkColor
+      avatar: root.avatar
+      turnEnabled: root.avatarTurn
       status: client.omiState
       mood: client.mood
       muted: client.mutedListen
       media: client.media
       musicMode: client.musicMode
-      motionStyle: client.motion
-      crt: root.crt
+      motionStyle: root.fullMotion ? client.motion : ""
+      crt: root.fullMotion ? root.crt : 1
       listeningMode: client.alwaysListening
       ambient: root.settingsOpen ? "settings" : ""
       hovered: pointer.containsMouse && pointer.overOmi
@@ -789,6 +822,7 @@ Item {
       id: settingsCard
       anchors.fill: parent
       config: client.settings
+      avatar: root.avatar
       agents: client.agents
       version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
       author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
@@ -840,6 +874,7 @@ Item {
     SetupCard {
       anchors.fill: parent
       config: client.settings
+      avatar: root.avatar
       agents: client.agents
       accent: Color.accent
       foreground: Color.foreground

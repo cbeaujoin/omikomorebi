@@ -92,9 +92,10 @@ def test_config_set_persists_and_pushes_the_live_changes(d):
     assert reply["config"]["size"] == 300
     assert config.config()["size"] == 300
     # _apply_config pushes every live knob, size first.
-    assert d.pushes[:8] == [
+    assert d.pushes[:9] == [
         "size 300",
         "ink theme",
+        "avatar ghostmi",
         "mute listen 0",
         "mute voice 0",
         "motion calm",
@@ -118,6 +119,22 @@ def test_config_set_rejects_an_unknown_key(d):
         "error": "unknown setting 'wobble'",
     }
     assert "wobble" not in config.config()
+
+
+def test_config_set_switches_the_avatar_and_pushes_it(d):
+    reply = call(d, {"cmd": "config set", "patch": {"avatar": "omi"}})
+    assert reply["ok"] is True
+    assert reply["config"]["avatar"] == "omi"
+    assert config.config()["avatar"] == "omi"
+    assert "avatar omi" in d.pushes
+
+
+def test_config_set_rejects_an_unknown_avatar(d):
+    assert call(d, {"cmd": "config set", "patch": {"avatar": "nope"}}) == {
+        "ok": False,
+        "error": "unknown avatar 'nope'",
+    }
+    assert config.config()["avatar"] == "ghostmi"
 
 
 def test_config_set_refuses_the_companion_owned_keys(d):
@@ -213,6 +230,7 @@ def test_status_reports_the_fresh_daemon(d):
         "backend": "",
         "tts": "off",
         "size": 240,
+        "avatar": "ghostmi",
         "muted": {"listen": False, "voice": False},
         "position": None,
         "media": "none",

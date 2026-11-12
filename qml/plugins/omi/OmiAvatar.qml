@@ -1,20 +1,82 @@
 import QtQuick
-import "../../../vendor/omi-kit/omi.js" as OmiPlayer
-import "../../../vendor/omi-kit/omi-kit.js" as OmiKitData
+import "../../../vendor/avatars/lib/omi.js" as OmiPlayer
+import "../../../vendor/avatars/kits.js" as Kits
 import "Animations.js" as Animations
 
-// Omi, drawn from the omi-kit (vendor/omi-kit/omi.json, the authoring data;
-// the player consumes the generated runtime, omi-kit.js) with the kit's
-// reference player (omi.js, written for Qt's JS engine). One Canvas,
-// one color: the kit's own rects, edges snapped to device pixels, exactly
-// the way the kit's README asks for crisp drawing.
+// A character, drawn from an omi-kit v1 pack (vendor/avatars/<id>/kit.json,
+// bundled into vendor/avatars/kits.js) with the kit's reference player
+// (vendor/avatars/lib/omi.js, written for Qt's JS engine). One Canvas, one
+// color: the kit's own rects, edges snapped to device pixels, exactly the way
+// the kit's README asks for crisp drawing.
 //
-// Modes are the kit's ids (idle, thinking, download-falling, working, peek,
-// success, sleeping, listening, …). `mode` morphs between them the way the
-// reference player does; `mood` is for reactions the daemon asks for
-// (success, wink, shy, laughing, …) and returns to `mode` when its hold ends.
+// `avatar` selects the pack; `app` carries our tables (state faces, idle
+// moods, anchors, motion capabilities) so the kit stays pure design data.
+// Modes are the pack's ids; `mode` morphs between them the way the reference
+// player does; `mood` is for reactions the daemon asks for and returns to
+// `mode` when its hold ends.
 Item {
   id: root
+
+  // Which kit pack to draw. The QML bundle (`vendor/avatars/kits.js`) is
+  // generated from `vendor/avatars/<id>/kit.json` and `app.json`, so the
+  // switch is synchronous: no file reload dance, and the canvas keeps its
+  // own frame clock.
+  property string avatar: Kits.defaultAvatar
+  readonly property var kit: Kits.kits[avatar] || Kits.kits[Kits.defaultAvatar]
+  readonly property var app: Kits.apps[avatar] || Kits.apps[Kits.defaultAvatar]
+  readonly property string characterName:
+    String((root.app && root.app.name) || root.avatar || "Omi")
+  // The bar is a 22-px glyph: a 10-unit outline would fall below a device
+  // pixel, so the bar asks for a thicker frame at paint time.
+  property bool thickFrame: false
+  // A full-motion character may deform its body; Omi is position-only.
+  readonly property bool fullMotion:
+    String(((root.app && root.app.capabilities) || {}).motion_styles
+           || "full") === "full"
+  // Omi draws its lip-sync bar in QML. Ghostmi's diamond is QML-drawn: on
+  // hover in idle, permanently in speaking, love and success, always blinking.
+  readonly property bool talkingMouth:
+    ((root.app && root.app.capabilities) || {}).talking_mouth !== false
+  // Mute and Settings replace the face, but a gallery playback of a real
+  // mode is allowed to show its mouth even while the card is open.
+  readonly property bool hideMouth:
+    root.muteVisible ||
+    (root.ambient === "settings" && !root.playActive) ||
+    root.playedMode === "settings"
+  // Hover is a look, not a face: it works even while media gives Ghostmi
+  // another face. The permanent mouth is for speaking/love/success and the
+  // gallery playback of those modes.
+  readonly property bool idleDiamond: root.hovered || root.hoverMouth
+  readonly property bool showDiamondMouth:
+    !root.talkingMouth && !root.hideMouth &&
+    (
+      root.hovered || root.hoverMouth ||
+      root.status === "speaking" ||
+      root.mood === "love" || root.mood === "success" ||
+      root.shownMode === "speaking" || root.shownMode === "love" ||
+      root.shownMode === "success"
+    )
+  property real mouthHover: root.showDiamondMouth ? 1 : 0
+  Behavior on mouthHover {
+    NumberAnimation { duration: 260; easing.type: Easing.InOutQuad }
+  }
+  property real mouthBlink: 1
+  SequentialAnimation {
+    running: root.showDiamondMouth
+    loops: Animation.Infinite
+    NumberAnimation {
+      target: root; property: "mouthBlink"; from: 1; to: 0.7
+      duration: 220; easing.type: Easing.InOutQuad
+    }
+    NumberAnimation {
+      target: root; property: "mouthBlink"; from: 0.7; to: 1
+      duration: 220; easing.type: Easing.InOutQuad
+    }
+    PauseAnimation { duration: 1100 }
+  }
+  // An occasional full turn for characters whose pack allows it.
+  property bool turnEnabled: false
+  property real spin: 0
 
   // The status → face vocabulary lives in Animations.js, with the rest
   // of the animation list. Speaking has no kit face; the talking mouth is an
@@ -25,8 +87,11 @@ Item {
   // derived from `status` — never from the previous `mode`, so a status change
   // applies its own face synchronously (sleeping on Sleep, not on Wake).
   property string overrideMode: ""
-  readonly property string stateMode: Animations.modeFor(status)
+  readonly property string stateMode: Animations.modeFor(root.avatar, status)
   readonly property string mode: overrideMode !== "" ? overrideMode : stateMode
+  // The mode the player is actually showing (state or mood). `mode` is the
+  // state face; moods are pushed straight into the player.
+  property string shownMode: ""
 
   // Muted listening has its own face (the kit has no mute mode): the right
   // eye becomes a "<|x" mute mark (a speaker and a cross); the left eye
@@ -65,11 +130,11 @@ Item {
   // made Sleep apply the *previous* face and play the sleep on Wake.
   function currentMode() {
     if (overrideMode !== "") return overrideMode
-    if (ambient === "settings") return "omi"   // the cog is drawn on top
+    if (ambient === "settings") return Animations.modeFor(root.avatar, "idle")   // the cog is drawn on top
     if (status === "sleeping") return "sleeping"
     // Music is an idle face; a sleeping Omi stays asleep.
     if (media === "music" && status === "idle") return musicMode
-    return Animations.modeFor(status)
+    return Animations.modeFor(root.avatar, status)
   }
 
   // Reactions (kit "reaction" modes): shown for the kit's hold, then back.
@@ -111,7 +176,7 @@ Item {
 
   SequentialAnimation {
     id: breathLoop
-    running: root.hovered
+    running: root.hovered && root.fullMotion
     loops: Animation.Infinite
     NumberAnimation {
       target: root
@@ -160,7 +225,7 @@ Item {
     root.pulseListening = true
     root.pulseLoopsLeft = 3
     applyMode("listening")
-    listenPulseLoop.interval = Animations.loopMs("listening")
+    listenPulseLoop.interval = Animations.loopMs(root.avatar, "listening")
     listenPulseLoop.restart()
   }
 
@@ -192,26 +257,42 @@ Item {
     onTriggered: root.stepPulse()
   }
 
-  // Where the settings cog is, in item pixels: the left-eye socket, moved by
-  // the face's body track. Used to make the spinning wheel itself close the
-  // settings window.
+  // Where the settings cog is, in item pixels: the rendered left-eye union,
+  // already carrying the body animation. Used to make the spinning wheel
+  // itself close the settings window.
   function gearHit(px, py) {
     if (!root.gearVisible) return false;
-    var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
+    var v = root.kit.view, g = root.kit.grid;
     var vw = v[2], vh = v[3];
     var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
     var s = cell / g;
     var ox = (width - vw * s) / 2 - v[0] * s;
     var oy = (height - vh * s) / 2 - v[1] * s;
     var p = internal.player;
-    var b = p ? p.body() : { tx: 0, ty: 0, sx: 1, sy: 1, cx: 150, cy: 150 };
-    var kx = b.cx + (110 - b.cx) * b.sx + b.tx;
-    var ky = b.cy + (130 - b.cy) * b.sy + b.ty;
-    var gcx = kx * s + ox;
-    var gcy = ky * s + oy;
-    var r = 28 * s * (b.sx + b.sy) / 2;
+    if (!p) return false;
+    var a = gearAnchor(p.rects());
+    var gcx = a.cx * s + ox;
+    var gcy = a.cy * s + oy;
+    var r = 28 * s;
     var dx = px - gcx, dy = py - gcy;
     return dx * dx + dy * dy <= r * r;
+  }
+
+  // The settings cog's anchor: the union of the rendered eye pieces left of
+  // the face centre. The canvas and the hit test share this.
+  function gearAnchor(rects) {
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (var i = 0; i < rects.length; i++) {
+      var r = rects[i];
+      if (r.role !== "eye" || r.x + r.w / 2 > 150) continue;
+      x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
+      y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
+    }
+    if (x0 === Infinity) {
+      var a = (root.app && root.app.anchors && root.app.anchors.eyeLeft) || [110, 130];
+      return { cx: a[0], cy: a[1] };
+    }
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
   // Where the mute mark is, in item pixels: the same anchor the canvas
@@ -221,7 +302,7 @@ Item {
     if (!root.muteVisible) return false;
     var p = internal.player;
     if (!p) return false;
-    var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
+    var v = root.kit.view, g = root.kit.grid;
     var vw = v[2], vh = v[3];
     var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
     var s = cell / g;
@@ -238,41 +319,66 @@ Item {
   // The mute mark's anchor: the union of the rendered eye pieces right of
   // the face centre. The canvas and the hit test share this.
   function muteAnchor(rects) {
+    var off = (root.app && root.app.anchors && root.app.anchors.muteOffset) || [0, 0];
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (var i = 0; i < rects.length; i++) {
       var r = rects[i];
-      if (r.part !== "eye" || r.x + r.w / 2 <= 150) continue;
+      if (r.role !== "eye" || r.x + r.w / 2 <= 150) continue;
       x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
       y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
     }
-    if (x0 === Infinity) return { cx: 190, cy: 130 };
-    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+    if (x0 === Infinity) {
+      var a = (root.app && root.app.anchors && root.app.anchors.eyeRight) || [190, 130];
+      return { cx: a[0] + off[0], cy: a[1] + off[1] };
+    }
+    return { cx: (x0 + x1) / 2 + off[0], cy: (y0 + y1) / 2 + off[1] };
   }
 
   // Where the mouth is, in item pixels: the kit-space patch under the eyes
   // the talking bar lives in, mapped through the same whole-cell transform
   // the canvas uses. Generous enough to be an easy click target.
   function mouthHit(px, py) {
-    var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
+    var v = root.kit.view, g = root.kit.grid;
     var vw = v[2], vh = v[3];
     var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
     var s = cell / g;
     var ox = (width - vw * s) / 2 - v[0] * s;
     var oy = (height - vh * s) / 2 - v[1] * s;
-    return px >= 112 * s + ox && px <= 188 * s + ox &&
-           py >= 180 * s + oy && py <= 238 * s + oy;
+    var m = (root.app && root.app.anchors && root.app.anchors.mouth)
+      || [124, 200, 176, 220];
+    return px >= m[0] * s + ox && px <= m[2] * s + ox &&
+           py >= m[1] * s + oy && py <= m[3] * s + oy;
   }
   Behavior on stretchX { SpringAnimation { spring: root.stretchSpring; damping: root.stretchDamping; epsilon: 0.0005 } }
   Behavior on stretchY { SpringAnimation { spring: root.stretchSpring; damping: root.stretchDamping; epsilon: 0.0005 } }
 
   // Rolling: a little lean in the direction of travel, then upright again.
   property real tilt: 0
-  rotation: tilt
+  rotation: root.tilt + root.spin
   Behavior on tilt { SpringAnimation { spring: 2.4; damping: 0.24; epsilon: 0.1 } }
   Timer {
     id: tiltTimer
     interval: 240
     onTriggered: root.tilt = 0
+  }
+
+  // Ghostmi's occasional turn: one full spin, then upright again. Pack-gated
+  // (`capabilities.turn`) and off for the bar and the settings previews.
+  SequentialAnimation {
+    id: turnSpin
+    NumberAnimation {
+      target: root; property: "spin"; from: 0; to: 360
+      duration: 1200; easing.type: Easing.InOutCubic
+    }
+    ScriptAction { script: { root.spin = 0 } }
+  }
+  Timer {
+    id: turnTimer
+    interval: 15000
+    running: root.turnEnabled && root.fullMotion && !root.grabbed
+             && root.visible && root.status !== "sleeping"
+    repeat: true
+    onTriggered: turnSpin.restart()
   }
 
   width: viewPixels
@@ -281,6 +387,7 @@ Item {
   // Grabbed: stretch toward the drag, squash across it. The whole body leans
   // into the motion, like the water balloon it is.
   function grabMove(dx, dy) {
+    if (!root.fullMotion) return;
     var ax = Math.abs(dx), ay = Math.abs(dy);
     var pull = Math.min(gooMax, gooMax * 0.7);
     if (ax >= ay) {
@@ -299,12 +406,14 @@ Item {
 
   // A landing: squash flat for a beat, then spring back up.
   function squash() {
+    if (!root.fullMotion) return;
     stretchX = squashX;
     stretchY = squashY;
     squashTimer.restart();
   }
 
   function roll(dx) {
+    if (!root.fullMotion) return;
     if (Math.abs(dx) < 2) return;
     tilt = Math.max(-12, Math.min(12, dx * 0.12));
     tiltTimer.restart();
@@ -354,7 +463,7 @@ Item {
         // An effect is an overlay on the idle body: keep it through the gap
         // so its eye/cog does not blink out between shows.
         playedMode = root.playId
-        applyMode(Animations.modeFor("idle"))
+        applyMode(Animations.modeFor(root.avatar, "idle"))
       } else {
         playedMode = ""
         applyMode(currentMode())
@@ -373,13 +482,14 @@ Item {
     playedMode = root.playId
     if (playedMode === "settings" || playedMode === "mute") {
       // Omi-drawn effects; the kit body stays idle underneath.
-      applyMode(Animations.modeFor("idle"))
+      applyMode(Animations.modeFor(root.avatar, "idle"))
       playTimer.interval = 1500
     } else {
-      if (internal.player && internal.player.faces[playedMode]) {
+      if (internal.player && internal.player.modes[playedMode]) {
         internal.player.set(playedMode)
+        root.shownMode = playedMode
       }
-      playTimer.interval = Math.max(600, (Animations.hold(playedMode) + 0.8) * 1000)
+      playTimer.interval = Math.max(600, (Animations.hold(root.avatar, playedMode) + 0.8) * 1000)
     }
     playTimer.restart()
   }
@@ -473,7 +583,7 @@ Item {
     }
   }
 
-  readonly property string label: Animations.label(mode)
+  readonly property string label: Animations.label(root.avatar, mode)
 
   QtObject {
     id: internal
@@ -491,13 +601,18 @@ Item {
   }
 
   function applyMode(id) {
-    if (!internal.player || !internal.player.faces[id]) return;
+    if (!internal.player || !internal.player.modes[id]) return;
     internal.player.set(id);
+    root.shownMode = id;
     canvas.requestPaint();
   }
 
-  Component.onCompleted: {
-    internal.player = new OmiPlayer.Omi(null, OmiKitData.kit, {
+  function buildPlayer() {
+    if (internal.player && internal.player.destroy) internal.player.destroy()
+    internal.player = null
+    var kit = Kits.kits[root.avatar] || Kits.kits[Kits.defaultAvatar]
+    if (!kit) return
+    internal.player = new OmiPlayer.Omi(null, kit, {
       color: null,
       speed: 1,
       rest: 1,
@@ -505,10 +620,23 @@ Item {
       bodyMotion: root.bodyMotion,
       mode: root.effectiveMode
     });
+    internal.player.look(0, 0);
+    root.shownMode = root.effectiveMode;
     root.travelX = root.x;
     root.travelY = root.y;
     root.travelMs = Date.now();
     canvas.requestPaint();
+  }
+
+  Component.onCompleted: root.buildPlayer()
+
+  onAvatarChanged: {
+    if (root.pulseListening) root.stopPulse()
+    root.stopPlayback()
+    internal.moodBase = ""
+    internal.moodUntil = 0
+    root.buildPlayer()
+    root.applyMode(root.currentMode())
   }
 
   onStatusChanged: { if (root.pulseListening) root.stopPulse(); applyMode(currentMode()) }
@@ -570,7 +698,7 @@ Item {
       var p = internal.player;
       if (!p) return;
 
-      var v = OmiKitData.kit.view, g = OmiKitData.kit.grid;
+      var v = root.kit.view, g = root.kit.grid;
       var vw = v[2], vh = v[3];
       // Whole-cell scale: every bar the same thickness (kit README).
       var cell = Math.max(1, Math.floor(Math.min(width / vw, height / vh) * g + 1e-6));
@@ -580,10 +708,10 @@ Item {
       // Squash/stretch about the feet, then snap the edges to pixels.
       var px = width / 2, py = height;
       var sx = root.stretchX;
-      var sy = root.stretchY * (1 + 0.014 * root.breath);
+      var sy = root.stretchY * (1 + (root.fullMotion ? 0.014 * root.breath : 0));
       // Teleport: collapse everything to a horizontal line at the face's
       // centre (the CRT off/on beam).
-      var crtOn = root.crt < 0.999;
+      var crtOn = root.fullMotion && root.crt < 0.999;
       if (crtOn) {
         var ccx = width / 2;
         var ccy = py + (150 * s + oy - py) * sy;
@@ -595,7 +723,13 @@ Item {
 
       ctx.fillStyle = root.ink;
       var rects = p.rects();
+      var topFrame = null;
+      for (var ti = 0; ti < rects.length; ti++) {
+        var tr = rects[ti];
+        if (tr.role === "frame" && (!topFrame || tr.y < topFrame.y)) topFrame = tr;
+      }
       var eye = root.muteVisible ? root.muteAnchor(rects) : null;
+      var gear = root.gearVisible ? gearAnchor(rects) : null;
       // Transit effects: the matrix styles read the body's speed and glitch
       // or dissolve the face while Omi travels.
       var glitch = root.motionStyle === "matrix-stylized" && root.travel > 0.03;
@@ -605,22 +739,39 @@ Item {
       for (var i = 0; i < rects.length; i++) {
         var r = rects[i];
         if (r.o <= 0.001 || r.w <= 0 || r.h <= 0) continue;
-        // The gear takes the left eye's place.
-        if (root.gearVisible &&
-            Math.abs(r.x + r.w / 2 - 110) + Math.abs(r.y + r.h / 2 - 130) < 32) continue;
+        // Mute and Settings replace the face: no mouth underneath.
+        if (root.hideMouth && r.role === "mouth") continue;
+        // The gear takes the left eye's place; skip that eye's pieces so it
+        // does not peek out behind the wheel.
+        if (gear && r.role === "eye" &&
+            Math.abs(r.x + r.w / 2 - gear.cx) +
+            Math.abs(r.y + r.h / 2 - gear.cy) < 45) continue;
         // The mute mark replaces the current face's right eye (and the brow
         // or tear sitting on it); the left eye keeps its own blink.
         if (eye) {
           var rcx = r.x + r.w / 2, rcy = r.y + r.h / 2;
-          if (r.part === "eye" && rcx > 150) continue;
-          if ((r.part === "brow" || r.part === "tear") &&
+          if (r.role === "eye" && rcx > 150) continue;
+          if ((r.role === "brow" || r.role === "tear") &&
               Math.abs(rcx - eye.cx) + Math.abs(rcy - eye.cy) < 55) continue;
         }
-        var x0 = Math.round(px + (r.x * s + ox - px) * sx);
-        var x1 = Math.round(px + ((r.x + r.w) * s + ox - px) * sx);
-        var y0 = Math.round(py + (r.y * s + oy - py) * sy);
-        var y1 = Math.round(py + ((r.y + r.h) * s + oy - py) * sy);
-        if (x1 <= x0 || y1 <= y0) continue;
+        // At bar size a 10-unit frame is half a pixel; grow the outline only.
+        var grow = root.thickFrame && r.role === "frame" ? 5 : 0;
+        var rx = r.x - grow, ry = r.y - grow;
+        var rw = r.w + grow * 2, rh = r.h + grow * 2;
+        var x0 = Math.round(px + (rx * s + ox - px) * sx);
+        var x1 = Math.round(px + ((rx + rw) * s + ox - px) * sx);
+        var y0 = Math.round(py + (ry * s + oy - py) * sy);
+        var y1 = Math.round(py + ((ry + rh) * s + oy - py) * sy);
+        // Keep a thin frame line (especially the peek squash) from falling
+        // below one device pixel and vanishing for a frame.
+        if (x1 <= x0) {
+          if (r.role === "frame") x1 = x0 + 1;
+          else continue;
+        }
+        if (y1 <= y0) {
+          if (r.role === "frame") y1 = y0 + 1;
+          else continue;
+        }
         ctx.globalAlpha = Math.min(1, r.o);
         if (dissolve) {
           // Scatter the ink into a grid of dots; the jitter and the holes
@@ -653,6 +804,16 @@ Item {
           ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
         }
       }
+      // Peek squashes the whole body; keep the head's top line visible even
+      // when the frame scale is between 55% and 100%.
+      if (root.shownMode === "peek" && topFrame) {
+        var tx0 = Math.round(px + (topFrame.x * s + ox - px) * sx);
+        var tx1 = Math.round(px + ((topFrame.x + topFrame.w) * s + ox - px) * sx);
+        var ty0 = Math.round(py + (topFrame.y * s + oy - py) * sy);
+        ctx.fillStyle = root.ink;
+        ctx.globalAlpha = 1;
+        if (tx1 > tx0) ctx.fillRect(tx0, ty0, tx1 - tx0, Math.max(1, Math.round(2 * s)));
+      }
       if (glitch) {
         // A thin scanline sweeps the face while it travels.
         var sl = px + (0 * s + ox - px) * sx;
@@ -669,7 +830,8 @@ Item {
       // take the left one.
       if (root.muteVisible) {
         ctx.globalAlpha = 1;
-        var e = eye || { cx: 190, cy: 130 };
+        var ea = (root.app && root.app.anchors && root.app.anchors.eyeRight) || [190, 130];
+        var e = eye || { cx: ea[0], cy: ea[1] };
         var gdx = e.cx - 190, gdy = e.cy - 130;
         // In kit coordinates so it scales with Omi; the anchor is already
         // the rendered eye, so the mark follows the face's motion.
@@ -718,10 +880,10 @@ Item {
       // look still holds because the canvas has antialiasing off. It follows
       // the face's body track (the bob) like the mute mark.
       if (root.gearVisible) {
-        var gb = p.body();
-        var gcx = px + ((gb.cx + (110 - gb.cx) * gb.sx + gb.tx) * s + ox - px) * sx;
-        var gcy = py + ((gb.cy + (130 - gb.cy) * gb.sy + gb.ty) * s + oy - py) * sy;
-        var gr = 21 * s * (gb.sx + gb.sy) / 2;
+        var ga = gear || gearAnchor(p.rects());
+        var gcx = px + (ga.cx * s + ox - px) * sx;
+        var gcy = py + (ga.cy * s + oy - py) * sy;
+        var gr = 21 * s;
         var ang = (Date.now() % 6000) / 6000 * Math.PI * 2;
         ctx.save();
         ctx.translate(gcx, gcy);
@@ -742,22 +904,49 @@ Item {
       }
 
       // Our talking mouth, in kit units under the eyes: a bar that opens with
-      // the envelope. The kit itself has no mouth pieces.
-      if (root.mouth > 0.01) {
+      // the envelope. The kit itself has no mouth pieces. The box comes from
+      // the character's app metadata, so Omi and Ghostmi each keep their own
+      // mouth place.
+      var ma = (root.app && root.app.anchors && root.app.anchors.mouth)
+        || [124, 200, 176, 220];
+      var mouthY0 = Math.round(py + (ma[1] * s + oy - py) * sy);
+      var mouthY1 = Math.round(py + (ma[3] * s + oy - py) * sy);
+      var mouthSpan = Math.min(24, Math.max(0, mouthY1 - mouthY0));
+      if (root.talkingMouth && root.mouth > 0.01) {
         ctx.globalAlpha = 1;
-        var mx0 = Math.round(px + (124 * s + ox - px) * sx);
-        var mx1 = Math.round(px + (176 * s + ox - px) * sx);
-        var my0 = Math.round(py + (200 * s + oy - py) * sy);
-        var my1 = Math.round(py + ((200 + 4 + 16 * root.mouth) * s + oy - py) * sy);
-        if (mx1 > mx0 && my1 > my0) ctx.fillRect(mx0, my0, mx1 - mx0, my1 - my0);
-      } else if (root.hoverMouth) {
+        var mx0 = Math.round(px + (ma[0] * s + ox - px) * sx);
+        var mx1 = Math.round(px + (ma[2] * s + ox - px) * sx);
+        var open = 4 + (mouthSpan - 4) * root.mouth;
+        var my0 = mouthY1 - open;
+        if (mx1 > mx0 && my0 < mouthY1) ctx.fillRect(mx0, my0, mx1 - mx0, mouthY1 - my0);
+      } else if (root.talkingMouth && root.hoverMouth) {
         // Hovering the hidden mouth: show it closed and slowly breathing.
         ctx.globalAlpha = 0.55 + 0.25 * root.hoverPulse;
-        var hx0 = Math.round(px + (124 * s + ox - px) * sx);
-        var hx1 = Math.round(px + (176 * s + ox - px) * sx);
-        var hy0 = Math.round(py + (200 * s + oy - py) * sy);
-        var hy1 = Math.round(py + ((204 + 6 * root.hoverPulse) * s + oy - py) * sy);
-        if (hx1 > hx0 && hy1 > hy0) ctx.fillRect(hx0, hy0, hx1 - hx0, hy1 - hy0);
+        var hx0 = Math.round(px + (ma[0] * s + ox - px) * sx);
+        var hx1 = Math.round(px + (ma[2] * s + ox - px) * sx);
+        var hoverOpen = 4 + 6 * root.hoverPulse;
+        var hy0 = mouthY1 - hoverOpen;
+        if (hx1 > hx0 && hy0 < mouthY1) ctx.fillRect(hx0, hy0, hx1 - hx0, mouthY1 - hy0);
+      }
+      // Ghostmi's diamond: a hover reveal in idle, permanent in speaking,
+      // love and success, always with the same opacity blink.
+      if (root.mouthHover > 0.01) {
+        var cw = Math.max(1, Math.round((ma[2] - ma[0]) / 3));
+        var ch = Math.max(1, Math.round((ma[3] - ma[1]) / 3));
+        var mouthAlpha = root.mouthHover * root.mouthBlink;
+        if (root.idleDiamond) mouthAlpha *= (0.55 + 0.45 * root.breath);
+        ctx.globalAlpha = Math.min(1, mouthAlpha);
+        function mouthRect(x, y, w, h) {
+          var x0 = Math.round(px + (x * s + ox - px) * sx);
+          var x1 = Math.round(px + ((x + w) * s + ox - px) * sx);
+          var y0 = Math.round(py + (y * s + oy - py) * sy);
+          var y1 = Math.round(py + ((y + h) * s + oy - py) * sy);
+          if (x1 > x0 && y1 > y0) ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        }
+        mouthRect(ma[0] + cw, ma[1], cw, ch);
+        mouthRect(ma[0], ma[1] + ch, cw, ch);
+        mouthRect(ma[0] + 2 * cw, ma[1] + ch, cw, ch);
+        mouthRect(ma[0] + cw, ma[1] + 2 * ch, cw, ch);
       }
       // The mute glyph says "not listening" on its own now; there is no
       // separate badge (the right eye is the glyph).
@@ -787,6 +976,7 @@ Item {
           // Return to whatever Omi is *now* (sleeping, music, …), not the
           // mode that happened to be active when the reaction started.
           p.set(root.effectiveMode);
+          root.shownMode = root.effectiveMode;
           internal.moodBase = "";
         }
       }

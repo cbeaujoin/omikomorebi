@@ -21,6 +21,7 @@ HELLO_LINES = [
     "state idle",
     "size 240",
     "ink theme",
+    "avatar ghostmi",
     "mute listen 0",
     "mute voice 0",
     "media none",
@@ -133,8 +134,9 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     conn.sendall(b'{"cmd": "config set", "patch": {"size": 320}}\n')
     # _apply_config runs inside _handle, so its pushes hit the wire first.
     assert stream.readline().strip() == "size 320"
-    assert read_lines(stream, 7) == [
+    assert read_lines(stream, 8) == [
         "ink theme",
+        "avatar ghostmi",
         "mute listen 0",
         "mute voice 0",
         "motion calm",
@@ -145,6 +147,16 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     reply = json.loads(stream.readline())
     assert reply["ok"] is True
     assert reply["config"]["size"] == 320
+    conn.close()
+
+
+def test_config_set_avatar_pushes_the_live_avatar(daemon):
+    conn, stream = open_client(hello=True)
+    read_lines(stream, len(HELLO_LINES))
+    conn.sendall(b'{"cmd": "config set", "patch": {"avatar": "omi"}}\n')
+    assert stream.readline().strip() == "size 240"
+    assert stream.readline().strip() == "ink theme"
+    assert stream.readline().strip() == "avatar omi"
     conn.close()
 
 

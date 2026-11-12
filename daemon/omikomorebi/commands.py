@@ -14,6 +14,7 @@ import threading
 
 from . import schema
 from .chat import agentchat, agents
+from . import avatars
 from . import config as configmod
 
 
@@ -74,6 +75,8 @@ def _config_set(daemon, message: dict) -> dict:
     read_only = sorted(key for key in patch if key in _READ_ONLY)
     if read_only:
         return {"ok": False, "error": f"setting {read_only[0]!r} is read-only"}
+    if "avatar" in patch and not avatars.valid(patch["avatar"]):
+        return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     settings = configmod.update(patch)
     daemon._apply_config(settings)
     # Editing never wakes: a sleeping Omi stays asleep while the settings
@@ -170,6 +173,7 @@ def _status(daemon, message: dict) -> dict:
         "backend": daemon.brain.backend.describe() if daemon.brain.backend else "",
         "tts": settings.get("tts", "off"),
         "size": int(settings.get("size") or 240),
+        "avatar": str(settings.get("avatar") or avatars.default_id()),
         "muted": daemon.effective_muted(),
         "position": list(daemon.motion.spot) if daemon.motion.spot else None,
         "media": daemon.media,

@@ -1,7 +1,7 @@
 """The state file the bar widget reads when the socket is down.
 
 One small JSON object, written atomically, mirroring what the avatar sees:
-`{"state": "...", "bubble": "...", "updated": <epoch>}`.
+`{"state": "...", "bubble": "...", "avatar": "...", "updated": <epoch>}`.
 """
 
 from __future__ import annotations
@@ -17,10 +17,19 @@ def state_path() -> Path:
     return Path(base) / "omikomorebi" / "state.json"
 
 
-def write(path: Path, state: str, bubble: str = "") -> None:
+def write(path: Path, state: str, bubble: str = "", avatar: str = "ghostmi") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"state": state, "bubble": bubble, "updated": int(time.time())}))
+    tmp.write_text(
+        json.dumps(
+            {
+                "state": state,
+                "bubble": bubble,
+                "avatar": avatar,
+                "updated": int(time.time()),
+            }
+        )
+    )
     os.replace(tmp, path)
 
 

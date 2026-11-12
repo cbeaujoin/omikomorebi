@@ -2,14 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import "../../../vendor/avatars/kits.js" as Kits
 
-// Omi's first-run wizard: the OS-installer shape — one question per page,
+// The character's first-run wizard: the OS-installer shape — one question per page,
 // live changes on the pet, and a skip. It is a pure view: it reads the config
 // and emits patches; the overlay applies them through the daemon.
 Item {
   id: root
 
   property var config: ({})
+  property string avatar: ""
   property var agents: []
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
@@ -60,7 +62,7 @@ Item {
     return ""
   }
 
-  // What Omi is set to chat with; empty while no agent has been chosen.
+  // What the character is set to chat with; empty while no agent has been chosen.
   readonly property string selectedAgentName: {
     var selected = String(root.cfg("agent", ""))
     if (selected === "") return ""
@@ -73,6 +75,15 @@ Item {
   }
 
   readonly property string replyLanguage: String(root.cfg("language", ""))
+  readonly property string activeAvatar: {
+    var id = String(root.avatar || root.cfg("avatar", Kits.defaultAvatar))
+    return (Kits.kits[id] && Kits.apps[id]) ? id : Kits.defaultAvatar
+  }
+  readonly property var avatarList: Kits.avatars || []
+  readonly property string activeCharacter: {
+    var meta = Kits.apps[root.activeAvatar] || {}
+    return String(meta.name || root.activeAvatar)
+  }
   readonly property string positionName: {
     const mode = String(root.cfg("position_mode", "smart_follow"))
     if (mode === "window_corners") return "window corners"
@@ -83,7 +94,8 @@ Item {
     return "smart follow"
   }
   readonly property string summary:
-    "Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
+    "Character: " + root.activeCharacter
+    + "  ·  Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
     + "  ·  Voice: " + String(root.cfg("tts", "off"))
     + "  ·  Placement: " + root.positionName
 
@@ -166,7 +178,7 @@ Item {
       height: 28
       Text {
         anchors.verticalCenter: parent.verticalCenter
-        text: "Set up Omi"
+        text: "Set up " + root.activeCharacter
         color: root.foreground
         font.pixelSize: 18
         font.bold: true
@@ -198,7 +210,7 @@ Item {
         visible: root.step === 0
 
         Text {
-          text: "Hi, I'm Omi."
+          text: "Hi, I'm " + root.activeCharacter + "."
           color: root.foreground
           font.pixelSize: 24
           font.bold: true
@@ -284,6 +296,25 @@ Item {
         anchors.fill: parent
         spacing: root.rowGap
         visible: root.step === 2
+
+        Section { text: "Character"; width: parent.width }
+        Row {
+          spacing: 6
+          Repeater {
+            model: root.avatarList
+            delegate: Btn {
+              required property var modelData
+              label: String(modelData.name || modelData.id)
+              active: String(modelData.id) === root.activeAvatar
+              onClicked: root.patch(root.nested("avatar", String(modelData.id)))
+            }
+          }
+        }
+        Help {
+          text: "Ghostmi is the original MIT character. Omi is the official "
+                + "Omarchy mascot, shipped unmodified; the Omi design keeps its "
+                + "own license. You can change this later in Settings."
+        }
 
         Section { text: "Ink"; width: parent.width }
         Row {

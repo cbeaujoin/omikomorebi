@@ -4,7 +4,7 @@ the motion policy that decides when to move, and the activity levels.
 Monitor: 1920x1080 at (0,0). Omi box 240 unless stated otherwise.
 """
 
-from omikomorebi import schema
+from omikomorebi import avatars, schema
 from omikomorebi.desktop import activity, hyprland, motion, position
 from omikomorebi.desktop.motion import Motion
 from omikomorebi.desktop.position import common
@@ -503,28 +503,35 @@ def test_motion_adopts_a_user_drag():
 
 
 def test_rotation_pools_are_cumulative_by_level():
+    # Ghostmi is the default pack: 4 calm, 10 balanced, 12 lively.
     assert len(activity.rotation_pool("calm")) == 4
-    assert len(activity.rotation_pool("balanced")) == 13
-    assert len(activity.rotation_pool("lively")) == 23
+    assert len(activity.rotation_pool("balanced")) == 10
+    assert len(activity.rotation_pool("lively")) == 12
     assert activity.rotation_pool("calm") == [
-        "thinking-dots", "wink", "shy", "peek",
+        "thinking-dots", "wink", "peek", "shy",
     ]
+    # The official Omi pack keeps its 4 / 13 / 23 tiers.
+    assert len(activity.rotation_pool("calm", "omi")) == 4
+    assert len(activity.rotation_pool("balanced", "omi")) == 13
+    assert len(activity.rotation_pool("lively", "omi")) == 23
 
 
 def test_the_kit_tables_agree():
-    kit = activity._kit()
-    faces = {face["id"] for face in kit["faces"]}
-    state_faces = set(kit["state_faces"].values())
-    seen = set()
-    for level, moods in kit["idle_moods"].items():
-        assert level in activity.LEVELS
-        for mood in moods:
-            assert mood in faces
-            assert mood not in state_faces
-            assert mood not in seen  # each mood appears at exactly one level
-            seen.add(mood)
-    assert state_faces <= faces
-    assert set(kit["state_faces"]) <= schema.STATES
+    for avatar in avatars.ids():
+        kit = avatars.kit(avatar)
+        app = avatars.app(avatar)
+        modes = {mode["id"] for mode in kit["modes"]}
+        state_faces = set((app.get("state_faces") or {}).values())
+        seen = set()
+        for level, moods in (app.get("idle_moods") or {}).items():
+            assert level in activity.LEVELS
+            for mood in moods:
+                assert mood in modes
+                assert mood not in state_faces
+                assert mood not in seen  # each mood appears at exactly one level
+                seen.add(mood)
+        assert state_faces <= modes
+        assert set(app.get("state_faces") or {}) <= schema.STATES
 
 
 def test_idle_moods_off_has_no_rotation_pool():
@@ -540,6 +547,8 @@ def test_kit_holds_match_the_avatar():
     assert activity.hold("love") == 2.0
     assert activity.hold("wink") == 1.2
     assert activity.hold("shy") == 2.0
-    assert activity.hold("mind-blown") == 2.4
-    assert activity.hold("logo") == 1.6  # a known face with no hold
+    assert activity.hold("logo") == 1.6  # a known mode with no hold
     assert activity.hold("not-a-face") == 1.5  # unknown id
+    # The official pack still carries its own holds.
+    assert activity.hold("mind-blown", "omi") == 2.4
+    assert activity.hold("success", "omi") == 1.2

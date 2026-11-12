@@ -32,7 +32,7 @@ import urllib.request
 from pathlib import Path
 
 from . import agents
-from .. import config, schema
+from .. import avatars, config, schema
 
 SERVICE = "~/.local/state/opencode/service.json"
 TIMEOUT = 4.0
@@ -88,6 +88,21 @@ except OSError as error:  # a stripped install must still work
     print(f"omikomorebi: cannot read instructions.md ({error})", flush=True)
     INSTRUCTIONS = FALLBACK_INSTRUCTIONS + "\n"
 
+
+def character_name() -> str:
+    """The active character's display name, or a neutral fallback."""
+    try:
+        avatar = str(config.config().get("avatar") or "")
+        name = str((avatars.app(avatar) or {}).get("name") or "")
+        return name or "the companion"
+    except Exception:  # noqa: BLE001 - a face name must never break a turn
+        return "the companion"
+
+
+def instructions() -> str:
+    """The contract with the active character's name filled in."""
+    return INSTRUCTIONS.replace("{{character}}", character_name())
+
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
 PROTOCOL_START = "[[omikomorebi companion protocol]]"
@@ -104,7 +119,7 @@ def _with_protocol(text: str) -> str:
     """
     language = str(config.config().get("language") or "").strip()
     lead = f"Always answer in {language}.\n\n" if language else ""
-    return (PROTOCOL_START + "\n" + lead + INSTRUCTIONS.strip() + "\n"
+    return (PROTOCOL_START + "\n" + lead + instructions().strip() + "\n"
             + PROTOCOL_END + "\n\n" + text)
 
 
@@ -136,12 +151,12 @@ def _ensure_instructions(directory: Path) -> None:
     for name in INSTRUCTION_FILES:
         path = directory / name
         try:
-            if path.read_text() == INSTRUCTIONS:
+            if path.read_text() == instructions():
                 continue
         except OSError:
             pass
         try:
-            path.write_text(INSTRUCTIONS)
+            path.write_text(instructions())
         except OSError as error:
             print(f"omikomorebi: cannot write {name} ({error})", flush=True)
 
@@ -283,7 +298,7 @@ def _opencode_session(directory: Path) -> tuple[str, dict]:
     info = _payload_data(
         _request(
             "/api/session",
-            {"title": "Omi", "location": {"directory": str(directory)}},
+            {"title": character_name(), "location": {"directory": str(directory)}},
         )
     )
     session_id = _session_id(info)
@@ -358,7 +373,7 @@ def _opencode_history(limit: int, full: bool) -> dict:
     busy = int(times.get("busy") or 0) > int(times.get("idle") or 0)
     session = {
         "id": session_id,
-        "title": str((info or {}).get("title") or "Omi"),
+        "title": str((info or {}).get("title") or character_name()),
         "agent": str((info or {}).get("agent") or ""),
     }
     return _shape(session, busy, messages[-limit:])
@@ -455,7 +470,7 @@ def _local_history(agent_id: str, limit: int) -> dict:
             "raw": raw,
             "id": message.get("id"),
         })
-    session = {"id": "omi", "title": "Omi", "agent": agents.name(agent_id)}
+    session = {"id": "omi", "title": character_name(), "agent": agents.name(agent_id)}
     return _shape(session, busy, shaped)
 
 
@@ -464,7 +479,7 @@ def _local_send(agent_id: str, text: str) -> dict:
         directory = agent_dir()
     except OSError as error:
         return {"ok": False, "chat": True,
-                "error": f"cannot use Omi's workspace: {error}"}
+                "error": f"cannot use the character's workspace: {error}"}
     payload = _with_protocol(text)
     with _LOCK:
         if _BUSY.get(agent_id):

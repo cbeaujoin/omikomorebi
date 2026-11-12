@@ -3,6 +3,86 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.3.0 — 2026-11-12
+
+A character system on the official `omi-kit` v1 format. Ghostmi, an original
+MIT terminal ghost, becomes the default; Omi, the official Omarchy mascot, is
+selectable and stays position-only.
+
+### Characters
+
+- **Ghostmi is the default.** An original terminal ghost drawn from rectangles:
+  a thin 10-unit outline, a wide rounded head, a tall body, a shimmering
+  particle hem, asymmetric `> |` eyes in the upper half and a diamond mouth
+  just below center that appears on hover, stays while speaking or loving,
+  and blinks. Twenty adapted modes cover every daemon state and the idle
+  tiers; it occasionally turns all the way around. Ghostmi is MIT and may use
+  every motion style.
+- **Omi is an installed pack.** The official `omi-kit` v1 data and reference
+  player are vendored unmodified at a pinned commit, with the upstream license
+  and `SOURCE.md`. The Omi design stays under its own reservation; the plugin's
+  MIT license does not cover it.
+- **Selection is a setting.** `avatar` defaults to `ghostmi`; **Settings → Look
+  → Character** and the first-run Look page show live previews. The daemon
+  validates the id, normalizes unknown values to the default, and pushes
+  `avatar <id>` to the overlay and the bar.
+- **Motion is capability-gated.** Ghostmi is `full`; Omi is `position`. For Omi
+  the spring still moves the whole item, but goo/squash/stretch, the CRT
+  collapse, the matrix glitch/dissolve, and the hover breath are off. The
+  Settings buttons for those styles are disabled for Omi, without rewriting the
+  stored style.
+
+### Architecture
+
+- **One format, one player.** Every pack is an `omi-kit` v1 `kit.json` plus this
+  project's `app.json` (state faces, idle tiers, anchors, capabilities). The
+  official `vendor/avatars/lib/omi.js` draws all of them;
+  `vendor/avatars/kits.js` is the generated QML bundle.
+- **The daemon reads packs through `avatars.py`.** `activity.py` takes its
+  pools and holds from the active pack; `commands.py` validates `config set
+  avatar`; `state.py` mirrors the avatar for the bar.
+- **The old fork is gone.** `vendor/omi-kit/` and `tools/{build-kit,
+  kit-runtime,check-kit}.js` were replaced by `vendor/avatars/` and
+  `tools/avatars/{build,check}.js` + `tools/avatars/sources/ghostmi.js`.
+- **The five display layers are unchanged.** The character selects the
+  `animation_library`; position, cadence, activity, and motion style stay
+  independent.
+
+### Agent
+
+- **The workspace speaks as the active character.** The runtime instructions
+  and the agent session title use the character's name instead of a hard-coded
+  "Omi".
+- **Actions are one-shot.** The instructions forbid loops, retries, background
+  jobs and timers, and ask the agent to open a web app with
+  `omarchy launch or focus webapp` so an existing window is focused instead of
+  duplicated.
+
+### Settings and first run
+
+- **Look** starts with **Character** (Ghostmi/Omi previews and license notes),
+  then ink, size, and the motion styles.
+- **The first-run Look page** gains the character choice; the six-page shape is
+  unchanged.
+- **About** describes the active character and the kit.
+
+### Licensing
+
+- Root `LICENSE` remains MIT for the plugin code.
+- `THIRD_PARTY.md` and `vendor/avatars/omi/{LICENSE,SOURCE.md}` separate the
+  MIT player/format from the non-MIT Omi design.
+- `vendor/avatars/ghostmi/LICENSE` is MIT; the design notes record the
+  clean-room origin.
+
+### Tests
+
+- Added `test_avatars.py` (ids, fallbacks, state faces, idle tiers, holds).
+- Config tests cover the default and unknown-avatar fallback; commands tests
+  cover switching and rejecting an unknown avatar; integration tests cover the
+  `avatar` hello line and live push; the state test covers the mirrored avatar.
+- `mise run check` now runs `check-avatars`: the generated data, every pack's
+  structure, and both the official Omi and the Ghostmi conformance.
+
 ## 0.2.0 — 2026-11-06
 
 Omi becomes a full desktop companion: a decoupled display engine, six ways to

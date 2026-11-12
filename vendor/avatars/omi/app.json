@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "omi",
+  "name": "Omi",
+  "author": "Taha Hossein Nejad",
+  "license": "Code MIT; the Omi design is owned by the Omacom Foundation (all rights reserved)",
+  "kit": "kit.json",
+  "state_faces": {
+    "offline": "logo",
+    "idle": "idle",
+    "listening": "listening",
+    "transcribing": "typing",
+    "thinking": "thinking",
+    "speaking": "idle",
+    "sleeping": "sleeping",
+    "error": "warning"
+  },
+  "idle_moods": {
+    "calm": ["thinking-dots", "wink", "shy", "peek"],
+    "balanced": ["download", "upload", "working", "success", "confused", "skeptical", "sad", "laughing", "love"],
+    "lively": ["download-falling", "upload-rising", "low-battery", "excited", "crying", "angry", "sudo", "party", "tiling", "mind-blown"]
+  },
+  "anchors": {
+    "eyeLeft": [110, 130],
+    "eyeRight": [190, 130],
+    "mouth": [124, 200, 176, 220]
+  },
+  "capabilities": {
+    "motion_styles": "position",
+    "face_effects": true
+  }
+}

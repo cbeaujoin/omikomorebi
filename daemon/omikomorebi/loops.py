@@ -26,13 +26,13 @@ def activity_loop(daemon) -> None:
     Its own clock, unconditional: the mood rotation is not tied to Hyprland
     or to the world's 2 s cadence.
     """
-    while True:
+    while not daemon.stop_event.is_set():
         try:
             daemon.activity.step(daemon, config.config(), time.time())
         except Exception as error:  # noqa: BLE001 - the activity is optional
             print(f"omikomorebi: activity stopped ({error})", flush=True)
             return
-        time.sleep(1.0)
+        daemon.stop_event.wait(1.0)
 
 
 # ---------------------------------------------------------------------- world
@@ -45,7 +45,7 @@ def world_loop(daemon) -> None:
     `Motion` decides whether this tick moves Omi and where, and the loop does
     the daemon-side effects (the push and the log line).
     """
-    while True:
+    while not daemon.stop_event.is_set():
         try:
             look = daemon.world.step()
         except Exception as error:  # noqa: BLE001 - the world is optional
@@ -56,7 +56,7 @@ def world_loop(daemon) -> None:
             spot, reason = move
             daemon.push(f"move {spot[0]} {spot[1]}")
             print(f"omikomorebi: {reason} {spot[0]},{spot[1]}", flush=True)
-        time.sleep(2.0)
+        daemon.stop_event.wait(2.0)
 
 
 # ---------------------------------------------------------------- always-listen
@@ -77,9 +77,9 @@ def always_allowed(daemon) -> bool:
 
 def always_loop(daemon) -> None:
     """Capture continuously while "Always listen" is on and Omi is idle."""
-    while True:
+    while not daemon.stop_event.is_set():
         if not always_allowed(daemon):
-            time.sleep(0.6)
+            daemon.stop_event.wait(0.6)
             continue
         settings = config.config()
         listen_cfg = settings.get("listen") or {}
@@ -94,8 +94,8 @@ def always_loop(daemon) -> None:
             )
         except Exception as error:  # noqa: BLE001 - the ear is optional
             print(f"omikomorebi: always-listen stopped ({error})", flush=True)
-            time.sleep(2.0)
-        time.sleep(0.3)
+            daemon.stop_event.wait(2.0)
+        daemon.stop_event.wait(0.3)
 
 
 def on_phrase(daemon, path: str) -> None:
@@ -120,7 +120,11 @@ def on_phrase(daemon, path: str) -> None:
             except OSError:
                 pass
         try:
-            if text and text.lower().strip() not in ear.NOISE:
+            if (
+                not daemon.stop_event.is_set()
+                and text
+                and text.lower().strip() not in ear.NOISE
+            ):
                 daemon.ask(text)
         finally:
             daemon._always_busy = False
@@ -133,12 +137,12 @@ def on_phrase(daemon, path: str) -> None:
 
 def media_loop(daemon) -> None:
     """Watch MPRIS + fullscreen: music gets a face, video/fullscreen vanish."""
-    while True:
+    while not daemon.stop_event.is_set():
         try:
             apply_media(daemon, media.status())
         except Exception as error:  # noqa: BLE001 - media is optional
             print(f"omikomorebi: media check failed ({error})", flush=True)
-        time.sleep(3.0)
+        daemon.stop_event.wait(3.0)
 
 
 def apply_media(daemon, info: dict) -> None:

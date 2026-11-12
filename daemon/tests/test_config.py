@@ -51,6 +51,17 @@ def test_defaults_when_no_file(sandbox):
     assert settings["reply"] == {"speak": True}
     assert settings["language"] == ""
     assert settings["onboarded"] is False
+    assert settings["avatar"] == "ghostmi"
+
+
+def test_a_stored_avatar_survives(sandbox):
+    config.update({"avatar": "omi"})
+    assert config.config()["avatar"] == "omi"
+
+
+def test_an_unknown_avatar_falls_back_to_the_default(sandbox):
+    write_stored({"avatar": "not-a-character"})
+    assert config.config()["avatar"] == "ghostmi"
 
 
 def test_stored_overrides(sandbox):

@@ -40,6 +40,7 @@ Item {
   property bool mutedListen: false
   property bool mutedVoice: false
   property string ink: "theme"
+  property string avatar: "ghostmi"
   property var settings: ({})
 
   // Ambient state pushed by the daemon: music gets a face, video/fullscreen
@@ -160,6 +161,10 @@ Item {
       root.ink = line.substring(4).trim() || "theme"
       return
     }
+    if (line.indexOf("avatar ") === 0) {
+      root.avatar = line.substring(7).trim() || "ghostmi"
+      return
+    }
     if (line.indexOf("media ") === 0) {
       root.media = line.substring(6).trim() || "none"
       return
@@ -214,6 +219,7 @@ Item {
           if (reply.config) {
             root.settings = reply.config
             if (reply.config.ink) root.ink = String(reply.config.ink)
+            if (reply.config.avatar) root.avatar = String(reply.config.avatar)
           }
           if (reply.agents) root.agents = reply.agents
           // Mute state arrives only as `mute ...` pushes (the effective

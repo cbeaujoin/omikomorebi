@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import "../omi"
 import "../omi/Animations.js" as Animations
+import "../../../vendor/avatars/kits.js" as Kits
 
 // Omi's settings card: a section menu on the left (Look, Behavior, Voice,
 // Media, Agent, Animations, About) and the active section on the right, in
@@ -14,6 +16,8 @@ Item {
   id: root
 
   property var config: ({})
+  // The live avatar push from the daemon (the config copy can lag a ctl set).
+  property string avatar: ""
   // The agents Omarchy knows, described by the daemon's config reply:
   // {id, name, installed, drivable, default, selected}.
   property var agents: []
@@ -49,10 +53,31 @@ Item {
 
   // The left-nav section and the animation preview (the old About picker).
   property string section: "look"
-  property string previewMode: "omi"
+  property string previewMode: "idle"
   property string version: ""
   property string author: ""
   function show(name) { root.section = String(name || "look") }
+
+  readonly property string activeAvatar: {
+    var id = String(root.avatar || root.cfg("avatar", Kits.defaultAvatar))
+    return (Kits.kits[id] && Kits.apps[id]) ? id : Kits.defaultAvatar
+  }
+  readonly property var avatarList: Kits.avatars || []
+  readonly property bool fullMotion: {
+    var meta = Kits.apps[root.activeAvatar] || {}
+    var caps = meta.capabilities || {}
+    return String(caps.motion_styles || "full") === "full"
+  }
+  readonly property string activeCharacter: {
+    var meta = Kits.apps[root.activeAvatar] || {}
+    return String(meta.name || root.activeAvatar)
+  }
+
+  onActiveAvatarChanged: {
+    if (!Animations.hasMode(root.activeAvatar, root.previewMode) &&
+        root.previewMode !== "settings" && root.previewMode !== "mute")
+      root.previewMode = Animations.modeFor(root.activeAvatar, "idle")
+  }
 
   readonly property color dimInk: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
 
@@ -115,7 +140,7 @@ Item {
   }
 
   function animationOptions() {
-    var list = Animations.sorted()
+    var list = Animations.sorted(root.activeAvatar)
     var out = []
     for (var i = 0; i < list.length; i++) {
       var m = list[i]
@@ -486,6 +511,77 @@ Item {
         spacing: root.rowGap
         visible: root.section === "look"
 
+        Section { text: "Character"; width: parent.width }
+        Flow {
+          width: parent.width
+          spacing: 8
+          Repeater {
+            model: root.avatarList
+            delegate: Rectangle {
+              id: avatarCard
+              required property var modelData
+              readonly property bool active:
+                String(modelData.id) === root.activeAvatar
+              width: 104
+              height: 132
+              radius: 8
+              color: avatarCard.active
+                ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.05)
+              border.width: 1
+              border.color: avatarCard.active
+                ? root.accent
+                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.22)
+
+              Column {
+                anchors.centerIn: parent
+                spacing: 3
+                OmiAvatar {
+                  width: 64
+                  height: 64
+                  viewPixels: 64
+                  avatar: String(avatarCard.modelData.id)
+                  status: "idle"
+                  overrideMode: Animations.modeFor(String(avatarCard.modelData.id), "idle")
+                  animate: false
+                  bodyMotion: false
+                  ink: root.inkColor
+                }
+                Text {
+                  width: 92
+                  horizontalAlignment: Text.AlignHCenter
+                  text: String(avatarCard.modelData.name || avatarCard.modelData.id)
+                  color: avatarCard.active ? root.accent : root.foreground
+                  font.pixelSize: 11
+                  font.bold: avatarCard.active
+                }
+                Text {
+                  width: 92
+                  horizontalAlignment: Text.AlignHCenter
+                  elide: Text.ElideRight
+                  text: String(avatarCard.modelData.license || "")
+                  color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.42)
+                  font.pixelSize: 8
+                }
+              }
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.patch(root.nested("avatar", String(avatarCard.modelData.id)))
+              }
+            }
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Ghostmi is an original character under this plugin's MIT license. "
+                + "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
+                + "the Omi design is not covered by the MIT license."
+        }
+
         Section { text: "Ink"; width: parent.width }
         Row {
           spacing: 6
@@ -552,30 +648,45 @@ Item {
           }
           Btn {
             label: "jelly"
+            enabled: root.fullMotion
             active: String(root.cfg("motion_style", "calm")) === "jelly"
             onClicked: root.patch(root.nested("motion_style", "jelly"))
           }
           Btn {
             label: "rolling"
+            enabled: root.fullMotion
             active: String(root.cfg("motion_style", "calm")) === "rolling"
             onClicked: root.patch(root.nested("motion_style", "rolling"))
           }
           Btn {
             label: "teleport"
+            enabled: root.fullMotion
             active: String(root.cfg("motion_style", "calm")) === "teleport"
             onClicked: root.patch(root.nested("motion_style", "teleport"))
           }
           Btn {
             label: "matrix"
+            enabled: root.fullMotion
             active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
             onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
           }
           Btn {
             label: "particles"
+            enabled: root.fullMotion
             active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
             onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
           }
           Btn { label: "demo"; onClicked: root.demoMotion() }
+        }
+        Text {
+          width: parent.width
+          visible: !root.fullMotion
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Omi is position-only: jelly, rolling, teleport, matrix and particles "
+                + "are disabled. Switch to Ghostmi for the full motion set; the stored "
+                + "style is kept for the next character."
         }
       }
 
@@ -634,7 +745,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The minimum gap between Omi's own idle moves. Switching windows or moving the cursor still follows within ~3 s, even with roaming off."
+          text: "The minimum gap between the character's own idle moves. Switching windows or moving the cursor still follows within ~3 s, even with roaming off."
         }
         Flow {
           width: parent.width
@@ -719,7 +830,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Visible: Omi is on the desktop when the shell starts. Hidden: summon him from the bar widget or with omikomorebi-ctl toggle."
+          text: "Visible: the character is on the desktop when the shell starts. Hidden: summon it from the bar widget or with omikomorebi-ctl toggle."
         }
 
       }
@@ -832,7 +943,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Microphone stays open while Omi is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
+          text: "Microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
         }
 
         Section { text: "Voice"; width: parent.width }
@@ -917,7 +1028,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "A playing MPRIS player gives Omi the party face; a video player or any fullscreen window hides him until it ends."
+          text: "A playing MPRIS player gives the character the party face; a video player or any fullscreen window hides it until it ends."
         }
       }
 
@@ -966,7 +1077,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Omi chats in his own session: OpenCode gets a dedicated \u201cOmi\u201d session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, Omi takes Omarchy\u2019s default; after that he owns the choice. Greyed agents have no headless mode or are not installed."
+          text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice. Greyed agents have no headless mode or are not installed."
         }
 
         Section { text: "Workspace"; width: parent.width }
@@ -1001,7 +1112,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Pick an animation; Omi plays it on the desktop, not in this window."
+          text: "Pick an animation; the character plays it on the desktop, not in this window."
         }
         Select {
           width: parent.width
@@ -1020,7 +1131,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
           font.pixelSize: 10
-          text: Animations.label(root.previewMode)
+          text: Animations.label(root.activeAvatar, root.previewMode)
         }
         Row {
           spacing: 6
@@ -1032,7 +1143,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Play runs the selected animation three times on Omi, with a short gap between. Stop returns him to his current face. Omi is one colour: the ink chosen in Look."
+          text: "Play runs the selected animation three times on the character, with a short gap between. Stop returns it to its current face. The character is one colour: the ink chosen in Look."
         }
       }
 
@@ -1055,22 +1166,26 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
           font.pixelSize: 10
-          text: "Omi by " + (root.author !== "" ? root.author : "…") + "  ·  omi-kit"
+          text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
+                + "  ·  Ghostmi + Omi"
         }
-        Section { text: "Omi"; width: parent.width }
+        Section { text: "Character"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: root.foreground
           font.pixelSize: 11
-          text: "Omi, the Omarchy mascot by Taha Hossein Nejad."
+          text: root.activeCharacter + "  ·  "
+                + String(((Kits.apps[root.activeAvatar] || {}).license) || "")
         }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The character, the kit and this daemon are one plugin. Every face is drawn in the shell's own QML, in the ink chosen in Look."
+          text: "Ghostmi is an original MIT character. Omi is the Omarchy mascot by "
+                + "Taha Hossein Nejad; the Omi design keeps its own license. "
+                + "Every face is drawn in the shell's own QML, in the ink chosen in Look."
         }
       }
           }
@@ -1089,7 +1204,7 @@ Item {
       wrapMode: Text.WordWrap
       color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
       font.pixelSize: 10
-      text: "Hover Omi to breathe. Click the mouth to toggle the chat. " +
+      text: "Hover the character to breathe. Click the mouth to toggle the chat. " +
             "Right-click: menu. Right-drag / wheel: resize. Middle-click: mute. " +
             "Left-drag: move. Ctrl+left-drag: precise move."
     }

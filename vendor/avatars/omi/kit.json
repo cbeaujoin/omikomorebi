@@ -1,10 +1,6 @@
 {
-  "doc": {
-    "name": "Omi",
-    "design": "Omi, the Omarchy mascot by Taha Hossein Nejad",
-    "player": "omi.js — the kit's reference player.",
-    "units": "pixels; the base silhouette is 300x300 at the origin, and grid is the player's render-time snap, not an authoring unit."
-  },
+  "format": "omi-kit",
+  "version": 1,
   "grid": 20,
   "view": [
     -70,
@@ -12,7 +8,7 @@
     440,
     440
   ],
-  "parts": [
+  "roles": [
     "frame",
     "eye",
     "brow",
@@ -34,7 +30,7 @@
       140
     ],
     "splitReach": 140,
-    "partPenalty": 100
+    "rolePenalty": 100
   },
   "gaze": {
     "reach": [
@@ -48,7 +44,7 @@
       0.2,
       1
     ],
-    "parts": [
+    "roles": [
       "eye"
     ],
     "inside": [
@@ -56,101 +52,6 @@
       60,
       180,
       180
-    ]
-  },
-  "base": {
-    "pieces": [
-      {
-        "x": 0,
-        "y": 0,
-        "w": 300,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 0,
-        "y": 20,
-        "w": 20,
-        "h": 260,
-        "part": "frame"
-      },
-      {
-        "x": 280,
-        "y": 20,
-        "w": 20,
-        "h": 260,
-        "part": "frame"
-      },
-      {
-        "x": 0,
-        "y": 280,
-        "w": 160,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 180,
-        "y": 280,
-        "w": 120,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 140,
-        "y": 20,
-        "w": 20,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 40,
-        "y": 40,
-        "w": 120,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 220,
-        "y": 40,
-        "w": 40,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 40,
-        "y": 60,
-        "w": 20,
-        "h": 180,
-        "part": "frame"
-      },
-      {
-        "x": 240,
-        "y": 60,
-        "w": 20,
-        "h": 180,
-        "part": "frame"
-      },
-      {
-        "x": 40,
-        "y": 240,
-        "w": 220,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 20,
-        "y": 140,
-        "w": 20,
-        "h": 20,
-        "part": "frame"
-      },
-      {
-        "x": 140,
-        "y": 260,
-        "w": 20,
-        "h": 20,
-        "part": "frame"
-      }
     ]
   },
   "animations": {
@@ -2143,12 +2044,11 @@
       ]
     }
   },
-  "faces": [
+  "modes": [
     {
       "id": "logo",
-      "name": "Omarchy logo",
+      "name": "Logo",
       "label": "The Omarchy logo",
-      "group": "Core",
       "kind": "state",
       "bounds": [
         0,
@@ -2156,11 +2056,103 @@
         300,
         300
       ],
-      "pieces": []
+      "pieces": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        }
+      ]
     },
     {
-      "id": "omi",
-      "name": "Omi",
+      "id": "idle",
+      "name": "Idle",
       "label": "Omi",
       "group": "Core",
       "kind": "state",
@@ -2173,11 +2165,102 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -2185,7 +2268,7 @@
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         }
       ]
@@ -2194,7 +2277,7 @@
       "id": "thinking",
       "name": "Thinking",
       "label": "Omi is thinking",
-      "group": "State faces",
+      "group": "Thinking",
       "kind": "state",
       "family": "thinking",
       "bounds": [
@@ -2205,85 +2288,67 @@
       ],
       "pieces": [
         {
-          "x": 100,
-          "y": 90,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "look"
-        },
-        {
-          "x": 180,
-          "y": 90,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "look"
-        }
-      ],
-      "frame": [
-        {
           "x": 0,
           "y": 0,
           "w": 300,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 280,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 280,
           "w": 160,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.427027027027027
         },
@@ -2292,7 +2357,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.4918918918918918
         },
@@ -2301,7 +2366,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.5567567567567568
         },
@@ -2310,7 +2375,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.6216216216216215
         },
@@ -2319,7 +2384,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.6864864864864866
         },
@@ -2328,7 +2393,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.7513513513513512
         },
@@ -2337,7 +2402,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.8162162162162163
         },
@@ -2346,7 +2411,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.881081081081081
         },
@@ -2355,7 +2420,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.945945945945946
         },
@@ -2364,7 +2429,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.0108108108108107
         },
@@ -2373,7 +2438,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.075675675675676
         },
@@ -2382,7 +2447,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.1405405405405404
         },
@@ -2391,7 +2456,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.2054054054054055
         },
@@ -2400,7 +2465,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.27027027027027
         },
@@ -2409,7 +2474,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 2.3351351351351353
         },
@@ -2418,7 +2483,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn"
         },
         {
@@ -2426,7 +2491,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.06486486486486487
         },
@@ -2435,7 +2500,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.12972972972972974
         },
@@ -2444,7 +2509,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.1945945945945946
         },
@@ -2453,7 +2518,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.2594594594594595
         },
@@ -2462,7 +2527,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.32432432432432434
         },
@@ -2471,7 +2536,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.3891891891891892
         },
@@ -2480,7 +2545,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.4540540540540541
         },
@@ -2489,7 +2554,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.518918918918919
         },
@@ -2498,7 +2563,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.5837837837837838
         },
@@ -2507,7 +2572,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.6486486486486487
         },
@@ -2516,7 +2581,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.7135135135135136
         },
@@ -2525,7 +2590,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.7783783783783784
         },
@@ -2534,7 +2599,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.8432432432432433
         },
@@ -2543,7 +2608,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.9081081081081082
         },
@@ -2552,7 +2617,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 0.972972972972973
         },
@@ -2561,7 +2626,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.037837837837838
         },
@@ -2570,7 +2635,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.1027027027027028
         },
@@ -2579,7 +2644,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.1675675675675676
         },
@@ -2588,7 +2653,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.2324324324324323
         },
@@ -2597,7 +2662,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.2972972972972974
         },
@@ -2606,9 +2671,25 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "sn",
           "delay": 1.362162162162162
+        },
+        {
+          "x": 100,
+          "y": 90,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "look"
+        },
+        {
+          "x": 180,
+          "y": 90,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "look"
         }
       ]
     },
@@ -2616,7 +2697,7 @@
       "id": "thinking-dots",
       "name": "Thinking, dots",
       "label": "Omi is thinking",
-      "group": "State faces",
+      "group": "Thinking",
       "kind": "state",
       "family": "thinking",
       "bounds": [
@@ -2628,11 +2709,102 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 90,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -2640,7 +2812,7 @@
           "y": 90,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -2648,7 +2820,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "dot",
           "delay": 1.35
         },
@@ -2657,7 +2829,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "dot"
         },
         {
@@ -2665,7 +2837,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "dot",
           "delay": 0.25
         }
@@ -2688,119 +2860,66 @@
       "pieces": [
         {
           "x": 140,
-          "y": 300,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint"
-        },
-        {
-          "x": 100,
-          "y": 320,
-          "w": 100,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.08
-        },
-        {
-          "x": 120,
-          "y": 340,
-          "w": 60,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.16
-        },
-        {
-          "x": 140,
-          "y": 360,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.24
-        },
-        {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        }
-      ],
-      "frame": [
-        {
-          "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -2808,7 +2927,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -2817,7 +2936,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -2826,7 +2945,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -2835,7 +2954,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -2844,7 +2963,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -2853,7 +2972,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -2862,7 +2981,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -2871,7 +2990,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -2880,7 +2999,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -2889,7 +3008,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -2898,7 +3017,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -2907,7 +3026,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -2916,7 +3035,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -2925,7 +3044,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -2934,7 +3053,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.6
         },
@@ -2943,7 +3062,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.64
         },
@@ -2952,7 +3071,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.68
         },
@@ -2961,7 +3080,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.72
         },
@@ -2970,7 +3089,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.76
         },
@@ -2979,7 +3098,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.8
         },
@@ -2988,7 +3107,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.84
         },
@@ -2997,7 +3116,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.88
         },
@@ -3006,7 +3125,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.92
         },
@@ -3015,7 +3134,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.96
         },
@@ -3024,7 +3143,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1
         },
@@ -3033,7 +3152,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.04
         },
@@ -3042,7 +3161,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.08
         },
@@ -3051,7 +3170,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.12
         },
@@ -3060,7 +3179,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -3068,7 +3187,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -3077,7 +3196,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -3086,7 +3205,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -3095,7 +3214,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -3104,7 +3223,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -3113,7 +3232,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -3122,7 +3241,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -3131,7 +3250,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -3140,7 +3259,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -3149,7 +3268,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -3158,7 +3277,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -3167,7 +3286,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -3176,7 +3295,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -3185,7 +3304,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -3194,7 +3313,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.6
         },
@@ -3203,7 +3322,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.64
         },
@@ -3212,7 +3331,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.68
         },
@@ -3221,7 +3340,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.72
         },
@@ -3230,7 +3349,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.76
         },
@@ -3239,7 +3358,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.8
         },
@@ -3248,7 +3367,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.84
         },
@@ -3257,7 +3376,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.88
         },
@@ -3266,7 +3385,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.92
         },
@@ -3275,7 +3394,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.96
         },
@@ -3284,9 +3403,60 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1
+        },
+        {
+          "x": 140,
+          "y": 300,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint"
+        },
+        {
+          "x": 100,
+          "y": 320,
+          "w": 100,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.08
+        },
+        {
+          "x": 120,
+          "y": 340,
+          "w": 60,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.16
+        },
+        {
+          "x": 140,
+          "y": 360,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.24
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
         }
       ]
     },
@@ -3306,225 +3476,207 @@
       "anim": "m-bob",
       "pieces": [
         {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        }
-      ],
-      "frame": [
-        {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 160,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 260,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 260,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -3532,7 +3684,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -3541,7 +3693,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -3550,7 +3702,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -3559,7 +3711,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -3568,7 +3720,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -3577,7 +3729,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -3586,7 +3738,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -3595,7 +3747,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -3604,7 +3756,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -3613,7 +3765,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -3622,7 +3774,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -3631,7 +3783,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -3640,7 +3792,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -3649,7 +3801,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -3658,7 +3810,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -3666,7 +3818,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -3675,7 +3827,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -3684,7 +3836,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -3693,7 +3845,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -3702,7 +3854,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -3711,7 +3863,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -3720,7 +3872,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -3729,7 +3881,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -3738,7 +3890,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -3747,7 +3899,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -3756,7 +3908,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -3765,7 +3917,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -3774,7 +3926,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -3783,7 +3935,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -3792,140 +3944,140 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 160,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -3934,7 +4086,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -3943,7 +4095,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -3952,7 +4104,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -3961,7 +4113,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -3970,7 +4122,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -3979,7 +4131,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -3988,7 +4140,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44000000000000006
         },
@@ -3997,7 +4149,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -4006,7 +4158,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -4015,7 +4167,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -4024,7 +4176,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -4033,7 +4185,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -4042,7 +4194,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -4051,7 +4203,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -4060,7 +4212,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -4069,7 +4221,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44000000000000006
         },
@@ -4078,9 +4230,25 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
         }
       ]
     },
@@ -4101,119 +4269,66 @@
       "pieces": [
         {
           "x": 140,
-          "y": -20,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint"
-        },
-        {
-          "x": 100,
-          "y": -40,
-          "w": 100,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.08
-        },
-        {
-          "x": 120,
-          "y": -60,
-          "w": 60,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.16
-        },
-        {
-          "x": 140,
-          "y": -80,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "paint",
-          "delay": 0.24
-        },
-        {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        }
-      ],
-      "frame": [
-        {
-          "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -4221,7 +4336,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -4230,7 +4345,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -4239,7 +4354,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -4248,7 +4363,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -4257,7 +4372,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -4266,7 +4381,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -4275,7 +4390,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -4284,7 +4399,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -4293,7 +4408,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -4302,7 +4417,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -4311,7 +4426,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -4320,7 +4435,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -4329,7 +4444,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -4338,7 +4453,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -4347,7 +4462,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.6
         },
@@ -4356,7 +4471,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.64
         },
@@ -4365,7 +4480,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.68
         },
@@ -4374,7 +4489,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.72
         },
@@ -4383,7 +4498,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.76
         },
@@ -4392,7 +4507,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.8
         },
@@ -4401,7 +4516,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.84
         },
@@ -4410,7 +4525,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.88
         },
@@ -4419,7 +4534,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.92
         },
@@ -4428,7 +4543,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.96
         },
@@ -4437,7 +4552,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1
         },
@@ -4446,7 +4561,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.04
         },
@@ -4455,7 +4570,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.08
         },
@@ -4464,7 +4579,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1.12
         },
@@ -4473,7 +4588,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -4481,7 +4596,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -4490,7 +4605,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -4499,7 +4614,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -4508,7 +4623,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -4517,7 +4632,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -4526,7 +4641,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -4535,7 +4650,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -4544,7 +4659,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -4553,7 +4668,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -4562,7 +4677,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -4571,7 +4686,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -4580,7 +4695,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -4589,7 +4704,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -4598,7 +4713,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -4607,7 +4722,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.6
         },
@@ -4616,7 +4731,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.64
         },
@@ -4625,7 +4740,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.68
         },
@@ -4634,7 +4749,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.72
         },
@@ -4643,7 +4758,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.76
         },
@@ -4652,7 +4767,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.8
         },
@@ -4661,7 +4776,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.84
         },
@@ -4670,7 +4785,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.88
         },
@@ -4679,7 +4794,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.92
         },
@@ -4688,7 +4803,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.96
         },
@@ -4697,9 +4812,60 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 1
+        },
+        {
+          "x": 140,
+          "y": -20,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint"
+        },
+        {
+          "x": 100,
+          "y": -40,
+          "w": 100,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.08
+        },
+        {
+          "x": 120,
+          "y": -60,
+          "w": 60,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.16
+        },
+        {
+          "x": 140,
+          "y": -80,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "paint",
+          "delay": 0.24
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
         }
       ]
     },
@@ -4719,225 +4885,207 @@
       "anim": "m-bob",
       "pieces": [
         {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        }
-      ],
-      "frame": [
-        {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 160,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 260,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 260,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -4945,7 +5093,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -4954,7 +5102,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -4963,7 +5111,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -4972,7 +5120,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -4981,7 +5129,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -4990,7 +5138,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -4999,7 +5147,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -5008,7 +5156,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -5017,7 +5165,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -5026,7 +5174,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -5035,7 +5183,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -5044,7 +5192,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -5053,7 +5201,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -5062,7 +5210,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -5071,7 +5219,7 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass"
         },
         {
@@ -5079,7 +5227,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.04
         },
@@ -5088,7 +5236,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.08
         },
@@ -5097,7 +5245,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.12
         },
@@ -5106,7 +5254,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -5115,7 +5263,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -5124,7 +5272,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -5133,7 +5281,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -5142,7 +5290,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -5151,7 +5299,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -5160,7 +5308,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -5169,7 +5317,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44
         },
@@ -5178,7 +5326,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -5187,7 +5335,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.52
         },
@@ -5196,7 +5344,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.56
         },
@@ -5205,140 +5353,140 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 160,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -5347,7 +5495,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -5356,7 +5504,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -5365,7 +5513,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -5374,7 +5522,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -5383,7 +5531,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -5392,7 +5540,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -5401,7 +5549,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44000000000000006
         },
@@ -5410,7 +5558,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
         },
@@ -5419,7 +5567,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.16
         },
@@ -5428,7 +5576,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.2
         },
@@ -5437,7 +5585,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.24
         },
@@ -5446,7 +5594,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.28
         },
@@ -5455,7 +5603,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.32
         },
@@ -5464,7 +5612,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.36
         },
@@ -5473,7 +5621,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.4
         },
@@ -5482,7 +5630,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.44000000000000006
         },
@@ -5491,9 +5639,25 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pass",
           "delay": 0.48
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "eye"
         }
       ]
     },
@@ -5511,117 +5675,67 @@
       ],
       "pieces": [
         {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "press-eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "press-eye"
-        },
-        {
-          "x": -30,
-          "y": 240,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "spark-l"
-        },
-        {
-          "x": -20,
-          "y": 270,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "spark-l"
-        },
-        {
-          "x": 310,
-          "y": 240,
-          "w": 20,
-          "h": 20,
-          "part": "extra",
-          "anim": "spark-r"
-        },
-        {
-          "x": 310,
-          "y": 270,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "spark-r"
-        }
-      ],
-      "frame": [
-        {
           "x": 0,
           "y": 0,
           "w": 300,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 280,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 280,
           "w": 160,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "press"
         },
         {
@@ -5629,7 +5743,7 @@
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "press"
         },
         {
@@ -5637,7 +5751,7 @@
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "anim": "press"
         },
         {
@@ -5645,7 +5759,7 @@
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "anim": "press"
         },
         {
@@ -5653,8 +5767,56 @@
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "press"
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "press-eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "anim": "press-eye"
+        },
+        {
+          "x": -30,
+          "y": 240,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "spark-l"
+        },
+        {
+          "x": -20,
+          "y": 270,
+          "w": 10,
+          "h": 10,
+          "role": "extra",
+          "anim": "spark-l"
+        },
+        {
+          "x": 310,
+          "y": 240,
+          "w": 20,
+          "h": 20,
+          "role": "extra",
+          "anim": "spark-r"
+        },
+        {
+          "x": 310,
+          "y": 270,
+          "w": 10,
+          "h": 10,
+          "role": "extra",
+          "anim": "spark-r"
         }
       ]
     },
@@ -5673,55 +5835,11 @@
       ],
       "pieces": [
         {
-          "x": 80,
-          "y": 130,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 120,
-          "y": 130,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 160,
-          "y": 130,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 200,
-          "y": 130,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        }
-      ],
-      "frame": [
-        {
           "x": 0,
           "y": 0,
           "w": 300,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 0,
           "dy": -20
@@ -5731,7 +5849,7 @@
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": -20,
           "dy": 0
@@ -5741,7 +5859,7 @@
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 20,
           "dy": 0
@@ -5751,7 +5869,7 @@
           "y": 280,
           "w": 160,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": -20,
           "dy": 20
@@ -5761,7 +5879,7 @@
           "y": 280,
           "w": 120,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 20,
           "dy": 20
@@ -5771,7 +5889,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 0,
           "dy": -20
@@ -5781,7 +5899,7 @@
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": -10,
           "dy": -10
@@ -5791,7 +5909,7 @@
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 10,
           "dy": -10
@@ -5801,7 +5919,7 @@
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": -10,
           "dy": 0
@@ -5811,7 +5929,7 @@
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 10,
           "dy": 0
@@ -5821,7 +5939,7 @@
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 0,
           "dy": 10
@@ -5831,7 +5949,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": -20,
           "dy": 0
@@ -5841,10 +5959,52 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "burst",
           "dx": 0,
           "dy": 20
+        },
+        {
+          "x": 80,
+          "y": 130,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 100,
+          "y": 110,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 120,
+          "y": 130,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 160,
+          "y": 130,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 180,
+          "y": 110,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 200,
+          "y": 130,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
         }
       ]
     },
@@ -5852,7 +6012,7 @@
       "id": "warning",
       "name": "Warning",
       "label": "Omi has a warning",
-      "group": "State faces",
+      "group": "System states",
       "kind": "state",
       "bounds": [
         0,
@@ -5862,11 +6022,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 120,
           "y": 90,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -5874,7 +6125,7 @@
           "y": 90,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -5882,7 +6133,7 @@
           "y": -50,
           "w": 40,
           "h": 70,
-          "part": "extra",
+          "role": "extra",
           "anim": "placard"
         },
         {
@@ -5890,7 +6141,7 @@
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "placard"
         }
       ]
@@ -5910,27 +6161,11 @@
       "anim": "m-slow",
       "pieces": [
         {
-          "x": 100,
-          "y": 200,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 180,
-          "y": 200,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        }
-      ],
-      "frame": [
-        {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -5938,7 +6173,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -5946,49 +6181,49 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 60,
           "w": 20,
           "h": 180,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -5996,7 +6231,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6004,7 +6239,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6012,7 +6247,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6020,7 +6255,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6028,7 +6263,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6036,7 +6271,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6044,7 +6279,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6052,7 +6287,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6060,7 +6295,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6068,7 +6303,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6076,7 +6311,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6084,7 +6319,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6092,7 +6327,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6100,7 +6335,7 @@
           "y": 0,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6108,7 +6343,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6116,7 +6351,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6124,7 +6359,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6132,7 +6367,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6140,7 +6375,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6148,7 +6383,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6156,7 +6391,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6164,7 +6399,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6172,7 +6407,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6180,7 +6415,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6188,7 +6423,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6196,7 +6431,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6204,7 +6439,7 @@
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pulseop",
           "duration": 2.4
         },
@@ -6213,105 +6448,105 @@
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 260,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 200,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 120,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 100,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 80,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 60,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 280,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "pulseop",
           "duration": 2.4
         },
@@ -6320,7 +6555,7 @@
           "y": 240,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6328,7 +6563,7 @@
           "y": 220,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6336,7 +6571,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6344,7 +6579,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6352,7 +6587,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6360,7 +6595,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6368,7 +6603,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6376,7 +6611,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6384,7 +6619,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6392,7 +6627,7 @@
           "y": 60,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6400,7 +6635,7 @@
           "y": 40,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
         },
         {
@@ -6408,8 +6643,22 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "opacity": 0.2
+        },
+        {
+          "x": 100,
+          "y": 200,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 180,
+          "y": 200,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
         }
       ]
     },
@@ -6417,7 +6666,7 @@
       "id": "sleeping",
       "name": "Sleeping",
       "label": "Omi is asleep",
-      "group": "State faces",
+      "group": "System states",
       "kind": "state",
       "bounds": [
         0,
@@ -6428,11 +6677,115 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame",
+          "anim": "breathe"
+        },
+        {
           "x": 90,
           "y": 140,
           "w": 40,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "breathe"
         },
         {
@@ -6440,7 +6793,7 @@
           "y": 140,
           "w": 40,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "breathe"
         },
         {
@@ -6448,7 +6801,7 @@
           "y": 10,
           "w": 40,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z"
         },
         {
@@ -6456,7 +6809,7 @@
           "y": 20,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z"
         },
         {
@@ -6464,7 +6817,7 @@
           "y": 30,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z"
         },
         {
@@ -6472,7 +6825,7 @@
           "y": 40,
           "w": 40,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z"
         },
         {
@@ -6480,7 +6833,7 @@
           "y": -50,
           "w": 40,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z",
           "delay": 1.3
         },
@@ -6489,7 +6842,7 @@
           "y": -40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z",
           "delay": 1.3
         },
@@ -6498,7 +6851,7 @@
           "y": -30,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z",
           "delay": 1.3
         },
@@ -6507,115 +6860,9 @@
           "y": -20,
           "w": 40,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "z",
           "delay": 1.3
-        }
-      ],
-      "frame": [
-        {
-          "x": 140,
-          "y": 20,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 20,
-          "y": 140,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 140,
-          "y": 260,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 40,
-          "y": 40,
-          "w": 120,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 220,
-          "y": 40,
-          "w": 40,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 40,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 240,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 40,
-          "y": 240,
-          "w": 220,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 0,
-          "y": 0,
-          "w": 300,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 0,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 280,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 0,
-          "y": 280,
-          "w": 160,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
-        },
-        {
-          "x": 180,
-          "y": 280,
-          "w": 120,
-          "h": 20,
-          "part": "frame",
-          "anim": "breathe"
         }
       ]
     },
@@ -6623,7 +6870,7 @@
       "id": "typing",
       "name": "Typing",
       "label": "Omi is typing",
-      "group": "State faces",
+      "group": "System states",
       "kind": "state",
       "bounds": [
         0,
@@ -6634,32 +6881,123 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 120,
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 100,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 180,
           "y": 100,
           "w": 20,
           "h": 60,
-          "part": "eye",
+          "role": "eye",
           "anim": "cur"
         }
       ]
@@ -6668,7 +7006,7 @@
       "id": "listening",
       "name": "Listening",
       "label": "Omi is listening",
-      "group": "State faces",
+      "group": "System states",
       "kind": "state",
       "bounds": [
         -40,
@@ -6678,11 +7016,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -6690,7 +7119,7 @@
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -6698,7 +7127,7 @@
           "y": 120,
           "w": 10,
           "h": 60,
-          "part": "extra",
+          "role": "extra",
           "anim": "wave",
           "mx": -20
         },
@@ -6707,7 +7136,7 @@
           "y": 100,
           "w": 10,
           "h": 100,
-          "part": "extra",
+          "role": "extra",
           "anim": "wave2",
           "mx": -20
         },
@@ -6716,7 +7145,7 @@
           "y": 120,
           "w": 10,
           "h": 60,
-          "part": "extra",
+          "role": "extra",
           "anim": "wave",
           "mx": 20
         },
@@ -6725,7 +7154,7 @@
           "y": 100,
           "w": 10,
           "h": 100,
-          "part": "extra",
+          "role": "extra",
           "anim": "wave2",
           "mx": 20
         }
@@ -6746,139 +7175,95 @@
       ],
       "pieces": [
         {
-          "x": 90,
-          "y": 100,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 110,
-          "y": 120,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 90,
-          "y": 140,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 190,
-          "y": 100,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 170,
-          "y": 120,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        },
-        {
-          "x": 190,
-          "y": 140,
-          "w": 20,
-          "h": 20,
-          "part": "eye"
-        }
-      ],
-      "frame": [
-        {
           "x": 0,
           "y": 0,
           "w": 300,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 280,
           "y": 20,
           "w": 20,
           "h": 260,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 0,
           "y": 280,
           "w": 160,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 180,
           "y": 280,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 20,
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 140,
           "y": 260,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 40,
           "w": 120,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 220,
           "y": 40,
           "w": 40,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 60,
           "w": 20,
           "h": 100,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "ha"
         },
         {
@@ -6886,28 +7271,28 @@
           "y": 200,
           "w": 20,
           "h": 40,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 60,
           "w": 20,
           "h": 100,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 240,
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "anim": "ha"
         },
         {
@@ -6915,14 +7300,56 @@
           "y": 200,
           "w": 20,
           "h": 40,
-          "part": "frame"
+          "role": "frame"
         },
         {
           "x": 40,
           "y": 240,
           "w": 220,
           "h": 20,
-          "part": "frame"
+          "role": "frame"
+        },
+        {
+          "x": 90,
+          "y": 100,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 110,
+          "y": 120,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 90,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 190,
+          "y": 100,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 170,
+          "y": 120,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
+        },
+        {
+          "x": 190,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "eye"
         }
       ]
     },
@@ -6941,11 +7368,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "twinkle"
         },
         {
@@ -6953,7 +7471,7 @@
           "y": 120,
           "w": 40,
           "h": 20,
-          "part": "eye",
+          "role": "eye",
           "anim": "twinkle"
         },
         {
@@ -6961,7 +7479,7 @@
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "twinkle"
         },
         {
@@ -6969,7 +7487,7 @@
           "y": 120,
           "w": 40,
           "h": 20,
-          "part": "eye",
+          "role": "eye",
           "anim": "twinkle"
         }
       ]
@@ -6989,11 +7507,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 95,
           "y": 110,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": -10,
           "dy": -15
@@ -7003,7 +7612,7 @@
           "y": 110,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 10,
           "dy": -15
@@ -7013,7 +7622,7 @@
           "y": 120,
           "w": 50,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": -5
@@ -7023,7 +7632,7 @@
           "y": 130,
           "w": 30,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": 5
@@ -7033,7 +7642,7 @@
           "y": 140,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": 15
@@ -7043,7 +7652,7 @@
           "y": 110,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": -10,
           "dy": -15
@@ -7053,7 +7662,7 @@
           "y": 110,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 10,
           "dy": -15
@@ -7063,7 +7672,7 @@
           "y": 120,
           "w": 50,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": -5
@@ -7073,7 +7682,7 @@
           "y": 130,
           "w": 30,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": 5
@@ -7083,7 +7692,7 @@
           "y": 140,
           "w": 10,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "hb",
           "dx": 0,
           "dy": 15
@@ -7106,11 +7715,102 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -7118,7 +7818,7 @@
           "y": 130,
           "w": 40,
           "h": 10,
-          "part": "eye"
+          "role": "eye"
         }
       ]
     },
@@ -7137,11 +7837,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "shy"
         },
         {
@@ -7149,7 +7940,7 @@
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "shy"
         }
       ]
@@ -7169,11 +7960,102 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 100,
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8
         },
@@ -7182,7 +8064,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 0.19999999999999998
@@ -7192,7 +8074,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 0.39999999999999997
@@ -7202,7 +8084,7 @@
           "y": 80,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 0.6
@@ -7212,7 +8094,7 @@
           "y": 100,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 0.7999999999999999
@@ -7222,7 +8104,7 @@
           "y": 120,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 1
@@ -7232,7 +8114,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 1.2
@@ -7242,7 +8124,7 @@
           "y": 140,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 1.4000000000000001
@@ -7252,7 +8134,7 @@
           "y": 160,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "t60",
           "duration": 1.8,
           "delay": 1.5999999999999999
@@ -7262,7 +8144,7 @@
           "y": 200,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "pulseop"
         }
       ]
@@ -7281,11 +8163,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 90,
           "y": 125,
           "w": 40,
           "h": 10,
-          "part": "eye",
+          "role": "eye",
           "anim": "skq"
         },
         {
@@ -7293,7 +8266,7 @@
           "y": 90,
           "w": 40,
           "h": 10,
-          "part": "brow",
+          "role": "brow",
           "anim": "skb"
         },
         {
@@ -7301,7 +8274,7 @@
           "y": 110,
           "w": 20,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         }
       ]
@@ -7321,39 +8294,130 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 90,
           "y": 110,
           "w": 20,
           "h": 10,
-          "part": "brow"
+          "role": "brow"
         },
         {
           "x": 110,
           "y": 100,
           "w": 20,
           "h": 10,
-          "part": "brow"
+          "role": "brow"
         },
         {
           "x": 170,
           "y": 100,
           "w": 20,
           "h": 10,
-          "part": "brow"
+          "role": "brow"
         },
         {
           "x": 190,
           "y": 110,
           "w": 20,
           "h": 10,
-          "part": "brow"
+          "role": "brow"
         },
         {
           "x": 100,
           "y": 130,
           "w": 20,
           "h": 30,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         },
         {
@@ -7361,7 +8425,7 @@
           "y": 130,
           "w": 20,
           "h": 30,
-          "part": "eye",
+          "role": "eye",
           "anim": "eye"
         }
       ]
@@ -7381,39 +8445,130 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 90,
           "y": 140,
           "w": 20,
           "h": 10,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 110,
           "y": 130,
           "w": 20,
           "h": 10,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 170,
           "y": 130,
           "w": 20,
           "h": 10,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 190,
           "y": 140,
           "w": 20,
           "h": 10,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 95,
           "y": 160,
           "w": 10,
           "h": 10,
-          "part": "tear",
+          "role": "tear",
           "anim": "drop"
         },
         {
@@ -7421,7 +8576,7 @@
           "y": 160,
           "w": 10,
           "h": 10,
-          "part": "tear",
+          "role": "tear",
           "anim": "drop"
         }
       ]
@@ -7440,11 +8595,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 80,
           "y": 100,
           "w": 20,
           "h": 10,
-          "part": "brow",
+          "role": "brow",
           "anim": "furrow"
         },
         {
@@ -7452,7 +8698,7 @@
           "y": 110,
           "w": 20,
           "h": 10,
-          "part": "brow",
+          "role": "brow",
           "anim": "furrow"
         },
         {
@@ -7460,7 +8706,7 @@
           "y": 100,
           "w": 20,
           "h": 10,
-          "part": "brow",
+          "role": "brow",
           "anim": "furrow"
         },
         {
@@ -7468,7 +8714,7 @@
           "y": 110,
           "w": 20,
           "h": 10,
-          "part": "brow",
+          "role": "brow",
           "anim": "furrow"
         },
         {
@@ -7476,14 +8722,14 @@
           "y": 130,
           "w": 20,
           "h": 30,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 180,
           "y": 130,
           "w": 20,
           "h": 30,
-          "part": "eye"
+          "role": "eye"
         }
       ]
     },
@@ -7491,7 +8737,7 @@
       "id": "sudo",
       "name": "Sudo",
       "label": "Omi needs your password",
-      "group": "Requests",
+      "group": "Extras",
       "kind": "state",
       "bounds": [
         0,
@@ -7502,11 +8748,102 @@
       "anim": "m-bob",
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 80,
           "y": 110,
           "w": 60,
           "h": 40,
-          "part": "extra",
+          "role": "eye",
           "anim": "shades"
         },
         {
@@ -7514,7 +8851,7 @@
           "y": 110,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "eye",
           "anim": "shades"
         },
         {
@@ -7522,7 +8859,7 @@
           "y": 110,
           "w": 60,
           "h": 40,
-          "part": "extra",
+          "role": "eye",
           "anim": "shades"
         }
       ]
@@ -7531,7 +8868,7 @@
       "id": "peek",
       "name": "Peek",
       "label": "Omi is peeking in",
-      "group": "Actions",
+      "group": "Extras",
       "kind": "state",
       "bounds": [
         -20,
@@ -7548,54 +8885,11 @@
       },
       "pieces": [
         {
-          "x": -20,
-          "y": 320,
-          "w": 340,
-          "h": 20,
-          "part": "extra"
-        },
-        {
-          "x": -20,
-          "y": 340,
-          "w": 340,
-          "h": 20,
-          "part": "extra",
-          "opacity": 0.55
-        },
-        {
-          "x": -20,
-          "y": 360,
-          "w": 340,
-          "h": 20,
-          "part": "extra",
-          "opacity": 0.2
-        },
-        {
-          "x": 100,
-          "y": 250,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "clip": true,
-          "anim": "peek-look"
-        },
-        {
-          "x": 180,
-          "y": 250,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "clip": true,
-          "anim": "peek-look"
-        }
-      ],
-      "frame": [
-        {
           "x": 0,
           "y": 160,
           "w": 300,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7603,7 +8897,7 @@
           "y": 180,
           "w": 20,
           "h": 260,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7611,7 +8905,7 @@
           "y": 180,
           "w": 20,
           "h": 260,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7619,7 +8913,7 @@
           "y": 440,
           "w": 160,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7627,7 +8921,7 @@
           "y": 440,
           "w": 120,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7635,7 +8929,7 @@
           "y": 180,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7643,7 +8937,7 @@
           "y": 200,
           "w": 120,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7651,7 +8945,7 @@
           "y": 200,
           "w": 40,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7659,7 +8953,7 @@
           "y": 220,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7667,7 +8961,7 @@
           "y": 220,
           "w": 20,
           "h": 180,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7675,7 +8969,7 @@
           "y": 400,
           "w": 220,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7683,7 +8977,7 @@
           "y": 300,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
         },
         {
@@ -7691,8 +8985,49 @@
           "y": 420,
           "w": 20,
           "h": 20,
-          "part": "frame",
+          "role": "frame",
           "clip": true
+        },
+        {
+          "x": -20,
+          "y": 320,
+          "w": 340,
+          "h": 20,
+          "role": "extra"
+        },
+        {
+          "x": -20,
+          "y": 340,
+          "w": 340,
+          "h": 20,
+          "role": "extra",
+          "opacity": 0.55
+        },
+        {
+          "x": -20,
+          "y": 360,
+          "w": 340,
+          "h": 20,
+          "role": "extra",
+          "opacity": 0.2
+        },
+        {
+          "x": 100,
+          "y": 250,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "clip": true,
+          "anim": "peek-look"
+        },
+        {
+          "x": 180,
+          "y": 250,
+          "w": 20,
+          "h": 40,
+          "role": "eye",
+          "clip": true,
+          "anim": "peek-look"
         }
       ]
     },
@@ -7700,7 +9035,7 @@
       "id": "party",
       "name": "Party",
       "label": "Omi is celebrating",
-      "group": "Emotions",
+      "group": "Extras",
       "kind": "state",
       "bounds": [
         0,
@@ -7711,53 +9046,152 @@
       "anim": "m-happy",
       "pieces": [
         {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame",
+          "anim": "pop"
+        },
+        {
           "x": 80,
           "y": 130,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 100,
           "y": 110,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 120,
           "y": 130,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 160,
           "y": 130,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 180,
           "y": 110,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 200,
           "y": 130,
           "w": 20,
           "h": 20,
-          "part": "eye"
+          "role": "eye"
         },
         {
           "x": 172,
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "mx": -108,
           "my": -24
@@ -7767,7 +9201,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.073,
           "mx": 48,
@@ -7778,7 +9212,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.146,
           "mx": -130,
@@ -7789,7 +9223,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.21899999999999997,
           "mx": 110,
@@ -7800,7 +9234,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.292,
           "mx": -13,
@@ -7811,7 +9245,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.365,
           "mx": -104,
@@ -7822,7 +9256,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.43799999999999994,
           "mx": 85,
@@ -7833,7 +9267,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.511,
           "mx": -92,
@@ -7844,7 +9278,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.584,
           "mx": 133,
@@ -7855,7 +9289,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.6569999999999999,
           "mx": 31,
@@ -7866,7 +9300,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.73,
           "mx": -92,
@@ -7877,7 +9311,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.8029999999999999,
           "mx": 120,
@@ -7888,7 +9322,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.8759999999999999,
           "mx": -47,
@@ -7899,7 +9333,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 0.949,
           "mx": -142,
@@ -7910,7 +9344,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.022,
           "mx": 76,
@@ -7921,7 +9355,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.095,
           "mx": -74,
@@ -7932,7 +9366,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.168,
           "mx": 150,
@@ -7943,7 +9377,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.2409999999999999,
           "mx": 4,
@@ -7954,7 +9388,7 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.3139999999999998,
           "mx": -130,
@@ -7965,7 +9399,7 @@
           "y": 41,
           "w": 8,
           "h": 8,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.387,
           "mx": 120,
@@ -7976,7 +9410,7 @@
           "y": 40,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.46,
           "mx": -49,
@@ -7987,112 +9421,11 @@
           "y": 42,
           "w": 6,
           "h": 6,
-          "part": "extra",
+          "role": "extra",
           "anim": "conf",
           "delay": 1.533,
           "mx": 174,
           "my": -47
-        }
-      ],
-      "frame": [
-        {
-          "x": 140,
-          "y": 20,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 20,
-          "y": 140,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 140,
-          "y": 260,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 40,
-          "y": 40,
-          "w": 120,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 220,
-          "y": 40,
-          "w": 40,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 40,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame"
-        },
-        {
-          "x": 240,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame"
-        },
-        {
-          "x": 40,
-          "y": 240,
-          "w": 220,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 0,
-          "y": 0,
-          "w": 300,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 0,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 280,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 0,
-          "y": 280,
-          "w": 160,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
-        },
-        {
-          "x": 180,
-          "y": 280,
-          "w": 120,
-          "h": 20,
-          "part": "frame",
-          "anim": "pop"
         }
       ]
     },
@@ -8100,7 +9433,7 @@
       "id": "tiling",
       "name": "Tiling",
       "label": "Omi is tiling windows",
-      "group": "Actions",
+      "group": "Extras",
       "kind": "state",
       "bounds": [
         0,
@@ -8110,11 +9443,102 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 70,
           "y": 70,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile"
         },
         {
@@ -8122,7 +9546,7 @@
           "y": 220,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile"
         },
         {
@@ -8130,7 +9554,7 @@
           "y": 80,
           "w": 10,
           "h": 140,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile"
         },
         {
@@ -8138,7 +9562,7 @@
           "y": 80,
           "w": 10,
           "h": 140,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile"
         },
         {
@@ -8146,7 +9570,7 @@
           "y": 70,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.35
         },
@@ -8155,7 +9579,7 @@
           "y": 130,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.35
         },
@@ -8164,7 +9588,7 @@
           "y": 80,
           "w": 10,
           "h": 50,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.35
         },
@@ -8173,7 +9597,7 @@
           "y": 80,
           "w": 10,
           "h": 50,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.35
         },
@@ -8182,7 +9606,7 @@
           "y": 160,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.7
         },
@@ -8191,7 +9615,7 @@
           "y": 220,
           "w": 70,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.7
         },
@@ -8200,7 +9624,7 @@
           "y": 170,
           "w": 10,
           "h": 50,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.7
         },
@@ -8209,7 +9633,7 @@
           "y": 170,
           "w": 10,
           "h": 50,
-          "part": "extra",
+          "role": "extra",
           "anim": "tile",
           "delay": 0.7
         }
@@ -8219,7 +9643,7 @@
       "id": "mind-blown",
       "name": "Mind blown",
       "label": "Omi’s mind is blown",
-      "group": "Emotions",
+      "group": "Extras",
       "kind": "reaction",
       "hold": 2.4,
       "bounds": [
@@ -8230,11 +9654,104 @@
       ],
       "pieces": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 20,
+          "role": "frame",
+          "anim": "lid"
+        },
+        {
+          "x": 0,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 280,
+          "y": 20,
+          "w": 20,
+          "h": 260,
+          "role": "frame"
+        },
+        {
+          "x": 0,
+          "y": 280,
+          "w": 160,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 180,
+          "y": 280,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 20,
+          "w": 20,
+          "h": 20,
+          "role": "frame",
+          "anim": "lid"
+        },
+        {
+          "x": 40,
+          "y": 40,
+          "w": 120,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 220,
+          "y": 40,
+          "w": 40,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 240,
+          "y": 60,
+          "w": 20,
+          "h": 180,
+          "role": "frame"
+        },
+        {
+          "x": 40,
+          "y": 240,
+          "w": 220,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 20,
+          "y": 140,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
+          "x": 140,
+          "y": 260,
+          "w": 20,
+          "h": 20,
+          "role": "frame"
+        },
+        {
           "x": 90,
           "y": 100,
           "w": 40,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "shock"
         },
         {
@@ -8242,7 +9759,7 @@
           "y": 100,
           "w": 40,
           "h": 40,
-          "part": "eye",
+          "role": "eye",
           "anim": "shock"
         },
         {
@@ -8250,7 +9767,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": -50,
           "my": -60
@@ -8260,7 +9777,7 @@
           "y": 25,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": -20,
           "my": -80
@@ -8270,7 +9787,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": 0,
           "my": -90
@@ -8280,7 +9797,7 @@
           "y": 25,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": 20,
           "my": -80
@@ -8290,7 +9807,7 @@
           "y": 20,
           "w": 20,
           "h": 20,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": 50,
           "my": -60
@@ -8300,374 +9817,12 @@
           "y": 30,
           "w": 10,
           "h": 10,
-          "part": "extra",
+          "role": "extra",
           "anim": "debris",
           "mx": -10,
           "my": -50
         }
-      ],
-      "frame": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 300,
-          "h": 20,
-          "part": "frame",
-          "anim": "lid"
-        },
-        {
-          "x": 0,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame"
-        },
-        {
-          "x": 280,
-          "y": 20,
-          "w": 20,
-          "h": 260,
-          "part": "frame"
-        },
-        {
-          "x": 0,
-          "y": 280,
-          "w": 160,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 180,
-          "y": 280,
-          "w": 120,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 140,
-          "y": 20,
-          "w": 20,
-          "h": 20,
-          "part": "frame",
-          "anim": "lid"
-        },
-        {
-          "x": 40,
-          "y": 40,
-          "w": 120,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 220,
-          "y": 40,
-          "w": 40,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 40,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame"
-        },
-        {
-          "x": 240,
-          "y": 60,
-          "w": 20,
-          "h": 180,
-          "part": "frame"
-        },
-        {
-          "x": 40,
-          "y": 240,
-          "w": 220,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 20,
-          "y": 140,
-          "w": 20,
-          "h": 20,
-          "part": "frame"
-        },
-        {
-          "x": 140,
-          "y": 260,
-          "w": 20,
-          "h": 20,
-          "part": "frame"
-        }
-      ]
-    },
-    {
-      "id": "email",
-      "name": "Email",
-      "label": "Omi has mail",
-      "group": "Notifications",
-      "kind": "reaction",
-      "hold": 2.0,
-      "bounds": [
-        0,
-        -50,
-        370,
-        350
-      ],
-      "pieces": [
-        {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 300,
-          "y": -30,
-          "w": 60,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 300,
-          "y": 14,
-          "w": 60,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 300,
-          "y": -24,
-          "w": 6,
-          "h": 38,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 354,
-          "y": -24,
-          "w": 6,
-          "h": 38,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 306,
-          "y": -24,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 314,
-          "y": -18,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 322,
-          "y": -12,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 346,
-          "y": -24,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 338,
-          "y": -18,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 330,
-          "y": -12,
-          "w": 8,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 346,
-          "y": -44,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "pulseop"
-        }
-      ]
-    },
-    {
-      "id": "message",
-      "name": "Message",
-      "label": "Omi has a message",
-      "group": "Notifications",
-      "kind": "reaction",
-      "hold": 2.0,
-      "bounds": [
-        0,
-        -50,
-        370,
-        350
-      ],
-      "pieces": [
-        {
-          "x": 100,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 180,
-          "y": 110,
-          "w": 20,
-          "h": 40,
-          "part": "eye",
-          "anim": "eye"
-        },
-        {
-          "x": 300,
-          "y": -30,
-          "w": 60,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 300,
-          "y": 14,
-          "w": 42,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 300,
-          "y": -24,
-          "w": 6,
-          "h": 38,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 354,
-          "y": -24,
-          "w": 6,
-          "h": 38,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 342,
-          "y": 14,
-          "w": 12,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 348,
-          "y": 20,
-          "w": 6,
-          "h": 6,
-          "part": "extra",
-          "anim": "placard"
-        },
-        {
-          "x": 312,
-          "y": -15,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "dot"
-        },
-        {
-          "x": 325,
-          "y": -15,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "dot",
-          "delay": 0.25
-        },
-        {
-          "x": 338,
-          "y": -15,
-          "w": 10,
-          "h": 10,
-          "part": "extra",
-          "anim": "dot",
-          "delay": 0.5
-        }
       ]
     }
-  ],
-  "idle_moods": {
-    "calm": [
-      "thinking-dots",
-      "wink",
-      "shy",
-      "peek"
-    ],
-    "balanced": [
-      "download",
-      "upload",
-      "working",
-      "success",
-      "confused",
-      "skeptical",
-      "sad",
-      "laughing",
-      "love"
-    ],
-    "lively": [
-      "download-falling",
-      "upload-rising",
-      "low-battery",
-      "excited",
-      "crying",
-      "angry",
-      "sudo",
-      "party",
-      "tiling",
-      "mind-blown"
-    ]
-  },
-  "state_faces": {
-    "offline": "logo",
-    "idle": "omi",
-    "listening": "listening",
-    "transcribing": "typing",
-    "thinking": "thinking",
-    "speaking": "omi",
-    "sleeping": "sleeping",
-    "error": "warning"
-  }
+  ]
 }

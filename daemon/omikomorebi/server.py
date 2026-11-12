@@ -3,9 +3,10 @@
 Avatar clients send `hello`, then receive pushed verbs:
 
     state <name>      mood <name>      move <x> <y>
-    size <px>         ink <name>       mute <listen|voice> <0|1>
-    media <kind>      vanish <0|1>     motion <style>
-    motionon <0|1>    always <0|1>     musicmode <name>
+    size <px>         ink <name>       avatar <id>
+    mute <listen|voice> <0|1>          media <kind>
+    vanish <0|1>      motion <style>   motionon <0|1>
+    always <0|1>      musicmode <name>
     starthidden <0|1> bubble:<text>    tts:play {"file","envelope","duration"}
 
 The settings card speaks the ctl dialect over the same avatar connection.
@@ -27,6 +28,7 @@ import threading
 from pathlib import Path
 
 from . import commands, config, loops, schema
+from . import avatars
 from .chat import agentchat
 from .chat.brain import Brain
 from .desktop import activity, hyprland, motion, position
@@ -49,6 +51,9 @@ class Daemon:
         self.brain = Brain()
         self._clients: list[socket.socket] = []
         self._lock = threading.Lock()
+        self._threads: list[threading.Thread] = []
+        self._threads_lock = threading.Lock()
+        self.stop_event = threading.Event()
         self._server: socket.socket | None = None
         self.state = "offline"
         self.bubble = ""
@@ -82,6 +87,7 @@ class Daemon:
     def start(self) -> None:
         # A fresh install has no settings file: write the defaults with the
         # first-run wizard pending, so the overlay introduces Omi on open.
+        self.stop_event.clear()
         if not config.config_path().exists():
             config.update({"onboarded": False})
         try:
@@ -90,31 +96,45 @@ class Daemon:
             pass
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(str(self.socket_path))
-        os.chmod(self.socket_path, 0o600)
+        os.chmod(str(self.socket_path), 0o600)
         server.listen(8)
         self._server = server
-        threading.Thread(target=self._accept_loop, name="accept", daemon=True).start()
+        self._spawn(self._accept_loop, "accept")
         self.set_state("idle")
         # The mood rotation is not tied to Hyprland: it runs even when there
         # is no desktop to read. The world clock only needs a compositor.
-        threading.Thread(
-            target=loops.activity_loop, args=(self,), name="activity", daemon=True
-        ).start()
+        self._spawn(lambda: loops.activity_loop(self), "activity")
         if hyprland.available():
-            threading.Thread(
-                target=loops.world_loop, args=(self,), name="world", daemon=True
-            ).start()
-        threading.Thread(
-            target=loops.media_loop, args=(self,), name="media", daemon=True
-        ).start()
-        threading.Thread(
-            target=loops.always_loop, args=(self,), name="always-listen", daemon=True
-        ).start()
+            self._spawn(lambda: loops.world_loop(self), "world")
+        self._spawn(lambda: loops.media_loop(self), "media")
+        self._spawn(lambda: loops.always_loop(self), "always-listen")
+
+    def _spawn(self, target, name: str) -> threading.Thread:
+        thread = threading.Thread(target=target, name=name, daemon=True)
+        thread.start()
+        with self._threads_lock:
+            self._threads.append(thread)
+        return thread
 
     def stop(self) -> None:
+        self.stop_event.set()
+        server = self._server
         try:
-            self._server.close() if self._server else None
+            server.close() if server else None
         finally:
+            # Wake every client read, then let the loops and handlers drain.
+            with self._lock:
+                clients = list(self._clients)
+                self._clients.clear()
+            for conn in clients:
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                try:
+                    conn.close()
+                except OSError:
+                    pass
             if self.state_path:
                 try:
                     write(self.state_path, "offline")
@@ -124,15 +144,20 @@ class Daemon:
                 self.socket_path.unlink()
             except FileNotFoundError:
                 pass
+            with self._threads_lock:
+                threads = list(self._threads)
+            for thread in threads:
+                if thread is not threading.current_thread():
+                    thread.join(timeout=0.1)
 
     def _accept_loop(self) -> None:
         assert self._server is not None
-        while True:
+        while not self.stop_event.is_set():
             try:
                 conn, _ = self._server.accept()
             except OSError:
                 return
-            threading.Thread(target=self._serve, args=(conn,), name="client", daemon=True).start()
+            self._spawn(lambda conn=conn: self._serve(conn), "client")
 
     def _serve(self, conn: socket.socket) -> None:
         avatar = False
@@ -158,6 +183,7 @@ class Daemon:
                     settings = config.config()
                     self._push_to(conn, f"size {int(settings.get('size') or 240)}")
                     self._push_to(conn, "ink " + str(settings.get("ink") or "theme"))
+                    self._push_to(conn, "avatar " + str(settings.get("avatar") or avatars.default_id()))
                     muted = self.effective_muted()
                     self._push_to(conn, "mute listen " + ("1" if muted.get("listen") else "0"))
                     self._push_to(conn, "mute voice " + ("1" if muted.get("voice") else "0"))
@@ -239,6 +265,8 @@ class Daemon:
         size = max(120, min(480, int(settings.get("size") or 240)))
         self.push(f"size {size}")
         self.push("ink " + str(settings.get("ink") or "theme"))
+        avatar = str(settings.get("avatar") or avatars.default_id())
+        self.push("avatar " + avatar)
         # The patch may have touched the baseline: push what actually
         # silences now (baseline OR any active holder).
         muted = self.effective_muted()
@@ -249,6 +277,9 @@ class Daemon:
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
         self.motion.reset_dwell()
+        # The bar reads the mirrored file, not the socket: write the new
+        # avatar/state so its face changes with the overlay's.
+        self._mirror()
 
     # ------------------------------------------------------------------- mutes
 
@@ -296,7 +327,11 @@ class Daemon:
             pass
 
     def show_mood(self, name: str) -> None:
-        """Put a mood on Omi's face and remember it for the idle rotation."""
+        """Put a mood on the active character's face, if the pack has it."""
+        settings = config.config()
+        avatar = str(settings.get("avatar") or avatars.default_id())
+        if name not in avatars.modes(avatar):
+            return
         self.mood = name
         self.push("mood " + name)
 
@@ -376,7 +411,13 @@ class Daemon:
 
     def _mirror(self) -> None:
         if self.state_path is not None:
-            write(self.state_path, self.state, self.bubble)
+            settings = config.config()
+            write(
+                self.state_path,
+                self.state,
+                self.bubble,
+                str(settings.get("avatar") or avatars.default_id()),
+            )
 
     # --------------------------------------------------------------------- ctl
 
@@ -464,7 +505,8 @@ class Daemon:
         # this Omi is allowed to show this one. A refused mood is not pushed:
         # he stays on the idle/state face.
         allowed = activity.reaction_pool(
-            str(settings.get("idle_activity") or activity.DEFAULT_LEVEL)
+            str(settings.get("idle_activity") or activity.DEFAULT_LEVEL),
+            str(settings.get("avatar") or avatars.default_id()),
         )
         if omi["mood"] and omi["mood"] in allowed:
             self.show_mood(omi["mood"])

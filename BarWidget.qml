@@ -4,20 +4,21 @@ pragma ComponentBehavior: Bound
 //
 // A real third-party BarWidget: the base only injects bar/moduleName/settings,
 // so the widget draws its own glyph and label and asks the bar to show its
-// tooltip. The glyph is Omi himself — the very same avatar, drawn from the
-// vendored omi-kit (vendor/omi-kit/omi.json) with the kit's reference player,
-// so the bar wears the kit's real faces: the idle blink, the listening waves,
-// the thinking gaze, and while sleeping the closed eyes and the Z, breathing
-// with the sleep.
+// tooltip. The glyph is the active character — the very same avatar, drawn
+// from the vendored pack (vendor/avatars/<id>/kit.json) with the official
+// reference player, so the bar wears the real faces: the idle blink, the
+// listening waves, the thinking gaze, and while sleeping the closed eyes and
+// the Z, breathing with the sleep.
 //
 // It reads the daemon's mirrored state file, the single source of truth for
-// what Omi is doing.
+// what the character is doing and which pack to draw.
 
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "vendor/avatars/kits.js" as Kits
 import "qml/plugins/omi"
 
 BarWidget {
@@ -28,6 +29,10 @@ BarWidget {
     || (Quickshell.env("HOME") + "/.local/state")) + "/omikomorebi/state.json"
 
   property string omiState: "offline"
+  property string avatar: "ghostmi"
+  readonly property string characterName:
+    String((((Kits.apps[root.avatar] || Kits.apps[Kits.defaultAvatar]) || {}).name)
+           || root.avatar)
 
   readonly property bool showLabel: {
     const value = setting("showLabel", true)
@@ -59,6 +64,8 @@ BarWidget {
       id: face
       anchors.verticalCenter: parent.verticalCenter
       viewPixels: root.faceSize
+      avatar: root.avatar
+      thickFrame: true
       status: root.omiState
       ink: root.badge
     }
@@ -87,7 +94,7 @@ BarWidget {
         root.bar.run("systemctl --user start omikomorebi; omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'")
       }
     }
-    onEntered: if (root.bar) root.bar.showTooltip(root, "Omi — " + root.omiState)
+    onEntered: if (root.bar) root.bar.showTooltip(root, root.characterName + " — " + root.omiState)
     onExited: if (root.bar) root.bar.hideTooltip(root)
   }
 
@@ -95,6 +102,7 @@ BarWidget {
     try {
       const parsed = JSON.parse(stateView.text())
       if (parsed.state) root.omiState = String(parsed.state)
+      if (parsed.avatar) root.avatar = String(parsed.avatar)
     } catch (e) {
       // the file is being replaced atomically: read again on the next change
     }

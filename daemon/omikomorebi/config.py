@@ -4,10 +4,11 @@
 owned by the daemon. The settings card is a pure view that emits patches over
 the socket, and ctl speaks the same dialect — everything lands in `update()`.
 
-The display settings are `position_mode` (where Omi sits), `idle_activity`
+The display settings are `position_mode` (where the character sits), `idle_activity`
 (how lively the idle mood rotation is, or off), `motion_profile` (how often
 he moves on his own), and `motion_style` (the visual transit); the animation
-library itself is the kit. `motion_on` toggles that transit independently.
+library itself is the active kit. `avatar` selects the character pack,
+`motion_on` toggles the transit independently.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+
+from . import avatars
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
 
@@ -38,7 +41,10 @@ def config_path() -> Path:
 
 DEFAULTS = {
     "tts": "off",  # off | piper | sovits
-    "size": 240,  # Omi's box, px (Overlay's omiSize)
+    "size": 240,  # the character's box, px (Overlay's omiSize)
+    # The character pack: ghostmi (the original MIT default) or omi (the
+    # official Omarchy mascot). Unknown ids fall back to the default.
+    "avatar": "ghostmi",
     # The chat panel's agent. "" means "not chosen yet": while Omarchy has a
     # default agent, Omi adopts it here once on his first resolve, after which
     # this is Omi's own choice. The folder is Omi's own session home (OpenCode
@@ -134,6 +140,8 @@ def config() -> dict:
     # version (which always carries the flag) can be "setup pending".
     if "onboarded" not in raw and raw:
         merged["onboarded"] = True
+    # A hand-edited or removed pack never leaves the daemon without a face.
+    merged["avatar"] = avatars.normalize(merged.get("avatar"))
     return merged
 
 
