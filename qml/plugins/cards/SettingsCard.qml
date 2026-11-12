@@ -374,7 +374,7 @@ Item {
     if (mode === "screen_corners")
       return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; a monitor change or first placement lands on TL. Roaming walks all four corners in order, including a corner a window covers."
     if (mode === "screen_perimeter")
-      return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle."
+      return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Screen-based: window switches never move it; a monitor change or first placement lands on TL. Roaming walks all eight stops in order, including a stop a window covers."
     if (mode === "whitespace")
       return "The empty space between windows; the floor takes over when no gap fits. Follows re-park when the gaps change; roaming moves between gaps."
     if (mode === "free_placement")

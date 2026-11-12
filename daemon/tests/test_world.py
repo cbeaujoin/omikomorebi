@@ -424,7 +424,21 @@ def test_roam_steps_to_the_next_stop_clockwise():
     assert placement.next(s, BOX, "screen_corners", (8, 56)) == (1672, 56)
     assert placement.next(s, BOX, "screen_corners", (8, 832)) == (8, 56)
     assert placement.next(s, BOX, "screen_perimeter", (8, 60)) == (840, 60)
+    assert placement.next(s, BOX, "screen_perimeter", (1672, 832)) == (840, 832)
+    assert placement.next(s, BOX, "screen_perimeter", (8, 832)) == (8, 446)
     assert placement.next(s, BOX, "screen_perimeter", (8, 446)) == (8, 60)
+
+
+def test_screen_perimeter_follow_always_goes_to_tl():
+    s = snap()
+    for current in ((840, 60), (1672, 832), (8, 446)):
+        assert placement.follow(s, BOX, "screen_perimeter", current) == (8, 60)
+
+
+def test_screen_perimeter_visits_a_stop_a_window_covers():
+    # A window covers the top-right rim; the walk still goes there next.
+    s = snap(clients=[win("c:2", "B", [1500, 40], [420, 300])])
+    assert placement.next(s, BOX, "screen_perimeter", (840, 60)) == (1672, 60)
 
 
 def test_window_roam_steps_clockwise():

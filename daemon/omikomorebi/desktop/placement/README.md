@@ -42,11 +42,10 @@ def candidates(active, box, mx, my, mw, mh, others, current=None) -> list[Spot]:
 - `current` — the character's current top-left, or `None` on first placement.
 
 The dispatcher keeps overlap with the active window possible. The
-clear-of-other-windows filter still governs **whitespace** and the **screen
-perimeter** (the default `nearest` policy). The window places and screen corners
-take their ring as it stands — the window corners/perimeter walk it in order and
-screen corners visits a covered corner — and smart follow works over a
-neighbouring window when its frame position is there.
+clear-of-other-windows filter now governs **whitespace** only (the default
+`nearest` policy). The window places and the screen places take their ring as it
+stands — corners and perimeters walk it in order and visit a covered stop — and
+smart follow works over a neighbouring window when its frame position is there.
 
 ## The places and their orders
 
@@ -56,7 +55,7 @@ neighbouring window when its frame position is there.
 | Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
 | Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes (follow goes to TL) | TL → TR → BR → BL |
-| Screen perimeter | no | no | yes | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
+| Screen perimeter | no | no | yes (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Whitespace | yes | no | yes | gaps by distance, then size |
 | Manual | no | no | no | — |
 
@@ -66,11 +65,10 @@ neighbouring window when its frame position is there.
 - **Window corners** is the frame's four-corner subset but chooses one weighted
   spot per corner. A follow always goes to **TL**; roaming steps
   TL → TR → BR → BL on the current active window, also while following.
-- **Screen corners** is screen-anchored: a window switch can never move it, and
-  a monitor change or first placement follows to **TL**. Its roam walks all
-  four corners in order, without the "avoid other windows" clear filter, so a
-  window-covered corner is still visited. **Screen perimeter** is screen-
-  anchored too and still keeps the clear filter (its own pass).
+- **Screen corners** and the **screen perimeter** are screen-anchored: a window
+  switch can never move them, and a monitor change or first placement follows
+  to **TL**. Their roams walk every stop in order, without the "avoid other
+  windows" clear filter, so a window-covered stop is still visited.
 - **Whitespace** returns one anchor per empty rectangle, ordered by distance to
   the current spot (or the active window's centre on first placement), then by
   size.
@@ -189,6 +187,22 @@ another is dropped by the dispatcher's dedupe.
   frame is visited in order. This happens while `follow_active` is on too.
 - The stops do not depend on the current spot, so the ring is stable for a
   given world.
+
+## Screen places
+
+Both screen places are anchored to the monitor, not the active window
+(`FOLLOWS_WINDOWS = False`), so a window switch never moves them; only a monitor
+change re-places them, and the follow lands on **TL**.
+
+- `screen_corners` — the four rim corners, clockwise TL → TR → BR → BL
+  (`EDGE` side and bottom insets, `BAR + 4` at the top).
+- `screen_perimeter` — the eight rim stops, clockwise TL, top-middle, TR,
+  right-middle, BR, bottom-middle, BL, left-middle (`EDGE` side and bottom,
+  `BAR + EDGE` at the top), with the middle stops centred between the corners.
+
+Both roam with `pick_next_any`, so the ring is walked in order even where a
+window covers a stop. Their stops depend on the monitor alone, never on the
+current spot, so the ring is stable.
 
 ## Shared geometry: `common.py`
 
