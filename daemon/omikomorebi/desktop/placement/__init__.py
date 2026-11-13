@@ -174,8 +174,7 @@ def follow(
             and row == "center"
         ):
             # Coming from a diagonal corner adjusts to that side's middle
-            # (BL/TL -> ML, BR/TR -> MR). Coming from a side or top/bottom
-            # middle stays where it is.
+            # (BL/TL -> ML, BR/TR -> MR). Coming from a side middle stays.
             side = common.corner_side(current, active, box, mx, my, mw, mh)
             if side is not None:
                 middle = common.side_middle(
@@ -183,7 +182,12 @@ def follow(
                 )
                 if middle is not None:
                     return middle
-            return current
+            # A disabled stop is not a place to rest on: fall through and let
+            # the cell pick one it offers.
+            if current not in smart_follow.disabled_spots(
+                active, box, mx, my, mw, mh
+            ):
+                return current
 
         def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:
             """Keep the pointer's cell in the 3 x 3 grid.

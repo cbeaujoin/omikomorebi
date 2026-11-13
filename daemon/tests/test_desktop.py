@@ -212,8 +212,9 @@ def test_smart_follow_corners_use_the_weighted_free_side():
     # Bottom-right corner: the right band is larger than the bottom band with
     # no other window, so the outside right position wins.
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (1180, 760)) == (1216, 560)
-    # Centre top: one position, no corner weight.
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (680, 144)
+    # Centre top: the top middle is disabled, so the cell falls back to the
+    # nearest offered corner (TR here).
+    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (1216, 400)
 
 
 def test_smart_follow_left_third_center_uses_the_left_column():
@@ -222,10 +223,18 @@ def test_smart_follow_left_third_center_uses_the_left_column():
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (500, 600)) == (144, 480)
 
 
-def test_smart_follow_center_third_uses_the_top_and_bottom_middle():
+def test_smart_follow_center_third_does_not_use_the_top_or_bottom_middle():
     s = window_snap()
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420)) == (680, 144)
-    assert placement.follow(s, BOX, "smart_follow", (144, 400), (800, 780)) == (680, 816)
+    # `DISABLED_STOPS`: a pointer in the top or bottom middle cell picks the
+    # nearest offered corner instead of parking over/below the window's centre.
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (680, 144) not in spots   # top middle
+    assert (680, 816) not in spots   # bottom middle
+    top = placement.follow(s, BOX, "smart_follow", (144, 400), (800, 420))
+    bottom = placement.follow(s, BOX, "smart_follow", (144, 400), (800, 780))
+    assert top in spots and bottom in spots
+    assert top == (1216, 400)       # TR, the nearer top corner
+    assert bottom == (1216, 560)    # BR, the nearer bottom corner
 
 
 def test_smart_follow_right_third_uses_the_right_column():
@@ -239,25 +248,25 @@ def test_smart_follow_right_third_uses_the_right_column():
 def test_smart_follow_clamps_its_frame_at_the_screen_edge():
     active = {"address": "c:1", "at": [0, 52], "size": [1920, 1028]}
     s = snap(active=active, clients=[win("c:1", "A", [0, 52], [1920, 1028])])
+    # Six offered stops: the top and bottom middles are disabled.
     assert placement.candidates(s, BOX, "smart_follow") == [
         (8, 52),
-        (840, 52),
         (1672, 52),
         (1672, 446),
         (1672, 832),
-        (840, 832),
         (8, 832),
         (8, 446),
     ]
 
 
-def test_smart_follow_clamps_the_top_middle_when_it_does_not_fit():
+def test_smart_follow_skips_the_disabled_stops_even_when_they_fit():
     # The window has no room above it and is not at the bar: the top-middle
-    # outside position is clamped to the screen's top edge (inside).
+    # outside position used to be clamped to the screen's top edge. It is not
+    # offered any more; the corners beside it still are.
     active = {"address": "c:1", "at": [400, 100], "size": [800, 400]}
     s = snap(active=active, clients=[win("c:1", "A", [400, 100], [800, 400])])
     spots = placement.candidates(s, BOX, "smart_follow")
-    assert (680, 52) in spots
+    assert (680, 52) not in spots
     assert (144, 100) in spots
 
 
@@ -364,21 +373,30 @@ def test_smart_follow_center_from_a_corner_moves_to_that_side_middle():
     assert placement.follow(s, BOX, "smart_follow", (960, 144), (800, 600)) == (1216, 480)
 
 
-def test_smart_follow_center_from_a_side_or_top_bottom_stays():
+def test_smart_follow_center_from_a_side_middle_stays():
     s = window_snap()
     assert placement.follow(s, BOX, "smart_follow", (144, 480), (800, 600)) == (144, 480)
-    assert placement.follow(s, BOX, "smart_follow", (680, 144), (800, 600)) == (680, 144)
-    assert placement.follow(s, BOX, "smart_follow", (680, 816), (800, 600)) == (680, 816)
     assert placement.follow(s, BOX, "smart_follow", (1216, 480), (800, 600)) == (1216, 480)
+
+
+def test_smart_follow_center_cell_leaves_a_disabled_stop():
+    s = window_snap()
+    # The dead zone keeps the current spot, but only an offered one: a legacy
+    # top/bottom middle (now disabled) moves to a side middle instead of
+    # resting there.
+    spots = placement.candidates(s, BOX, "smart_follow")
+    assert (680, 144) not in spots
+    assert placement.follow(s, BOX, "smart_follow", (680, 144), (800, 600)) == (1216, 480)
+    assert placement.follow(s, BOX, "smart_follow", (680, 816), (800, 600)) == (1216, 480)
 
 
 def test_smart_follow_center_cell_uses_the_nearest_side_when_forced():
     s = window_snap()
     # A first placement or a window/monitor change has no current to keep; the
-    # centre cell borrows the nearest of the four side middles (B here).
+    # centre cell borrows the nearest of the two side middles (MR here).
     assert placement.follow(
         s, BOX, "smart_follow", (144, 480), (800, 600), reanchor=True
-    ) == (680, 816)
+    ) == (1216, 480)
 
 
 def test_smart_follow_center_cell_does_not_move_a_steady_character():

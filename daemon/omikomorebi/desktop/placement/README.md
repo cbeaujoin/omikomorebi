@@ -51,7 +51,7 @@ smart follow works over a neighbouring window when its frame position is there.
 
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
-| Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair |
+| Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair, top/bottom middles off |
 | Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
 | Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes (follow goes to TL) | TL → TR → BR → BL |
@@ -80,26 +80,40 @@ smart follow works over a neighbouring window when its frame position is there.
 ## Smart follow in detail
 
 Smart follow is the only cursor-steered place. Its anchor is the active
-window's outer frame; `clamped_window_frame` turns the eight outside perches
-into a usable set: a perch is used **outside** the window when the box fits on
-the screen, and **clamped inside** at the screen edge for the same position
-when it does not (typically a window against a screen edge). No empty-gap or
+window's outer frame; `clamped_window_frame` turns the outside perches into a
+usable set: a perch is used **outside** the window when the box fits on the
+screen, and **clamped inside** at the screen edge for the same position when
+it does not (typically a window against a screen edge). No empty-gap or
 neighbour priority is applied.
+
+Two of the eight frame stops are **kept but disabled**
+(`smart_follow.DISABLED_STOPS = {"tm", "bm"}`): parked dead centre above or
+below the active window, the character sits under the bar or in the way of the
+next window, and it reads as an obstacle while the user works. The geometry
+still describes them (`window_frame` and `clamped_window_frame` keep all eight,
+and window perimeter still roams them); smart follow simply does not offer
+them, so the top and bottom middle cells fall back to the nearest offered
+corner. The names are the hook for a future grid UI that lets the user accept
+or disable stops.
 
 The active window is split into a **3×3 grid**:
 
 ```
-        left      centre     right
-top     LT / TL     T        RT / TR
-middle     L                  R
-bottom  LB / BL     B        RB / BR
+        left      centre          right
+top     LT / TL     T (off)      RT / TR
+middle     L                      R
+bottom  LB / BL     B (off)      RB / BR
 ```
 
 - The pointer's cell selects the position.
+- **T and B are disabled**: the top and bottom middle cells have no stop of
+  their own, so they pick the nearer offered corner (TL/TR, BL/BR).
 - The **centre cell has no frame stop** and is a **dead zone**: entering it
-  from a side or top/bottom middle keeps the current spot. A window/monitor
-  change still re-anchors (`reanchor=True`), and a first placement has no
-  current spot; both use the nearest of the four side middles.
+  from a side middle keeps the current spot. A disabled stop is never a place
+  to rest on, so a character sitting on one is moved to an offered spot
+  instead. A window/monitor change still re-anchors (`reanchor=True`), and a
+  first placement has no current spot; both use the nearest of the two side
+  middles.
 - Entering the centre from a **diagonal corner** adjusts vertically to that
   side's middle: BL/TL → ML, BR/TR → MR. `corner_side` identifies the corner
   the character is on and `side_middle` gives the middle-left/right perch.
@@ -213,9 +227,13 @@ corner ring instead of dropping to the floor.
 - `window_frame(active, box)` — the eight outside perches, clockwise from TL:
   TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
   sits `PERCH` (16 px) outside the frame.
-- `clamped_window_frame(...)` — smart follow and window perimeter's frame: each
-  of those eight is clamped to the screen (`EDGE`/`BAR`) when its outside
-  position does not fit.
+- `FRAME_ORDER` — the eight stop names, in `window_frame`'s order
+  (`tl, tm, tr, rm, br, bm, bl, lm`), so a caller can keep a subset without
+  counting indexes.
+- `clamped_window_frame(..., keep=...)` — smart follow and window perimeter's
+  frame: each of those eight is clamped to the screen (`EDGE`/`BAR`) when its
+  outside position does not fit. `keep` names a subset of `FRAME_ORDER`;
+  smart follow passes its `STOPS` (everything but `tm` and `bm`).
 - `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
   corner, clamped to the screen.
 - `corner_side(current, ...)` / `side_middle(side, ...)` — the diagonal-to-

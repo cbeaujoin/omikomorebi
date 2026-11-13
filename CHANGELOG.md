@@ -3,6 +3,29 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.20 — 2026-11-13
+
+Smart follow no longer parks above or below the active window's centre.
+
+- The two middle-of-an-edge stops (top middle, bottom middle) are kept in the
+  geometry but **disabled** for smart follow: parked dead centre above or
+  below the window, the character sat under the bar or in the way of the next
+  window, which read as an obstacle while working. `smart_follow.DISABLED_STOPS`
+  names them, `common.FRAME_ORDER` names all eight, and
+  `clamped_window_frame(..., keep=...)` offers a subset — the hook for a future
+  grid UI that lets the user choose the accepted stops.
+- The top and bottom middle pointer cells now pick the nearer offered corner
+  (TL/TR, BL/BR). `test_smart_follow_center_third_does_not_use_the_top_or_bottom_middle`
+  pins it.
+- A character already sitting on a disabled stop is not left there: the centre
+  dead zone only keeps an offered spot, so the next smart-follow decision moves
+  it to a side middle or corner.
+- Window perimeter, screen corners and screen perimeter are unchanged: they
+  still walk all eight (or four) stops, including the middles.
+- The Movement help, the README table and the placement README say which stops
+  smart follow offers and why.
+
+Tests: 363.
 ## 0.18.19 — 2026-11-13
 
 The Voice row picks from the voices you have, and says when piper is missing.
