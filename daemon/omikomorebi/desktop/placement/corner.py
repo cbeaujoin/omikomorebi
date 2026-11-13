@@ -14,9 +14,9 @@ or the declared pair order (window corners).
 `outside_first` makes that outside preference the first key instead of a
 tie-break: window corners uses it, so a clamped-inside spot only wins when both
 members of the pair are inside the window (the right/left edge of a full-height
-window has no other option). Smart follow keeps it as a tie-break — the pointer
-still decides between two equally covered positions. The window perimeter pass
-can opt into the same flag.
+window has no other option). Smart follow drops a member that covers the active
+window before it gets here, so its `inside` key is always 0 and the pointer
+decides. The window perimeter pass can opt into the same flag.
 
 It stays its own module rather than living in ``common.py``: it needs
 ``whitespace.free_area_at`` and ``whitespace`` already imports ``common``, so

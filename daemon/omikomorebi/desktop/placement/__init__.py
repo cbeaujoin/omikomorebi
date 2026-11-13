@@ -160,6 +160,12 @@ def follow(
     placement = get(mode)
     spots = candidates(snap, box, mode, current)
     if placement.follows_cursor:
+        # The character must never cover the window it follows. When the
+        # window leaves no room outside (full-screen), hold the spot instead of
+        # crawling along the edge; a first placement has none to hold.
+        if current is not None and not spots:
+            return current
+
         # The centre cell of the 3 x 3 grid has no frame stop. It is a dead
         # zone: stay where we are until the pointer enters another cell. A
         # window/monitor change (reanchor) still moves us, and a first
@@ -180,14 +186,13 @@ def follow(
                 middle = common.side_middle(
                     side, active, box, mx, my, mw, mh
                 )
-                if middle is not None:
+                # Only an offered stop is a place to rest on: a side middle
+                # clamped onto the window is not.
+                if middle is not None and middle in spots:
                     return middle
-            # A disabled stop is not a place to rest on: fall through and let
-            # the cell pick one it offers.
-            if current not in smart_follow.disabled_spots(
-                active, box, mx, my, mw, mh
-            ):
+            if current in spots:
                 return current
+            # Otherwise fall through and let the cell pick an offered stop.
 
         def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:
             """Keep the pointer's cell in the 3 x 3 grid.
@@ -219,6 +224,16 @@ def follow(
                     for spot in pool
                     if common.stop_row(spot, active, box) == row
                 ]
+                if not rows and row != "center":
+                    # The zone fallback may have left a pool with none of this
+                    # row (the centre column when a side has no stop outside):
+                    # let the row decide over everything offered instead of
+                    # keeping a stop from the wrong row.
+                    rows = [
+                        spot
+                        for spot in original
+                        if common.stop_row(spot, active, box) == row
+                    ]
                 if rows:
                     pool = rows
                 elif zone == "center" and row == "center":
@@ -232,7 +247,14 @@ def follow(
 
         at_corner = zone in ("left", "right") and row in ("top", "bottom")
         if at_corner and cursor is not None:
-            pair = common.corner_pair(active, box, mx, my, mw, mh, zone, row)
+            pair = [
+                spot
+                for spot in common.corner_pair(
+                    active, box, mx, my, mw, mh, zone, row
+                )
+                # A clamped member that lands on the window is not outside it.
+                if common.overlap_area(spot, box, [active]) == 0
+            ]
             if pair:
                 found = corner.choose(
                     pair,

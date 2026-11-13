@@ -51,7 +51,7 @@ smart follow works over a neighbouring window when its frame position is there.
 
 | Place | `FOLLOWS_WINDOWS` | `FOLLOWS_CURSOR` | `ROAMS` | Order |
 |---|---|---|---|---|
-| Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair, top/bottom middles off |
+| Smart follow | yes | **yes** (inside the active window) | no | 3×3 cells + weighted corner pair, outside the window only |
 | Window corners | yes | no | **yes** (follow goes to TL) | TL → TR → BR → BL, one weighted spot each |
 | Window perimeter | yes | no | **yes** (follow goes to TL) | TL → top-middle → TR → right-middle → BR → bottom-middle → BL → left-middle |
 | Screen corners | no | no | yes (follow goes to TL) | TL → TR → BR → BL |
@@ -80,46 +80,46 @@ smart follow works over a neighbouring window when its frame position is there.
 ## Smart follow in detail
 
 Smart follow is the only cursor-steered place. Its anchor is the active
-window's outer frame; `clamped_window_frame` turns the outside perches into a
-usable set: a perch is used **outside** the window when the box fits on the
-screen, and **clamped inside** at the screen edge for the same position when
-it does not (typically a window against a screen edge). No empty-gap or
-neighbour priority is applied.
+window's outer frame; `clamped_window_frame` clamps each perch to the screen
+(`EDGE`/`BAR`) when its outside position does not fit, and the outside rule
+below then decides what is actually offered. No empty-gap or neighbour
+priority is applied.
 
-Two of the eight frame stops are **kept but disabled**
-(`smart_follow.DISABLED_STOPS = {"tm", "bm"}`): parked dead centre above or
-below the active window, the character sits under the bar or in the way of the
-next window, and it reads as an obstacle while the user works. The geometry
-still describes them (`window_frame` and `clamped_window_frame` keep all eight,
-and window perimeter still roams them); smart follow simply does not offer
-them, so the top and bottom middle cells fall back to the nearest offered
-corner. The names are the hook for a future grid UI that lets the user accept
-or disable stops.
+**Outside the active window is a hard rule.** Every stop is offered
+(`smart_follow.DISABLED_STOPS` is empty; the name set stays as the hook for a
+future grid UI), but a stop whose box would cover the active window is dropped,
+not scored: the character never sits on the window it follows. That happens at
+a screen edge, where the outside perch clamps onto the window, and it is what
+used to park him inside the window's top/bottom strip.
+
+When a window leaves **no** stop outside it (full-screen or maximised), smart
+follow **holds** the current spot instead of crawling along the edge. A first
+placement has no spot to hold and falls through to the floor fallback.
 
 The active window is split into a **3×3 grid**:
 
 ```
-        left      centre          right
-top     LT / TL     T (off)      RT / TR
-middle     L                      R
-bottom  LB / BL     B (off)      RB / BR
+        left      centre     right
+top     LT / TL     T        RT / TR
+middle     L                  R
+bottom  LB / BL     B        RB / BR
 ```
 
-- The pointer's cell selects the position.
-- **T and B are disabled**: the top and bottom middle cells have no stop of
-  their own, so they pick the nearer offered corner (TL/TR, BL/BR).
+- The pointer's cell selects the position, and all nine cells have stops to
+  offer (each one subject to the outside rule above).
 - The **centre cell has no frame stop** and is a **dead zone**: entering it
-  from a side middle keeps the current spot. A disabled stop is never a place
-  to rest on, so a character sitting on one is moved to an offered spot
-  instead. A window/monitor change still re-anchors (`reanchor=True`), and a
-  first placement has no current spot; both use the nearest of the two side
+  from a side middle keeps the current spot. Only an **offered** spot can be
+  kept, so a character parked where its box covers the window is moved to an
+  offered one. A window/monitor change still re-anchors (`reanchor=True`), and
+  a first placement has no current spot; both use the nearest of the side
   middles.
 - Entering the centre from a **diagonal corner** adjusts vertically to that
   side's middle: BL/TL → ML, BR/TR → MR. `corner_side` identifies the corner
   the character is on and `side_middle` gives the middle-left/right perch.
 - The four **corner cells have two outside choices**: side-aligned
   (`Left-Bottom`) or edge-aligned (`Bottom-Left`). The pair is clamped to the
-  screen, then scored.
+  screen, members that cover the active window are dropped, and the rest is
+  scored.
 
 ### Corner weight
 
@@ -132,21 +132,23 @@ score    = overlap% * CORNER_OVERLAP_WEIGHT
          - free%    * CORNER_FREE_WEIGHT
 ```
 
-The lower score wins. Smart follow then prefers the position **outside** the
-active window over one clamped inside it, then the pointer distance. Window
-corners hoists the outside preference to the first key (`outside_first=True`),
-so the weight only decides within the same side. In `common.py`:
+The lower score wins, then the pointer distance (smart follow) or the declared
+pair order (window corners). Smart follow scores only members that are already
+outside the active window (the outside rule drops the rest first), so its pair
+is always a real choice. Window corners keeps the outside preference as the
+first key (`outside_first=True`), so the weight only decides within the same
+side. In `common.py`:
 
 ```python
 CORNER_OVERLAP_WEIGHT = 1.0
 CORNER_FREE_WEIGHT = 1.0
 ```
 
-This is why a corner at a screen edge goes **outside above/below** when that
-space is free (the horizontal side is clamped inside and overlaps the active
-window), and why a corner occupied by a neighbouring window picks the free
-side. With both corners free, the larger free gap wins before the pointer
-distance.
+This is why a corner occupied by a neighbouring window picks the free side.
+With both corners free, the larger free gap wins before the pointer distance.
+For window corners, it is also why a corner at a screen edge goes **outside
+above/below** when that space is free (the horizontal side is clamped inside
+and overlaps the active window).
 
 - The pointer steering applies only while it is **inside the active window**.
 - While the pointer is on the character, `roaming.py` waits (click safety).
@@ -232,8 +234,9 @@ corner ring instead of dropping to the floor.
   counting indexes.
 - `clamped_window_frame(..., keep=...)` — smart follow and window perimeter's
   frame: each of those eight is clamped to the screen (`EDGE`/`BAR`) when its
-  outside position does not fit. `keep` names a subset of `FRAME_ORDER`;
-  smart follow passes its `STOPS` (everything but `tm` and `bm`).
+  outside position does not fit. `keep` names a subset of `FRAME_ORDER` (smart
+  follow passes its `STOPS`, which is all eight today; window perimeter passes
+  nothing).
 - `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
   corner, clamped to the screen.
 - `corner_side(current, ...)` / `side_middle(side, ...)` — the diagonal-to-

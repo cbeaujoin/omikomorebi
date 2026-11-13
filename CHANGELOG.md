@@ -3,6 +3,30 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.21 — 2026-11-13
+
+Smart follow never covers the window it follows.
+
+- Every one of the eight frame stops is offered again
+  (`smart_follow.DISABLED_STOPS` is empty; the set stays as the hook for a
+  future grid UI) — the top and bottom middles are back.
+- The hard rule is now **outside the active window**: a stop whose box would
+  cover the active window is dropped, not used. That is what put the character
+  inside the window at its top/bottom strip when the perch clamped onto it at a
+  screen edge, and it is what put him under the pointer over the window.
+- When the window leaves no stop outside it (full-screen or maximised), smart
+  follow **holds** the current spot instead of crawling along the edge. A first
+  placement has no spot to hold and still falls back to the floor.
+- The centre dead zone keeps only an **offered** spot: a character parked over
+  the window is moved to an offered one instead of resting there.
+- Corner pairs score only members that are outside the active window, so the
+  weighted choice is always a real choice; the pointer still steers.
+- With a column of stops gone, the pointer's **row** decides over everything
+  offered instead of keeping a stop from another row (a pointer in the
+  top-right no longer sends him to the bottom edge).
+- Movement help, the README table and the placement README document the rule.
+
+Tests: 364.
 ## 0.18.20 — 2026-11-13
 
 Smart follow no longer parks above or below the active window's centre.
