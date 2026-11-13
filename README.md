@@ -309,7 +309,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper, test, model path); whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper, test, and a picker of the piper voices found on the machine — greyed while Voice is off, or with a note when piper is not installed); whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
@@ -871,7 +871,9 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **QML edits do not show up** — a QML change needs a full shell restart, not
   a rescan. From a checkout, `mise run install` does it.
 - **No voice** — check `omikomorebi-ctl status` for the provider and mutes;
-  piper needs its model path and a working install.
+  piper needs a working install and a voice file. **Settings → Voice** lists
+  the `.onnx` voices in `~/.local/share/piper/voices`, says so when piper is
+  not installed, and greys the picker while Voice is off.
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
 - **Listening does nothing** — voxtype must be installed and working; the

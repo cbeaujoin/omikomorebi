@@ -19,6 +19,7 @@ from . import avatars
 from . import config as configmod
 from . import skills
 from .desktop import clipboard
+from .voice import speak
 
 
 # ----------------------------------------------------------------------- verbs
@@ -49,6 +50,10 @@ def _config_reply(settings: dict) -> dict:
     Building the catalogue resolves the agent, and resolving an empty
     setting adopts Omarchy's default into the config — so when the copy we
     were handed predates that write, report what actually landed instead.
+
+    The same reply carries the piper voices and whether piper is installed:
+    the settings card's voice picker is a view of this machine, and the card
+    needs both to say "nothing to pick" instead of showing a phantom model.
     """
     before = str(settings.get("agent") or "")
     catalogue = agents.catalogue(before)
@@ -58,6 +63,8 @@ def _config_reply(settings: dict) -> dict:
         "ok": True,
         "config": settings,
         "agents": catalogue,
+        "voices": speak.catalogue(),
+        "piper_installed": speak.installed(),
     }
 
 

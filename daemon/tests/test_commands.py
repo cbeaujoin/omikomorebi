@@ -536,6 +536,21 @@ def test_config_replies_carry_the_agent_catalogue(d, monkeypatch, sandbox):
     )
 
 
+def test_config_replies_carry_the_voice_catalogue(d, sandbox, monkeypatch):
+    from omikomorebi.voice import speak
+
+    voices = speak.voices_dir()
+    voices.mkdir(parents=True)
+    voice = voices / "en_US-lessac-medium.onnx"
+    voice.write_bytes(b"")
+    config.update({"piper": {"model": str(voice)}})
+    monkeypatch.setattr(speak.shutil, "which", lambda name: "/usr/bin/piper")
+    reply = call(d, {"cmd": "config"})
+    assert reply["piper_installed"] is True
+    assert [row["id"] for row in reply["voices"]][0] == str(voice)
+    assert {"id", "text", "current"} <= set(reply["voices"][0])
+
+
 def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):
     calls = []
 

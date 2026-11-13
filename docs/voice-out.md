@@ -108,7 +108,7 @@ knobs belong to the provider the user chose, not to the product:
 | Key | Meaning |
 | --- | --- |
 | `tts` | `off` (default) \| `piper` |
-| `piper.model` | the voice file (default `~/.local/share/piper/voices/en_US-lessac-medium.onnx`) |
+| `piper.model` | the voice file (default `~/.local/share/piper/voices/en_US-lessac-medium.onnx`; the settings card offers the `.onnx` files found there — and in the configured model's own folder — as a picker) |
 | `piper.length_scale` | prosody: >1 slower, <1 faster (default 1.0; the flag is only passed when it differs) |
 
 ## Lip-sync

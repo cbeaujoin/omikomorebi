@@ -980,6 +980,8 @@ Item {
       config: client.settings
       avatar: root.avatar
       agents: client.agents
+      voices: client.voices
+      piperInstalled: client.piperInstalled
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice

@@ -3,6 +3,31 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.18.19 — 2026-11-13
+
+The Voice row picks from the voices you have, and says when piper is missing.
+
+- The `piper.model` text field is a picker of the `.onnx` voices found on the
+  machine: everything in `~/.local/share/piper/voices`, plus the folder of the
+  configured model when it lives elsewhere. The configured voice is always the
+  first row, marked `(missing)` when its file is gone, so the list can never
+  hide the model the daemon would try to use.
+- The picker and **test** are greyed while Voice is off, and while piper is not
+  installed: speaking a sample through a provider that is off (or absent) did
+  nothing, and a stale path looked like a working voice.
+- The config reply carries the catalogue and `piper_installed`, so the card
+  reports the machine instead of guessing. No install is managed: piper is
+  still the user's `uv tool install piper-tts` (or the AUR package), and a
+  voice is still their own file — the note under the picker says which when it
+  is missing.
+- `speak.binary()` is the one place that resolves the executable (PATH, then
+  `~/.local/bin` where uv puts it); `speak.installed()`, `speak.catalogue()`
+  and the synthesis path all use it.
+- The test sandbox now points `XDG_DATA_HOME` at the temp root and the default
+  piper model at a sandbox path, so the catalogue never reads the real
+  `~/.local/share/piper`.
+
+Tests: 362.
 ## 0.18.18 — 2026-11-12
 
 The menu's config refresh lives on the right-click now.

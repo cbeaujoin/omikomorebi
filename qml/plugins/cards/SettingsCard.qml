@@ -24,6 +24,11 @@ Item {
   // The agents Omarchy knows, described by the daemon's config reply:
   // {id, name, installed, drivable, default, selected}.
   property var agents: []
+  // The piper voices this machine has, described by the same reply:
+  // {id: "<abs .onnx path>", text: "<stem>", current: bool}, current first.
+  // The plugin installs nothing, so this is exactly what is on disk.
+  property var voices: []
+  property bool piperInstalled: false
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -70,6 +75,9 @@ Item {
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
+  // Voice output is either off or piper; the model row only means something
+  // when it is on (and when there is a piper to run it).
+  readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
   property bool pickerOpen: false
 
   // The service wiring: the plugin links the user unit and the CLI on first
@@ -298,6 +306,26 @@ Item {
     return 0
   }
 
+  // The piper voices, as {id, text} for the shared Select. The daemon puts the
+  // configured model first (marked "(missing)" when the file is gone), so the
+  // picker always has a row and can never hide the model in use.
+  function voiceOptions() {
+    var list = root.voices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+
+  function voiceIndex(value) {
+    var opts = root.voiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+
   function animationOptions() {
     var list = Animations.sorted(root.activeAvatar)
     var out = []
@@ -518,6 +546,10 @@ Item {
 
     height: root.buttonHeight + 4
     width: 200
+    // A disabled picker greys like Btn does; `enabled` itself already stops
+    // the MouseArea and the popup's delegates from taking clicks.
+    opacity: enabled ? 1 : 0.38
+    onEnabledChanged: if (!enabled) popup.close()
 
     Rectangle {
       anchors.fill: parent
@@ -548,7 +580,7 @@ Item {
       }
       MouseArea {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: sel.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: popup.opened ? popup.close() : popup.open()
       }
     }
@@ -1481,22 +1513,40 @@ Item {
         Section { text: "Voice"; objectName: "sec-voice"; width: parent.width }
         Row {
           spacing: 6
-          Btn { label: "off"; active: root.cfg("tts", "off") === "off"; onClicked: root.patch(root.nested("tts", "off")) }
+          Btn { label: "off"; active: !root.voiceOn; onClicked: root.patch(root.nested("tts", "off")) }
           Btn { label: "piper"; active: root.cfg("tts", "off") === "piper"; onClicked: root.patch(root.nested("tts", "piper")) }
-          Btn { label: "test"; onClicked: root.testVoice() }
+          // Testing a provider that is off does nothing: grey it with the
+          // picker instead of leaving a dead button.
+          Btn {
+            label: "test"
+            enabled: root.voiceOn && root.piperInstalled
+            onClicked: root.testVoice()
+          }
         }
-        Field {
+        Select {
           width: parent.width
-          text: String(root.cfg("piper.model", ""))
-          placeholderText: "piper voice model path"
-          onEditingFinished: root.patch(root.nested("piper.model", text.trim()))
+          // Only meaningful with voice on and a piper to run: the list is what
+          // this machine has (nothing is installed or downloaded here).
+          enabled: root.voiceOn && root.piperInstalled
+          options: root.voiceOptions()
+          currentIndex: root.voiceIndex(String(root.cfg("piper.model", "")))
+          openDown: false
+          onActivated: function (index) {
+            var opts = root.voiceOptions()
+            if (index < 0 || index >= opts.length) return
+            root.patch(root.nested("piper.model", String(opts[index].id)))
+          }
         }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "piper is local and CPU-only (uv tool install piper-tts); the model is a .onnx voice file. test speaks a sample through the current provider."
+          text: !root.voiceOn
+            ? "Turn Voice on (piper) to pick the voice model."
+            : (root.piperInstalled
+               ? "piper is local and CPU-only; the voice is an .onnx file in ~/.local/share/piper/voices. test speaks a sample through it."
+               : "piper is not installed: run `uv tool install piper-tts` (or install piper-tts from the AUR), then reopen this card. test is disabled until then.")
         }
 
         Section { text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }

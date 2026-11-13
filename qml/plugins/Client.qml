@@ -67,6 +67,10 @@ Item {
   // The agent list Omarchy knows, as described by a config reply; the
   // settings card renders it (nothing here decides which agent is used).
   property var agents: []
+  // The piper voices the daemon found and whether piper is installed at all:
+  // the settings card's voice picker is a view of this machine.
+  property var voices: []
+  property bool piperInstalled: false
 
   // The skill links (~/.agents/skills), as the daemon describes them. The
   // settings card renders the rows and the shared ~/.agents directory.
@@ -271,6 +275,9 @@ Item {
             if (reply.config.avatar) root.avatar = String(reply.config.avatar)
           }
           if (reply.agents) root.agents = reply.agents
+          if (reply.voices) root.voices = reply.voices
+          if (reply.piper_installed !== undefined)
+            root.piperInstalled = reply.piper_installed === true
           // Mute state arrives only as `mute ...` pushes (the effective
           // values: baseline OR any hold); no reply sets it here.
           if (reply.size) root.omiSize = Math.round(reply.size)
