@@ -45,6 +45,7 @@ class Wake:
         self._next_attempt = 0.0
         self._paused: set[str] = set()
         self._armed = False
+        self._armed_event = threading.Event()
         self._wakes = 0
         self._last_score = 0.0
         self._last_wake = ""
@@ -157,8 +158,13 @@ class Wake:
 
     # --------------------------------------------------------------- lifecycle
 
-    def tick(self) -> None:
-        """Called by the supervisor loop: arm, hold, re-arm, or stand down."""
+    def tick(self, wait: float = 0.0) -> None:
+        """Called by the supervisor loop: arm, hold, re-arm, or stand down.
+
+        `wait` makes a caller that needs an accurate `status()` (a config
+        change from the card or ctl) wait up to that long for the worker's
+        `armed` event; the supervisor passes 0 and never blocks.
+        """
         settings = config.config()
         cfg = dict(settings.get("wakeword") or {})
         if (
@@ -196,6 +202,9 @@ class Wake:
             self._start(cfg)
         except Exception as error:  # noqa: BLE001 - an ear is optional
             self._fail(error)
+            return
+        if wait > 0:
+            self._armed_event.wait(wait)
 
     @staticmethod
     def _signature_of(cfg: dict) -> tuple:
@@ -226,6 +235,7 @@ class Wake:
             on_event=self._on_event,
         )
         process.start()
+        self._armed_event.clear()
         process.send(
             {
                 "op": "start",
@@ -250,6 +260,7 @@ class Wake:
         return None
 
     def _disarm(self) -> None:
+        self._armed_event.clear()
         # A pending turn (a capture in flight, or one the daemon's mute just
         # interrupted) must not keep the busy slot.
         self.daemon.end_wake_turn()
@@ -309,6 +320,7 @@ class Wake:
     def _on_event(self, event: dict) -> None:
         kind = str(event.get("event") or "")
         if kind == "armed":
+            self._armed_event.set()
             with self._lock:
                 self._armed = True
                 self._failures = 0

@@ -47,6 +47,8 @@ function checkSettings(fail) {
     ["roaming", "sec-roaming"],
     ["transit", "sec-transit"],
     ["follow window", "sec-follow"],
+    ["wake word", "sec-wakeword"],
+    ["kokoro", "sec-kokoro"],
   ];
   for (const [query, anchor] of finds) {
     cases++;

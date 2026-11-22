@@ -76,6 +76,9 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  // The wake ear's state and the models it can offer, from the same reply.
+  property var wake: ({})
+  property var wakeModels: []
 
   // The skill links (~/.agents/skills), as the daemon describes them. The
   // settings card renders the rows and the shared ~/.agents directory.
@@ -145,6 +148,7 @@ Item {
     return true
   }
   function testVoice() { return send(JSON.stringify({cmd: "tts test"})) }
+  function wakeTest() { return send(JSON.stringify({cmd: "wake", action: "test"})) }
   function place(x, y) {
     return send(JSON.stringify({cmd: "place", x: Math.round(x), y: Math.round(y)}))
   }
@@ -227,6 +231,14 @@ Item {
       root.alwaysListening = line.substring(7).trim() === "1"
       return
     }
+    if (line.indexOf("wake ") === 0) {
+      // The armed flag changes without a config round-trip (a mute, a panel,
+      // a crash); the rest of the status comes with the next config reply.
+      root.wake = Object.assign({}, root.wake, {
+        armed: line.substring(5).trim() === "1"
+      })
+      return
+    }
     if (line.indexOf("motionon ") === 0) {
       root.motionOn = line.substring(9).trim() === "1"
       return
@@ -288,6 +300,8 @@ Item {
             root.kokoroReady = reply.kokoro_ready === true
           if (reply.kokoro_health)
             root.kokoroNote = String(reply.kokoro_health.detail || "")
+          if (reply.wake) root.wake = reply.wake
+          if (reply.wake_models) root.wakeModels = reply.wake_models
           // Mute state arrives only as `mute ...` pushes (the effective
           // values: baseline OR any hold); no reply sets it here.
           if (reply.size) root.omiSize = Math.round(reply.size)

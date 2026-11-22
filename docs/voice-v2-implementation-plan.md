@@ -193,7 +193,7 @@ worker, disk, and the guard test timings.
 | 2 — Kokoro-ONNX + provisioning + card | done | 0.20.0 (`docs/voice-v2-measurements.md`) |
 | 3 — wake worker + IPC | done (the turn is phase 4) | 0.21.0 |
 | 4 — trigger loop + echo guard | done | 0.22.0 |
-| 5 — settings card and wizard | not started | — |
+| 5 — settings card and wizard | done | 0.23.0 |
 | 6 — custom wake-word training | not started | — |
 | 7 — release polish | per phase | — |
 

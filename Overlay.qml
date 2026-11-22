@@ -985,6 +985,8 @@ Item {
       kokoroVoices: client.kokoroVoices
       kokoroReady: client.kokoroReady
       kokoroNote: client.kokoroNote
+      wake: client.wake
+      wakeModels: client.wakeModels
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice
@@ -1000,6 +1002,7 @@ Item {
       onMute: function (value) { client.setMuted(value.listen, value.voice) }
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
+      onWakeTest: client.wakeTest()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onChatReset: client.chatReset()
       onPickAgent: client.pickAgent()
@@ -1045,6 +1048,7 @@ Item {
       config: client.settings
       avatar: root.avatar
       agents: client.agents
+      wakeModels: client.wakeModels
       accent: Color.accent
       foreground: Color.foreground
       background: Color.background

@@ -34,6 +34,10 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  // The wake ear, as the daemon reports it (enabled/armed/running/…), and the
+  // models it can offer: a custom one under wakewords/, or a builtin name.
+  property var wake: ({})
+  property var wakeModels: []
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -51,6 +55,7 @@ Item {
   signal mute(var value)       // {listen?: bool, voice?: bool}
   signal sizeRequested(int px)
   signal testVoice()
+  signal wakeTest()
   signal testListen()
   signal chatReset()
   signal pickAgent()
@@ -349,6 +354,33 @@ Item {
     for (var i = 0; i < opts.length; i++)
       if (opts[i].id === String(value)) return i
     return 0
+  }
+
+  // The wake models the daemon found: a custom one first, then the builtins
+  // the venv carries (an unavailable one says so instead of disappearing).
+  function wakeModelOptions() {
+    var list = root.wakeModels || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      var label = String(row.text || row.id || "")
+      if (row.available !== true) label += "  (not installed)"
+      out.push({ id: String(row.id || ""), text: label })
+    }
+    return out
+  }
+
+  function wakeModelIndex(value) {
+    var opts = root.wakeModelOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+
+  readonly property bool wakeOn: root.cfg("wakeword.enabled", false) === true
+
+  function wakeStatusArmed() {
+    return (root.wake || ({})).armed === true
   }
 
   function animationOptions() {
@@ -666,6 +698,49 @@ Item {
           }
         }
       }
+    }
+  }
+
+  // A threshold/silence slider that commits on release and then re-binds to
+  // the config, so an external change (the agent, ctl) moves it too.
+  component WakeSlider: Slider {
+    id: wakeSlider
+    property string key: ""
+    property real initial: 0
+    property int decimals: 2
+    height: 24
+    live: true
+    value: Number(root.cfg(key, initial))
+    onPressedChanged: {
+      if (!pressed) {
+        var factor = Math.pow(10, decimals)
+        root.patch(root.nested(key, Math.round(value * factor) / factor))
+        value = Qt.binding(function () { return Number(root.cfg(key, initial)) })
+      }
+    }
+    background: Rectangle {
+      x: 0
+      y: (wakeSlider.height - height) / 2
+      width: wakeSlider.width
+      height: 4
+      radius: 2
+      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.15)
+      Rectangle {
+        width: wakeSlider.visualPosition * parent.width
+        height: parent.height
+        radius: 2
+        color: root.accent
+      }
+    }
+    handle: Rectangle {
+      x: wakeSlider.visualPosition * (wakeSlider.width - width)
+      y: (wakeSlider.height - height) / 2
+      width: 14
+      height: 14
+      radius: 7
+      color: root.accent
+      border.width: 2
+      border.color: root.background
     }
   }
 
@@ -1533,6 +1608,100 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "Microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
+        }
+
+        Section { text: "Wake word"; objectName: "sec-wakeword"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "on"
+            active: root.wakeOn
+            onClicked: root.patch(root.nested("wakeword.enabled", true))
+          }
+          Btn {
+            label: "off"
+            active: !root.wakeOn
+            onClicked: root.patch(root.nested("wakeword.enabled", false))
+          }
+          Btn {
+            label: "test"
+            enabled: root.wakeOn && root.wakeStatusArmed()
+            onClicked: root.wakeTest()
+          }
+        }
+        Select {
+          width: parent.width
+          enabled: root.wakeModelOptions().length > 0
+          options: root.wakeModelOptions()
+          currentIndex: root.wakeModelIndex(String(root.cfg("wakeword.model", "")))
+          openDown: false
+          onActivated: function (index) {
+            var opts = root.wakeModelOptions()
+            if (index < 0 || index >= opts.length) return
+            root.patch(root.nested("wakeword.model", String(opts[index].id)))
+          }
+        }
+        Row {
+          width: parent.width
+          spacing: 8
+          WakeSlider {
+            id: wakeThreshold
+            width: parent.width - 56
+            key: "wakeword.threshold"
+            initial: 0.55
+            decimals: 2
+            from: 0.05
+            to: 0.99
+            stepSize: 0.05
+          }
+          Text {
+            width: 48
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: Number(wakeThreshold.value).toFixed(2)
+            color: root.foreground
+            font.pixelSize: 10
+          }
+        }
+        Row {
+          width: parent.width
+          spacing: 8
+          WakeSlider {
+            id: wakeSilence
+            width: parent.width - 56
+            key: "wakeword.vad.min_silence_ms"
+            initial: 1800
+            decimals: 0
+            from: 400
+            to: 5000
+            stepSize: 100
+          }
+          Text {
+            width: 48
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: Math.round(wakeSilence.value) + " ms"
+            color: root.foreground
+            font.pixelSize: 10
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: {
+            var info = root.wake || ({})
+            if (!root.wakeOn)
+              return "Off: no microphone capture and no model running. Threshold is the score a phrase must reach; silence is how long a pause ends the command."
+            if (info.detail)
+              return "Unavailable: " + info.detail + " — run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
+            if (info.last_error)
+              return "Last error: " + info.last_error
+            if (info.armed)
+              return "Armed: say the phrase. " + (info.wakes || 0) + " wake(s) so far. test logs the live scores to the journal for 30 s."
+            return "Starting the ear…"
+          }
         }
 
         Section { text: "Voice"; objectName: "sec-voice"; width: parent.width }

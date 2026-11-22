@@ -103,6 +103,10 @@ def _config_set(daemon, message: dict) -> dict:
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     settings = configmod.update(patch)
     daemon._apply_config(settings)
+    if "wakeword" in patch:
+        # The card's reply must reflect the new state: arm (or stand down)
+        # now, and give the worker its handshake before the reply is built.
+        daemon.wake.tick(wait=1.0)
     # Editing never wakes: a sleeping Omi stays asleep while the settings
     # window is open (the gear is a face the QML side draws, not a state),
     # so closing the window returns to the sleeping face. Only a real turn
@@ -287,7 +291,7 @@ def _wake(daemon, message: dict) -> dict:
         return {"ok": False, "error": f"unknown wake action {action!r}"}
     # Apply the gate now, so `wake on` reports the armed state instead of
     # "starting" until the supervisor's next half-second tick.
-    daemon.wake.tick()
+    daemon.wake.tick(wait=1.0)
     return {
         "ok": True,
         "wake": daemon.wake.status(),

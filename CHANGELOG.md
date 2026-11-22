@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.23.0 — 2026-11-22
+
+The wake word and Kokoro in the settings card (voice-v2, phase 5).
+
+- **Settings → Voice → Wake word**: on/off, a model picker (a custom model
+  from `wakewords/`, then the built-ins, with “(not installed)” written where
+  it applies), a threshold slider, a trailing-silence slider, a `test` button
+  that logs live scores for 30 s, and a status line: off, starting, armed with
+  the wake count, unavailable with the exact fix, or the last error.
+- The card is still a pure view: it reads `wake`/`wake_models` from the config
+  reply and patches `wakeword.*`. A wakeword patch now arms (or stands down)
+  before the reply is built (`wake.tick(wait=1.0)`), so the toggle shows the
+  real armed state instead of a stale “starting”.
+- The first-run wizard's voice step asks “hands-free?” and only offers it
+  when a model is installed; the summary line includes Wake.
+- Search index: “Wake word” and the Kokoro section are indexed and checked
+  (`mise run check-settings`).
+
+Tests: 430.
 ## 0.22.0 — 2026-11-22
 
 The wake turn, and the echo guard (voice-v2, phase 4).

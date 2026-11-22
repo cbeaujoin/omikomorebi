@@ -5,7 +5,9 @@ are stubbed — no network, no model, no mic.
 """
 
 import json
+import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -763,3 +765,24 @@ def test_config_replies_carry_the_wake_state(d, sandbox):
     assert reply["wake"]["enabled"] is False
     assert reply["wake"]["ok"] is False
     assert isinstance(reply["wake_models"], list)
+
+
+def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
+    from omikomorebi.voice import wake as wake_module
+
+    install = sandbox / "data" / "omikomorebi" / "voice"
+    (install / "venv" / "bin").mkdir(parents=True)
+    (install / "venv" / "bin" / "python").write_text("")
+    (install / "wake_worker.py").write_text("")
+    (install / "wakewords" / "ghostmi").mkdir(parents=True)
+    (install / "wakewords" / "ghostmi" / "model.onnx").write_bytes(b"m")
+    (install / "wakewords" / "ghostmi" / "meta.json").write_text('{"label": "Ghostmi"}')
+    fixture = Path(__file__).resolve().parent / "fixtures" / "fake_wake_worker.py"
+    monkeypatch.setattr(
+        wake_module.Wake, "worker_argv", lambda self: [sys.executable, str(fixture)]
+    )
+    d.set_state("idle")
+    reply = call(d, {"cmd": "config set", "patch": {"wakeword": {"enabled": True}}})
+    assert reply["wake"]["enabled"] is True
+    assert reply["wake"]["armed"] is True
+    d.wake.shutdown()

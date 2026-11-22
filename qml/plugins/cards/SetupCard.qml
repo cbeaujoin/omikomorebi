@@ -13,6 +13,9 @@ Item {
   property var config: ({})
   property string avatar: ""
   property var agents: []
+  // The wake models the daemon found, so the wizard can offer hands-free
+  // without pretending a model exists.
+  property var wakeModels: []
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -98,7 +101,30 @@ Item {
     "Character: " + root.activeCharacter
     + "  ·  Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
     + "  ·  Voice: " + String(root.cfg("tts", "off"))
+    + "  ·  Wake: " + (root.cfg("wakeword.enabled", false) === true ? "on" : "off")
     + "  ·  Placement: " + root.positionName
+
+  readonly property var wakeChoices: {
+    var list = root.wakeModels || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].available === true) out.push(list[i])
+    }
+    return out
+  }
+
+  function wakeOn() {
+    var choices = root.wakeChoices
+    if (!choices.length) return
+    var model = String(root.cfg("wakeword.model", ""))
+    var keep = false
+    for (var i = 0; i < choices.length; i++)
+      if (String(choices[i].id) === model) keep = true
+    // One patch: the daemon arms with the right model on the first try.
+    var patch = root.nested("wakeword.enabled", true)
+    if (!keep) patch.wakeword.model = String(choices[0].id)
+    root.patch(patch)
+  }
 
   function placementFollowsWindows(mode) {
     return ["smart_follow", "window_corners", "window_perimeter", "whitespace"]
@@ -297,6 +323,37 @@ Item {
           text: "Off keeps every answer a speech bubble. piper is a local, "
                 + "CPU-only voice (uv tool install piper-tts). You can test it "
                 + "now or change it later."
+        }
+
+        Section { text: "Wake word"; width: parent.width }
+        Text {
+          text: "Hands-free: say a phrase instead of pressing a key?"
+          color: root.foreground
+          font.pixelSize: 12
+        }
+        Row {
+          spacing: 6
+          Btn {
+            label: "off"
+            active: root.cfg("wakeword.enabled", false) !== true
+            onClicked: root.patch(root.nested("wakeword.enabled", false))
+          }
+          Btn {
+            label: "hands-free"
+            enabled: root.wakeChoices.length > 0
+            active: root.cfg("wakeword.enabled", false) === true
+            onClicked: root.wakeOn()
+          }
+        }
+        Help {
+          text: root.wakeChoices.length > 0
+                ? "Uses the wake engine in the settings card: the microphone "
+                  + "stays closed while it is off, muted, or asleep, and the ear "
+                  + "pauses while Omi speaks. Fine-tune the model and threshold "
+                  + "later in Settings → Voice."
+                : "No wake model is installed: run `omikomorebi-wire voice setup` "
+                  + "in a terminal, then reopen this card. You can turn it on later "
+                  + "in Settings → Voice."
         }
       }
 
