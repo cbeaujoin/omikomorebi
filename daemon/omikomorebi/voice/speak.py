@@ -1,134 +1,164 @@
-"""Voice output: piper, the local CPU-only engine.
+"""Voice output: the provider seam, the chunker, and the shared playback.
 
-Off by default (the bubble is the product); when the user turns it on, the
-words they see are the words they hear. Everything is fire-and-forget: a
-failed synth never takes the conversation down, and the avatar's mouth is
-driven from the RMS envelope of the audio actually playing.
+The daemon decides *when* to speak (`Daemon._speak`); a provider decides
+*how* the audio is made. `piper` is the shipped provider; `kokoro` is
+specified in `docs/tts-kokoro-onnx.md` and will register in
+`voice/providers/` without the daemon learning its name.
 
-The settings file itself lives in `omikomorebi.config`; this module only
-reads it to know whether voice is on and where the piper model lives.
+Everything in this module is stdlib-only. piper is driven as a binary; an
+engine that needs numpy/onnxruntime runs in a worker process instead (see
+`docs/voice-pipeline-architecture.md`).
+
+The envelope, duration and playback helpers stay here because they are
+engine-agnostic: one lip-sync and one playback sink are what make two engines
+look like one character.
 """
 
 from __future__ import annotations
 
 import array
 import math
-import os
+import re
 import shutil
 import subprocess
-import tempfile
 import wave
-from pathlib import Path
 
 from .. import config
-from ..config import DEFAULT_MODEL
+from . import providers
+from .providers import piper
+from .providers.base import Synth
+
+# ------------------------------------------------------------------- providers
+
+# A spoken line is split into sentences so a slow engine can start playing
+# while it synthesizes the rest. piper is fast enough for one clip and the
+# spoken line is capped at the bubble limit (`schema.MAX_BUBBLE`, 240), so
+# with this threshold it always goes out whole — the chunker is for engines
+# that stream, and for the day the cap moves.
+PIPER_CHUNK_OVER = 240
+# A chunk shorter than this is a fragment ("Yes."), not a sentence: it rides
+# with its neighbour instead of becoming a clip of its own.
+MIN_CHUNK = 40
+# A single piece longer than this is cut at a comma/space before the limit.
+SOFT_LIMIT = 240
+# At most this many clips per line; the remainder joins the last one.
+MAX_CHUNKS = 6
+
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 
 
-# ------------------------------------------------------------ install & voices
+def ids() -> tuple[str, ...]:
+    """The registered provider ids, in a stable order."""
+    return providers.ids()
 
 
-def voices_dir() -> Path:
-    """Where a piper voice lives: a `.onnx` plus its `.onnx.json` sidecar."""
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(Path.home(), ".local", "share")
-    return Path(base) / "piper" / "voices"
+def provider(settings: dict | None = None):
+    """The engine the settings select, or None when voice is off."""
+    settings = config.config() if settings is None else settings
+    return providers.get(str(settings.get("tts") or ""))
+
+
+def synth(text: str, settings: dict | None = None) -> str:
+    """One clip of the whole text; raises when voice is off or the engine fails.
+
+    Kept as a path for callers that just want a WAV (the ctl test, the tests);
+    the daemon iterates `chunk_texts` + `synthesize` so it can stream.
+    """
+    return synthesize(text, settings).wav
+
+
+def synthesize(text: str, settings: dict | None = None) -> Synth:
+    """One clip through the active provider, with that provider's knobs."""
+    settings = config.config() if settings is None else settings
+    engine = provider(settings)
+    if engine is None:
+        raise RuntimeError("voice output is off")
+    return engine.synthesize(str(text), dict(settings.get(engine.id) or {}))
+
+
+def sentence_chunks(text: str) -> list[str]:
+    """Split a spoken line into playable chunks.
+
+    Sentences end at `.`/`!`/`?`/`…` plus whitespace, or at a newline. A piece
+    shorter than `MIN_CHUNK` merges into the next; a piece over `SOFT_LIMIT`
+    is cut at its last comma, else its last space, else hard; at most
+    `MAX_CHUNKS` pieces, the remainder joins the last one.
+    """
+    pieces = [
+        piece.strip()
+        for piece in _SENTENCE_END.split(str(text or "").strip())
+    ]
+    merged: list[str] = []
+    carry = ""
+    for piece in pieces:
+        if not piece:
+            continue
+        candidate = (carry + " " + piece).strip() if carry else piece
+        if len(candidate) < MIN_CHUNK:
+            carry = candidate
+            continue
+        merged.append(candidate)
+        carry = ""
+    if carry:
+        if merged:
+            merged[-1] = (merged[-1] + " " + carry).strip()
+        else:
+            merged.append(carry)
+    sized: list[str] = []
+    for piece in merged:
+        sized.extend(_split_long(piece))
+    if len(sized) > MAX_CHUNKS:
+        sized = sized[: MAX_CHUNKS - 1] + [" ".join(sized[MAX_CHUNKS - 1 :])]
+    return sized
+
+
+def _split_long(piece: str) -> list[str]:
+    out: list[str] = []
+    while len(piece) > SOFT_LIMIT:
+        cut = piece.rfind(",", 0, SOFT_LIMIT)
+        if cut < MIN_CHUNK:
+            cut = piece.rfind(" ", 0, SOFT_LIMIT)
+        if cut < MIN_CHUNK:
+            cut = SOFT_LIMIT
+        out.append(piece[:cut].strip())
+        piece = piece[cut:].strip(" ,")
+    if piece:
+        out.append(piece)
+    return out
+
+
+def chunk_texts(text: str, provider_id: str = "piper") -> list[str]:
+    """The pieces one spoken line is synthesized in, for a provider.
+
+    piper gets the whole line (its clips are short and fast); an engine that
+    streams takes sentence chunks. Either way the caller plays the list in
+    order with `seq`/`parts`, so the overlay never needs to know.
+    """
+    text = str(text or "").strip()
+    if not text:
+        return []
+    if provider_id == "piper" and len(text) <= PIPER_CHUNK_OVER:
+        return [text]
+    return sentence_chunks(text) or [text]
+
+
+# piper's own report, kept on this facade because the settings card and the
+# config reply have always asked `speak`. Once a second engine is installed
+# the reply grows per-provider health; these names stay as the piper answer.
+def voices_dir():
+    return piper.voices_dir()
 
 
 def binary() -> str:
-    """The piper executable, or "" when it is not installed.
-
-    The PyPI package installs `piper` into ~/.local/bin, which a systemd
-    session may not have on PATH, so that folder is the second look.
-    """
-    found = shutil.which("piper")
-    if found:
-        return found
-    fallback = Path.home() / ".local" / "bin" / "piper"
-    return str(fallback) if fallback.is_file() else ""
+    return piper.binary()
 
 
 def installed() -> bool:
-    return bool(binary())
+    return piper.installed()
 
 
 def catalogue() -> list[dict]:
-    """The voices the settings card can offer, the configured one first.
-
-    Nothing installs or downloads a voice: this only reports what is on disk
-    (the voices folder, plus the folder of the configured model when it lives
-    elsewhere). The configured model is always a row, marked `(missing)` when
-    the file has gone, so the picker never silently drops the model the
-    daemon would try to use.
-    """
-    opts = config.config().get("piper") or {}
-    current = Path(os.path.expanduser(str(opts.get("model") or DEFAULT_MODEL)))
-    folders = [voices_dir()]
-    if current.parent not in folders:
-        folders.append(current.parent)
-    found: dict[str, str] = {}
-    for folder in folders:
-        try:
-            paths = sorted(folder.glob("*.onnx"))
-        except OSError:
-            continue
-        for path in paths:
-            found.setdefault(str(path), path.stem)
-    current_id = str(current)
-    rows = [
-        {"id": path, "text": text, "current": path == current_id}
-        for path, text in found.items()
-    ]
-    if not any(row["current"] for row in rows):
-        rows.insert(
-            0,
-            {"id": current_id, "text": current.stem + " (missing)", "current": True},
-        )
-    # The current row leads; the rest read like a voice list.
-    rows.sort(key=lambda row: (not row["current"], row["text"].lower()))
-    return rows
-
-
-# ------------------------------------------------------------------ synthesis
-
-
-def synth(text: str) -> str:
-    """Text → a temporary WAV path (caller unlinks). Raises on failure."""
-    text = text.strip()
-    if not text:
-        raise ValueError("nothing to say")
-    settings = config.config()
-    provider = settings.get("tts", "off")
-    fd, path = tempfile.mkstemp(prefix="omikomorebi-tts-", suffix=".wav")
-    os.close(fd)
-    try:
-        if provider == "piper":
-            _piper(text, path, settings.get("piper") or {})
-        else:
-            raise RuntimeError("voice output is off")
-    except Exception:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-        raise
-    return path
-
-
-def _piper(text: str, path: str, opts: dict) -> None:
-    executable = binary()
-    model = os.path.expanduser(str(opts.get("model") or DEFAULT_MODEL))
-    if not os.path.isfile(model):
-        raise RuntimeError(f"piper voice not found: {model}")
-    if not executable:
-        raise RuntimeError("piper not installed (uv tool install piper-tts)")
-    command = [executable, "-m", model, "-f", path]
-    length_scale = float(opts.get("length_scale") or 1.0)
-    if length_scale != 1.0:
-        command += ["--length-scale", str(length_scale)]
-    result = subprocess.run(
-        command, input=text.encode(), capture_output=True, timeout=180
-    )
-    if result.returncode != 0 or not os.path.getsize(path):
-        raise RuntimeError("piper failed: " + result.stderr.decode(errors="replace")[-160:])
+    return piper.catalogue()
 
 
 # -------------------------------------------------------------------- envelope
@@ -142,20 +172,19 @@ SAMPLES = 64
 
 
 def envelope(wav_path: str) -> list[float]:
-    """RMS envelope of the WAV: 20 ms hops, attack/release smoothed, 0..1.
-
-    The values are pooled to ~64 points so the socket line stays small; the
-    avatar interpolates between them.
-    """
-    with wave.open(wav_path) as wav:
-        rate = wav.getframerate()
-        channels = wav.getnchannels()
-        width = wav.getsampwidth()
-        frames = wav.readframes(wav.getnframes())
+    """The mouth curve: RMS per hop, smoothed, pooled to 64 points."""
+    try:
+        with wave.open(wav_path) as wav:
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            rate = wav.getframerate() or 16000
+            frames = wav.readframes(wav.getnframes())
+    except (OSError, wave.Error):
+        return []
     if width != 2:
         return []
     values = array.array("h")
-    values.frombytes(frames)
+    values.frombytes(frames[: len(frames) - (len(frames) % (2 * channels))])
     if channels > 1:
         values = array.array("h", values[0::channels])
     hop = max(1, int(rate * HOP_SECONDS))
@@ -190,10 +219,10 @@ def duration(wav_path: str) -> float:
 
 
 def play(wav_path: str) -> subprocess.Popen | None:
-    for binary in ("pw-play", "paplay", "aplay"):
-        if shutil.which(binary):
+    for binary_name in ("pw-play", "paplay", "aplay"):
+        if shutil.which(binary_name):
             return subprocess.Popen(
-                [binary, wav_path],
+                [binary_name, wav_path],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )

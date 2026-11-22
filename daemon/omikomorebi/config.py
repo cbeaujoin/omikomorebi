@@ -108,6 +108,26 @@ DEFAULTS = {
     },
     "ink": "theme",  # "theme" or a color
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
+    # The Kokoro-ONNX provider (docs/tts-kokoro-onnx.md): a worker process, so
+    # none of these are read until the provider registers. The block exists
+    # now so the settings shape and the defaults are stable before the code.
+    "kokoro": {
+        "model": str(
+            Path.home() / ".local/share/omikomorebi/voice/models/kokoro-v1.0.onnx"
+        ),
+        "voices": str(
+            Path.home() / ".local/share/omikomorebi/voice/models/voices-v1.0.bin"
+        ),
+        "quantization": "fp32",  # fp32 | fp16 | int8 (fp32 on x86 without AVX-512)
+        "voice": "af_heart",
+        "blend": "",  # "af_bella:60,af_sky:40" wins over `voice` when set
+        "speed": 1.0,  # 0.5–2.0
+        "lang": "en-us",
+        "keep_warm_s": 120,  # 0 = unload the worker after each line
+        "providers": ["CPUExecutionProvider"],
+        "threads": 0,  # 0 = let the worker decide
+        "chunking": "sentence",
+    },
 }
 
 

@@ -639,7 +639,8 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `chat/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. |
 | `chat/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
-| `voice/speak.py` | Voice-out: `synth()` produces a temporary WAV with piper, `envelope()` computes the mouth curve, `play()` starts playback. Everything raises on failure; the caller skips. |
+| `voice/speak.py` | Voice-out facade: the provider seam (`provider()`, `chunk_texts()`, `synthesize()`), the shared `envelope()` mouth curve and `play()` sink. Everything raises on failure; the caller skips. |
+| `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
 | `voice/mutes.py` | Mute composition: the config's `muted` booleans are the baseline; holders add on top — `sleep` holds both keys while the character is asleep, `media` holds whatever the media settings ask for while music plays. A release recomputes from the baseline, so a user write mid-hold survives. |
 | `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window), `monitor()`, `cursor()` (for the gaze and smart follow), and `inside()` (the click-safe guard). Pure reads, no policy. |
 | `desktop/placement/` | The seven places. Each module exposes `candidates(...)` and the `FOLLOWS_WINDOWS` / `FOLLOWS_CURSOR` / `ROAMS` flags; `__init__.py` resolves the monitor, filters on-screen spots, picks a follow (nearest or cursor) or the next roam, and falls back to the floor. `common.py` holds the geometry, window frame/corners, perimeter stops, whitespace gaps, overlap scoring, and the sleep tuck. |
@@ -707,7 +708,10 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   └── instructions.md     # the agent contract: envelope, no questions, voice, FAQ
 │       ├── voice/                  # hearing, speaking, and their mutes
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
-│       │   ├── speak.py            # piper, envelope, playback
+│       │   ├── speak.py            # the provider seam, chunker, envelope, playback
+│       │   ├── providers/          # one module per TTS engine
+│       │   │   ├── base.py         # the Synth hand-off (wav, rate, duration)
+│       │   │   └── piper.py        # piper binary, voices, install probe
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the desktop the character moves in
 │           ├── hyprland.py         # hyprctl geometry + the cursor
@@ -757,7 +761,11 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/
 │   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
-│   └── voxtype.md                  # STT: capture → VAD → transcription
+│   ├── voxtype.md                  # STT: capture → VAD → transcription
+│   ├── voice-pipeline-architecture.md   # design: wake → STT → agent → TTS
+│   ├── wakeword-openwakeword.md         # design: wake word + custom model training
+│   ├── tts-kokoro-onnx.md              # design: provider seam + Kokoro-ONNX
+│   └── voice-v2-implementation-plan.md # design: phases, tests, acceptance
 ├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/install…)
 ├── AGENTS.md                       # the development guide for coding agents
 ├── README.md

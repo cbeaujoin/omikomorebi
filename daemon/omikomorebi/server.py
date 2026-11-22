@@ -628,33 +628,68 @@ class Daemon:
     # ------------------------------------------------------------------- voice
 
     def _speak(self, text: str) -> None:
+        """Synthesize and play one spoken line, chunk by chunk.
+
+        The first chunk decides whether there is anything to play: a synth
+        failure before it is a silent skip, exactly like a single-clip reply
+        today. A later chunk failing stops the line (the rest is skipped) and
+        is logged, so a partial reply is still heard. The caller owns the
+        temp files; they are unlinked here whatever happens.
+        """
+        settings = config.config()
+        engine = speak.provider(settings)
+        if engine is None:
+            print("omikomorebi: voice off for this line (voice output is off)", flush=True)
+            return
+        pieces = speak.chunk_texts(text, engine.id)
+        if not pieces:
+            return
+        produced: list[str] = []
         try:
-            path = speak.synth(text)
+            chunk = speak.synthesize(pieces[0], settings)
         except Exception as error:  # noqa: BLE001 - voice is optional
             print(f"omikomorebi: voice off for this line ({error})", flush=True)
             return
+        produced.append(chunk.wav)
         try:
-            envelope = speak.envelope(path)
             self.set_state("speaking")
-            self.push(
-                "tts:play "
-                + json.dumps(
-                    {
-                        "file": path,
-                        "envelope": envelope,
-                        "duration": round(speak.duration(path), 2),
-                    }
+            total = len(pieces)
+            for index, piece in enumerate(pieces):
+                if index:
+                    try:
+                        chunk = speak.synthesize(piece, settings)
+                    except Exception as error:  # noqa: BLE001 - partial is fine
+                        print(
+                            f"omikomorebi: voice chunk skipped ({error})", flush=True
+                        )
+                        break
+                    produced.append(chunk.wav)
+                self.push(
+                    "tts:play "
+                    + json.dumps(
+                        {
+                            "file": chunk.wav,
+                            "envelope": speak.envelope(chunk.wav),
+                            "duration": round(chunk.duration, 2),
+                            # A streamed reply is several clips; the overlay
+                            # may ignore these, but it never has to guess.
+                            "seq": index + 1,
+                            "parts": total,
+                        }
+                    )
                 )
-            )
-            self._tts_process = speak.play(path)
-            if self._tts_process is not None:
-                self._tts_process.wait()
+                self._tts_process = speak.play(chunk.wav)
+                if self._tts_process is not None:
+                    self._tts_process.wait()
+                if self.cancel_event.is_set():
+                    break
         finally:
             self._tts_process = None
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
+            for path in produced:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
             if self.state == "speaking":
                 self.set_state("idle")
 

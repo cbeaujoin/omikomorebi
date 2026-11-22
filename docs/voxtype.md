@@ -1,5 +1,9 @@
 # voxtype.md — the STT side, and why it stays outside Omi
 
+> Hands-free activation (openWakeWord → utterance capture → the same
+> `transcribe` call) is specified in `wakeword-openwakeword.md`; the
+> capture/echo flow is in `voice-pipeline-architecture.md`. Design only.
+
 ## The contract we use (checked against this machine, Nov 2026)
 
 `/usr/bin/voxtype` (v0.8.1) already runs a user daemon (`voxtype.service`) with

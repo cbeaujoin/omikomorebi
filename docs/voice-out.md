@@ -1,5 +1,10 @@
 # Voice output — the answer, made concrete
 
+> The piper path below is what ships. The pluggable provider design and
+> the Kokoro-ONNX backend are specified in `tts-kokoro-onnx.md`, with the
+> end-to-end flow in `voice-pipeline-architecture.md` — design only until
+> the implementation phases land.
+
 ## The design
 
 The companion manages voice itself rather than the host: an explicit provider
@@ -20,8 +25,8 @@ installable from Arch, and testable without a private server.
 
 | Engine | What it is | Cost | Packaging on Arch | Verdict |
 | --- | --- | --- | --- | --- |
-| **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **Default and only provider.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
-| (future) | A local engine that answers the same "text in, WAV out" shape would be one case arm in `speak.py::synth` plus its knobs in the same config entry. | — | — | **Not built.** The bar is: local, Arch-installable, testable without a server. |
+| **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **The shipped provider.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
+| **kokoro** (designed) | Kokoro-82M via `kokoro-onnx`, a worker process, 24 kHz, sentence-streamed. | ~310 MiB fp32 model + 27 MiB voices | `uv` venv (Python 3.13) + published ONNX assets | **Specified, not built.** See `tts-kokoro-onnx.md`. |
 | OpenRouter TTS | Remote TTS via an LLM relay. | — | — | **Skipped** for the reason above. |
 
 ## The pipeline, as implemented

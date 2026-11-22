@@ -3,6 +3,33 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.19.0 — 2026-11-22
+
+The TTS provider seam (voice-v2, phase 1).
+
+- `voice/speak.py` is a facade now: `provider(settings)` selects the engine,
+  `chunk_texts()` splits a spoken line for streaming, `synthesize()` returns a
+  `Synth` (temp WAV, sample rate, duration), and `envelope()`/`play()` stay the
+  shared lip-sync and playback sink.
+- piper moved to `voice/providers/piper.py` unchanged: PATH then
+  `~/.local/bin`, the voices from disk (current one first, `(missing)` when the
+  file is gone), `length_scale`, the 180 s timeout and the empty-file failure.
+  `voice/providers/base.py` holds the `Synth` record, and the registry in
+  `voice/providers/__init__.py` is where a second engine registers.
+- `Daemon._speak` plays a line chunk by chunk and pushes `tts:play` with
+  `seq`/`parts` (optional; an overlay that ignores them still plays every
+  clip). A failed first chunk is still a silent skip; a failed later chunk
+  stops the line and keeps what was already heard.
+- No user-visible change with `tts: piper`: the spoken line is capped at the
+  240-character bubble limit, at the chunk threshold, so a piper reply is
+  still exactly one clip.
+- `config` gains the inert `kokoro` block (the settings shape for the next
+  phase); the `tts` enum stays `off | piper` until that provider registers.
+- Docs: the voice-v2 design set — `voice-pipeline-architecture.md`,
+  `wakeword-openwakeword.md`, `tts-kokoro-onnx.md`,
+  `voice-v2-implementation-plan.md` — with the six decisions settled.
+
+Tests: 376.
 ## 0.18.21 — 2026-11-13
 
 Smart follow never covers the window it follows.
