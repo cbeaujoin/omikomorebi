@@ -4,6 +4,7 @@ One frame is 30 ms of 16 kHz s16 mono = 480 samples = 960 bytes.
 """
 
 import os
+import time
 import wave
 from array import array
 
@@ -75,6 +76,14 @@ class FakeRecorder:
     def __init__(self, frames):
         self.stdout = FakePipe(frames)
         self.terminated = False
+        self.signals = []
+
+    def poll(self):
+        return 0 if self.terminated else None
+
+    def send_signal(self, signal_number):
+        self.signals.append(signal_number)
+        self.terminated = True
 
     def terminate(self):
         self.terminated = True
@@ -96,6 +105,28 @@ def install_recorder(monkeypatch, frames, command_sink=None):
         ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
     )
     monkeypatch.setattr(ear.subprocess, "Popen", fake_popen)
+
+
+def test_record_stops_early_when_cancelled(monkeypatch):
+    # The chat's second click (or `ctl cancel`) ends a capture before its
+    # full length; pw-record finalises the WAV on SIGINT.
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
+    )
+    monkeypatch.setattr(ear, "default_source", lambda: "")
+    processes = []
+
+    def factory(command, **kwargs):
+        recorder = FakeRecorder([SILENCE])
+        processes.append(recorder)
+        return recorder
+
+    monkeypatch.setattr(ear.subprocess, "Popen", factory)
+    started = time.time()
+    path = ear.record(5.0, cancel=lambda: True)
+    assert time.time() - started < 1.0
+    assert processes[0].signals == [ear.signal.SIGINT]
+    os.unlink(path)
 
 
 def test_rms():

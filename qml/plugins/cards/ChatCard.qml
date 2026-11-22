@@ -20,6 +20,10 @@ Item {
   // and the activity line (listening / transcribing / agent working).
   property string state: ""
   property bool muted: false
+  // Always listen owns the microphone already, so the dictation button has
+  // nothing to add there; it stays for "off" and for the wake word (talking
+  // without saying the name).
+  property bool alwaysListening: false
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -28,6 +32,7 @@ Item {
   signal closeRequested()
   signal refresh()
   signal voiceRequested()
+  signal voiceStopRequested()
   signal cancelRequested()
   signal copyRequested(string text)
   signal resetRequested()
@@ -89,8 +94,11 @@ Item {
     interval: 1500
     onTriggered: root.copied = false
   }
+  readonly property bool recording: root.active && root.state === "listening"
+  // Listening itself is not a blocked state: the microphone button doubles as
+  // "stop", so it stays live while its own capture runs.
   readonly property bool voiceBlocked:
-    root.busy || root.state === "listening" || root.state === "transcribing" ||
+    root.busy || root.state === "transcribing" ||
     root.state === "thinking" || root.state === "speaking"
   readonly property string activity: {
     if (root.notice !== "") return ""
@@ -477,7 +485,8 @@ Item {
       TextField {
         id: input
         anchors.left: parent.left
-        anchors.right: micBtn.left
+        anchors.right: micBtn.visible ? micBtn.left
+                                      : (stopBtn.visible ? stopBtn.left : sendBtn.left)
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         height: 30
@@ -497,7 +506,9 @@ Item {
       }
 
       // Dictation: the same voxtype path as Omi's ear, straight into this
-      // conversation. Disabled while the agent works or listening is muted.
+      // conversation. Hidden in Always listen (the ear already has the mic);
+      // disabled while the agent works or listening is muted. Recording turns
+      // it red and a second click ends the capture early.
       Rectangle {
         id: micBtn
         anchors.right: root.busy ? stopBtn.left : sendBtn.left
@@ -506,27 +517,54 @@ Item {
         width: 34
         height: 30
         radius: 6
-        enabled: !root.voiceBlocked && !root.muted
+        visible: !root.alwaysListening
+        enabled: !root.muted && (root.recording || !root.voiceBlocked)
         opacity: enabled ? 1 : 0.4
-        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+        color: root.recording
+               ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+               : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
         border.width: 1
-        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+        border.color: root.recording
+                      ? "#f7768e"
+                      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on border.color { ColorAnimation { duration: 120 } }
 
         Text {
           anchors.centerIn: parent
           text: "󰍬"
           font.family: Style.font.family
           font.pixelSize: Style.bar.iconFont
-          color: root.foreground
+          color: root.recording ? "#f7768e" : root.foreground
         }
+
+        // A breathing ring: the state is visible even when the activity line
+        // is scrolled away.
+        Rectangle {
+          anchors.fill: parent
+          radius: micBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: "#f7768e"
+          visible: root.recording
+          SequentialAnimation on opacity {
+            running: root.recording
+            loops: Animation.Infinite
+            NumberAnimation { from: 0.6; to: 0.0; duration: 900 }
+          }
+        }
+
         HoverHandler { id: micHover }
         ToolTip.visible: micHover.hovered
         ToolTip.delay: 350
-        ToolTip.text: root.muted ? "Listening is muted" : "Dictate a message"
+        ToolTip.text: root.recording
+                      ? "Stop listening"
+                      : root.muted ? "Listening is muted" : "Dictate a message"
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.voiceRequested()
+          onClicked: root.recording ? root.voiceStopRequested()
+                                    : root.voiceRequested()
         }
       }
 

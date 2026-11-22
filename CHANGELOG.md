@@ -3,6 +3,27 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.26.0 — 2026-11-23
+
+The chat stops getting in the way of hands-free, and its microphone behaves
+like a microphone.
+
+- **The chat no longer pauses the ears.** Settings, the setup wizard and the
+  menu still do — you are configuring Omi, not talking to him — but the chat
+  is the conversation surface: in Wake word the name keeps working with the
+  panel open, and in Always listen a phrase lands in the conversation you are
+  reading. One rule (`Daemon.ear_panel_open()`) now feeds both capture loops,
+  and the chat's dictation button is hidden in Always listen, where the ear
+  already owns the microphone.
+- **The dictation button looks like a recorder.** While capturing it fills
+  with the accent, turns its icon, and breathes a ring; the tooltip says
+  *Stop listening*. A second click ends the capture early instead of waiting
+  out the configured 4/8 s: `ear.record` polls a cancel predicate and
+  pw-record/arecord finalise the WAV on SIGINT, and a cancelled capture is
+  never transcribed — the turn is dropped, not half-sent to the agent.
+
+Tests: 445.
+
 ## 0.25.2 — 2026-11-23
 
 - Settings › Voice: the wake word's **test** button leaves the mode row (where

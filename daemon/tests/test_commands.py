@@ -478,6 +478,22 @@ def test_listen_refuses_while_the_ear_is_held(d):
     }
 
 
+def test_listen_can_be_stopped_mid_capture(d, monkeypatch):
+    # The chat's mic button sends `cancel` while a capture runs: the recoder
+    # stops early and the half-heard sentence never reaches the agent.
+    def stopped(seconds, language="", cancel=None):
+        d.cancel_event.set()
+        assert cancel is not None and cancel() is True
+        return ""
+
+    from omikomorebi.voice import ear
+
+    monkeypatch.setattr(ear, "hear", stopped)
+    assert call(d, {"cmd": "listen"}) == {"ok": False, "error": "cancelled"}
+    assert d.state == "idle"
+    assert d.cancel_event.is_set() is False
+
+
 def test_chat_verbs_talk_to_agentchat(d, monkeypatch):
     monkeypatch.setattr(
         commands.agentchat,

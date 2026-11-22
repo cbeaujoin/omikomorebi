@@ -1,6 +1,6 @@
 # wakeword-ghostmi-download.md — publishing Ghostmi as a hash-pinned download
 
-**Status: plan only (2026-11-22, for 0.26.0). No source changes yet.** This is
+**Status: plan only (2026-11-22, for 0.27.0). No source changes yet.** This is
 the build order for shipping the trained model so a fresh install has the
 default wake word without running the 25–35 min pipeline. The artefact and its
 terms are in [`wakeword-ghostmi-metrics.md`](wakeword-ghostmi-metrics.md);
@@ -150,7 +150,7 @@ Serve fixtures by monkeypatching `wire.urllib.request.urlopen`, or by pointing
 
 - `wakeword-ghostmi-metrics.md`: a "Get it without training" section before
   "Reproduce" — one command, the repo link, the §2 pins, the licence sentence;
-  the status line becomes "shipped in 0.25.0, published as a download in 0.26.0".
+  the status line becomes "shipped in 0.25.0, published as a download in 0.27.0".
 - `wakeword-openwakeword.md` §8: `wakeword fetch` first, manual install as the
   offline path.
 - `README.md`: the requirements bullet says setup downloads the built-ins
@@ -158,7 +158,7 @@ Serve fixtures by monkeypatching `wire.urllib.request.urlopen`, or by pointing
 - `THIRD_PARTY.md`: the training-data bullet gains the published model — it
   inherits CC-BY-NC-SA-4.0 and is not covered by the project's MIT licence.
 - `tools/wakeword/README.md`: `out/ghostmi` is what gets published.
-- `CHANGELOG.md` 0.26.0; bump `manifest.json` and
+- `CHANGELOG.md` 0.27.0; bump `manifest.json` and
   `daemon/omikomorebi/__init__.py`.
 
 ## 7. Verify on this machine
@@ -180,7 +180,7 @@ built-ins present ("(not installed)" plus a selectable builtin).
 
 ## 8. Release
 
-One commit — `feat: Omikomorebi 0.26.0 — Ghostmi as a hash-pinned download` —
+One commit — `feat: Omikomorebi 0.27.0 — Ghostmi as a hash-pinned download` —
 after `mise run check` and `mise run install`. Then re-check the published card
 against `wire.py` so the two never drift.
 

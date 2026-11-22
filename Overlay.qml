@@ -1104,6 +1104,7 @@ Item {
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
+      alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
       accent: Color.accent
@@ -1118,6 +1119,7 @@ Item {
       onCopyRequested: function (text) { client.chatCopy(text) }
       onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
+      onVoiceStopRequested: client.send(JSON.stringify({cmd: "cancel"}))
       onCloseRequested: root.closeChat()
       onRefresh: client.chatHistory()
       onPopoutRequested: root.chatPopout = true
@@ -1134,6 +1136,7 @@ Item {
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
+      alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
       accent: Color.accent
@@ -1148,6 +1151,7 @@ Item {
       onCopyRequested: function (text) { client.chatCopy(text) }
       onPermissionRequested: function (id, decision) { root.answerPermission(id, decision) }
       onVoiceRequested: client.send(JSON.stringify({cmd: "listen"}))
+      onVoiceStopRequested: client.send(JSON.stringify({cmd: "cancel"}))
       onCloseRequested: root.closeChat()
       onRefresh: client.chatHistory()
       onDockRequested: root.chatPopout = false

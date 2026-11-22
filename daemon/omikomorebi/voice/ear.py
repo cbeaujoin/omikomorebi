@@ -75,8 +75,13 @@ def default_source() -> str:
     return ""
 
 
-def record(seconds: float = 4.0) -> str:
-    """Record `seconds` of 16 kHz mono audio into a temp WAV; returns its path."""
+def record(seconds: float = 4.0, cancel=None) -> str:
+    """Record up to `seconds` of 16 kHz mono audio into a temp WAV.
+
+    `cancel` is polled a few times a second; when it returns true the
+    recorder stops early and whatever was captured is kept — the chat's
+    microphone button uses that to make a second click end the capture.
+    """
     fd, path = tempfile.mkstemp(prefix="omikomorebi-", suffix=".wav")
     os.close(fd)
     if shutil.which("pw-record"):
@@ -96,19 +101,24 @@ def record(seconds: float = 4.0) -> str:
     else:
         os.unlink(path)
         raise RuntimeError("no recorder: install pipewire (pw-record) or alsa-utils (arecord)")
-    if command[0] == "pw-record":
-        # pw-record has no duration flag; SIGINT lets it finish the WAV.
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
+    # Both recorders finalise the WAV on SIGINT; polling (instead of a single
+    # blocking wait) lets a click end the capture before its full length.
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + seconds
+    try:
+        while process.poll() is None:
+            if cancel is not None and cancel():
+                break
+            if time.time() >= deadline:
+                break
+            time.sleep(0.05)
+    finally:
+        if process.poll() is None:
             process.send_signal(signal.SIGINT)
             try:
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 process.kill()
-    else:
-        subprocess.run(command, check=False, timeout=seconds + 10)
     return path
 
 
@@ -244,9 +254,13 @@ def transcribe(path: str, language: str = "") -> str:
                 pass
 
 
-def hear(seconds: float = 4.0, language: str = "") -> str:
-    path = record(seconds)
+def hear(seconds: float = 4.0, language: str = "", cancel=None) -> str:
+    path = record(seconds, cancel)
     try:
+        # A cancelled capture is not a transcription job: the caller wants the
+        # turn dropped, not half a sentence sent to the agent.
+        if cancel is not None and cancel():
+            return ""
         return transcribe(path, language)
     finally:
         try:

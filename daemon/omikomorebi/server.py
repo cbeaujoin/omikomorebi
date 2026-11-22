@@ -411,6 +411,19 @@ class Daemon:
     def has_panel(self, name: str) -> bool:
         return any(name in names for names in self.panels.values())
 
+    # Panels that close the ears. The chat is deliberately not here: it is
+    # the conversation surface, and a hands-free mode must keep working while
+    # it is open. Settings, setup and the menu do pause the ears — you are
+    # configuring Omi then, not talking to him.
+    EAR_BLOCKING_PANELS = frozenset({"settings", "setup", "menu"})
+
+    def ear_panel_open(self) -> bool:
+        """Whether an open panel should keep the ears shut."""
+        return any(
+            self.EAR_BLOCKING_PANELS.intersection(names)
+            for names in self.panels.values()
+        )
+
     # ------------------------------------------------------------------ wake
 
     def wake_allowed(self, settings: dict | None = None) -> bool:
@@ -423,7 +436,7 @@ class Daemon:
         return (
             not self.effective_muted().get("listen", False)
             and self.state != "sleeping"
-            and not self.panel_open
+            and not self.ear_panel_open()
         )
 
     def begin_wake_turn(self) -> bool:
@@ -653,11 +666,17 @@ class Daemon:
             self.cancel_event.clear()
         self.set_state("listening")
         try:
-            text = ear.hear(seconds, language)
+            text = ear.hear(seconds, language, cancel=self.cancel_event.is_set)
         except Exception as error:  # noqa: BLE001 - reported to the caller
             self.set_state("error")
             self.set_bubble("I cannot hear: " + str(error)[:180])
             return {"ok": False, "error": str(error)}
+        if self.cancel_event.is_set():
+            # The chat's microphone button was clicked again: stop, keep no
+            # partial sentence, leave no turn behind.
+            self.cancel_event.clear()
+            self.set_state("idle")
+            return {"ok": False, "error": "cancelled"}
         if not text:
             self.set_state("idle")
             return {"ok": False, "error": "heard nothing"}

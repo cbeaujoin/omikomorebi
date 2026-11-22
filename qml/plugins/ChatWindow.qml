@@ -15,6 +15,7 @@ FloatingWindow {
   property string notice: ""
   property string state: ""
   property bool muted: false
+  property bool alwaysListening: false
   property bool terminalAvailable: false
   property string terminalAgent: ""
   property color accent: "#9ece6a"
@@ -25,6 +26,7 @@ FloatingWindow {
   signal closeRequested()
   signal refresh()
   signal voiceRequested()
+  signal voiceStopRequested()
   signal cancelRequested()
   signal copyRequested(string text)
   signal resetRequested()
@@ -61,6 +63,7 @@ FloatingWindow {
     notice: win.notice
     state: win.state
     muted: win.muted
+    alwaysListening: win.alwaysListening
     terminalAvailable: win.terminalAvailable
     terminalAgent: win.terminalAgent
     accent: win.accent
@@ -69,6 +72,7 @@ FloatingWindow {
 
     onSend: function (text) { win.send(text) }
     onVoiceRequested: win.voiceRequested()
+    onVoiceStopRequested: win.voiceStopRequested()
     onCloseRequested: win.closeRequested()
     onRefresh: win.refresh()
     onCancelRequested: win.cancelRequested()

@@ -163,6 +163,13 @@ installed, the worker backing off after a crash) `armed()` is false and
 Always listen takes the microphone on the next 0.6 s poll — and hands it back
 when the ear returns. Turning either off hands the mic back without a restart.
 
+**Which panels close the ears.** Settings, the setup wizard and the menu pause
+both modes: you are configuring Omi, not talking to him. The **chat** does not
+pause them — it is the conversation surface, so a hands-free mode keeps working
+with the panel open. In Always listen the chat therefore hides its dictation
+button (the ear already has the microphone); in wake word and off it stays, and
+a second click ends a capture early.
+
 ## 5. Echo / self-trigger guard
 
 A wake word detector that hears the companion's own voice will loop. The

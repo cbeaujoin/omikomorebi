@@ -157,6 +157,28 @@ def test_always_listen_pauses_while_a_panel_is_open(daemon):
     assert loops.always_allowed(daemon) is True
 
 
+def test_the_chat_keeps_the_hands_free_mic_open(daemon):
+    # The chat is the conversation surface, not a settings card: a hands-free
+    # mode must keep working while it is open.
+    install_fake()
+    config.update({"listen": {"always": True}})
+    daemon.set_panel("chat", True)
+    assert loops.always_allowed(daemon) is True
+    daemon.set_panel("settings", True)
+    assert loops.always_allowed(daemon) is False
+
+
+def test_the_chat_keeps_the_wake_ear_armed(daemon):
+    install_fake()
+    enable()
+    daemon.set_panel("chat", True)
+    daemon.wake.tick(wait=2.0)
+    assert daemon.wake.armed() is True
+    daemon.set_panel("settings", True)
+    daemon.wake.tick()
+    assert daemon.wake.armed() is False
+
+
 def test_a_muted_ear_is_not_armed(daemon):
     install_fake()
     enable()
