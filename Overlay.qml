@@ -982,6 +982,9 @@ Item {
       agents: client.agents
       voices: client.voices
       piperInstalled: client.piperInstalled
+      kokoroVoices: client.kokoroVoices
+      kokoroReady: client.kokoroReady
+      kokoroNote: client.kokoroNote
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice

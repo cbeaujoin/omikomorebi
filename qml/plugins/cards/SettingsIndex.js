@@ -45,7 +45,9 @@ var entries = [
   { section: "voice", anchor: "sec-always-listen", label: "Always listen",
     keywords: "always listen microphone wake word continuous" },
   { section: "voice", anchor: "sec-voice", label: "Voice output",
-    keywords: "voice output tts speak out loud piper model onnx" },
+    keywords: "voice output tts speak out loud piper model onnx kokoro engine" },
+  { section: "voice", anchor: "sec-kokoro", label: "Kokoro voice and speed",
+    keywords: "kokoro voice speed worker onnx synthesis engine af_heart" },
   { section: "voice", anchor: "sec-agent-replies", label: "Agent replies spoken",
     keywords: "agent reply replies spoken bubble voice" },
 

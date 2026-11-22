@@ -20,6 +20,7 @@ from . import config as configmod
 from . import skills
 from .desktop import clipboard
 from .voice import speak
+from .voice import providers
 
 
 # ----------------------------------------------------------------------- verbs
@@ -59,12 +60,19 @@ def _config_reply(settings: dict) -> dict:
     catalogue = agents.catalogue(before)
     if before == "":
         settings = configmod.config()
+    kokoro = providers.kokoro
     return {
         "ok": True,
         "config": settings,
         "agents": catalogue,
         "voices": speak.catalogue(),
         "piper_installed": speak.installed(),
+        # Kokoro is a worker + assets on disk; the card needs to say "not
+        # installed" before it offers the engine, and list the voices the
+        # provisioner recorded. All of this is a file read, never a spawn.
+        "kokoro_ready": kokoro.installed(),
+        "kokoro_health": kokoro.health(),
+        "kokoro_voices": kokoro.voices(),
     }
 
 
@@ -260,6 +268,19 @@ def _clear(daemon, message: dict) -> dict:
     return result
 
 
+def _voice(daemon, message: dict) -> dict:
+    """The voice stack as the machine sees it: engines, assets, workers."""
+    settings = configmod.config()
+    return {
+        "ok": True,
+        "tts": settings.get("tts"),
+        "providers": {
+            name: module.health()
+            for name, module in providers.PROVIDERS.items()
+        },
+    }
+
+
 def _tts_test(daemon, message: dict) -> dict:
     threading.Thread(
         target=daemon._speak, args=("Hello, I am Omi.",), name="tts-test", daemon=True
@@ -315,6 +336,10 @@ def _tts(daemon, message: dict) -> dict:
         settings = configmod.set_provider(provider)
     except ValueError as error:
         return {"ok": False, "error": str(error)}
+    # Apply it like any other settings change: switching away from a worker
+    # engine reaps the worker instead of leaving it resident until the next
+    # restart (the card already goes through `config set`, which applies).
+    daemon._apply_config(settings)
     return {"ok": True, "tts": settings.get("tts")}
 
 
@@ -354,6 +379,7 @@ _VERBS = {
     "chat": _chat,
     "forget": _clear,
     "tts test": _tts_test,
+    "voice": _voice,
     "status": _status,
     "cancel": _cancel,
     "panel": _panel,

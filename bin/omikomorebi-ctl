@@ -10,6 +10,8 @@
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
     omikomorebi-ctl settings [section]      (look, behavior, agent, …)
     omikomorebi-ctl skills [--json]         (the ~/.agents/skills links)
+    omikomorebi-ctl tts [off|piper|kokoro|status|test]  (the voice provider)
+    omikomorebi-ctl voice doctor            (engines, assets, workers)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -202,6 +204,27 @@ def main(argv: list[str]) -> int:
         if provider == "test":
             return show(call({"cmd": "tts test"}))
         return show(call({"cmd": "tts", "provider": provider}))
+    if cmd == "voice":
+        action = (rest[0] if rest else "doctor").strip()
+        if action != "doctor":
+            raise SystemExit("usage: omikomorebi-ctl voice doctor")
+        reply = call({"cmd": "voice", "action": "doctor"})
+        if not reply.get("ok"):
+            return show(reply)
+        if "--json" in args:
+            print(json.dumps(reply, indent=2))
+            return 0
+        print("engine: " + str(reply.get("tts") or "off"))
+        for name, info in sorted((reply.get("providers") or {}).items()):
+            state = "ok" if info.get("ok") else "missing"
+            detail = str(info.get("detail") or "")
+            voices = info.get("voice_count")
+            print(
+                f"{name:8} {state}"
+                + (f"  voices={voices}" if voices else "")
+                + (f"  {detail}" if detail else "")
+            )
+        return 0
     if cmd == "skills":
         action = (rest[0] if rest else "status").strip()
         if action not in ("status", "heal", "install", "link", "unlink"):

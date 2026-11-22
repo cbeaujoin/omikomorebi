@@ -709,3 +709,26 @@ def test_skills_unknown_action_is_a_marked_error(d):
     assert reply["ok"] is False
     assert reply["skillsReply"] is True
     assert "ghost" in reply["error"]
+
+
+def test_tts_accepts_kokoro_and_applies_it(d):
+    reply = call(d, {"cmd": "tts", "provider": "kokoro"})
+    assert reply == {"ok": True, "tts": "kokoro"}
+    assert config.config()["tts"] == "kokoro"
+    # The switch is applied like any other config change, so the previous
+    # engine's worker is reaped rather than left resident.
+    assert any(line.startswith("size ") for line in d.pushes)
+
+
+def test_config_replies_carry_the_kokoro_state(d, sandbox):
+    reply = call(d, {"cmd": "config"})
+    assert reply["kokoro_ready"] is False
+    assert reply["kokoro_voices"] == []
+    assert reply["kokoro_health"]["engine"] == "kokoro"
+
+
+def test_voice_doctor_lists_every_provider(d):
+    reply = call(d, {"cmd": "voice", "action": "doctor"})
+    assert reply["ok"] is True
+    assert set(reply["providers"]) == {"piper", "kokoro"}
+    assert reply["providers"]["kokoro"]["engine"] == "kokoro"

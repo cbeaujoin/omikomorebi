@@ -76,27 +76,37 @@ were relaxed. Same shape as the wake worker:
 - models: `~/.local/share/omikomorebi/voice/models/{kokoro-v1.0*.onnx,
   voices-v1.0.bin}`;
 - lifetime: started on the first synthesis when `tts == "kokoro"`, kept warm
-  for `kokoro.keep_warm_s` (default 120, `0` = unload after each utterance),
+  for `kokoro.keep_warm_s` (default 120; `0` unloads just after the utterance, with a 1 s grace so a multi-clip line stays on one worker),
   stopped on provider switch, daemon stop, or idle timeout.
 
-Protocol (NDJSON, one object per line):
+Protocol (NDJSON, one object per line; **one request, one reply**):
 
 ```json
 → {"op":"hello","protocol":1}
-← {"event":"ready","protocol":1,"version":"0.6.1","sample_rate":24000,
-   "providers":["CPUExecutionProvider"],"voices":["af_heart","af_bella","ff_siwis"]}
-→ {"op":"synth","id":7,"text":"The kettle is on.","voice":"af_heart","blend":"",
-   "speed":1.0,"lang":"en-us"}
-← {"event":"chunk","id":7,"seq":0,"parts":2,"wav":"/tmp/omikomorebi-7-0.wav",
+← {"event":"ready","protocol":1,"version":"0.6.1",
+   "providers":["CPUExecutionProvider"]}
+
+→ {"op":"synth","id":7,"text":"The kettle is on.","model":"…onnx",
+   "voices":"…bin","voice":"af_heart","blend":"","speed":1.0,"lang":"en-us",
+   "threads":0,"provider":"CPUExecutionProvider"}
+← {"event":"chunk","id":7,"wav":"/tmp/omikomorebi-7.wav",
    "sample_rate":24000,"duration":1.42}
-← {"event":"chunk","id":7,"seq":1,"parts":2,"wav":"/tmp/omikomorebi-7-1.wav",
-   "sample_rate":24000,"duration":1.05}
-← {"event":"done","id":7}
-→ {"op":"cancel","id":7}
-→ {"op":"voices"}
-→ {"op":"health"}
-→ {"op":"shutdown"}
+
+→ {"op":"voices","id":8,"voices":"…voices-v1.0.bin"}
+← {"event":"voices","id":8,"voices":["af_heart","af_bella","ff_siwis"]}
+
+→ {"op":"health","id":9}
+← {"event":"health","id":9,"loaded":true,"providers":["…"]}
+→ {"op":"stop"}
 ```
+
+The model loads lazily on the first `synth` (the `hello` handshake stays
+instant, so a broken asset is a fast failure, not a 4 s hang). **Sentence
+chunking lives in the daemon, not the worker**: `speak.chunk_texts` splits
+the spoken line, one `synth` per piece, and `_speak` keeps a one-slot
+prefetch (chunk *n+1* is synthesized while *n* plays). That gives the same
+time-to-first-audio as the library's `create_stream` without an async
+protocol, and it keeps every engine on one code path.
 
 Chunks are WAV files, not raw PCM on the wire: the daemon already knows how
 to read a WAV with the stdlib (`speak.envelope`, `speak.duration`) and how
@@ -142,8 +152,8 @@ configuration, not inference: an unknown prefix requires an explicit
   "volume": 1.0
 },
 "kokoro": {
-  "model": "~/.local/share/omikomorebi/voice/models/kokoro-v1.0.onnx",
-  "voices": "~/.local/share/omikomorebi/voice/models/voices-v1.0.bin",
+  "model": "",
+  "voices": "",
   "quantization": "fp32",
   "voice": "af_heart",
   "blend": "",
@@ -155,6 +165,10 @@ configuration, not inference: an unknown prefix requires an explicit
   "chunking": "sentence"
 }
 ```
+
+An empty `model`/`voices` means the data dir's own models folder
+(`$XDG_DATA_HOME/omikomorebi/voice/models/`), resolved when the worker is
+asked; a path pins a file the provisioner did not install.
 
 `tts` remains the engine string, i.e. `tts.engine` in the task's wording.
 Mapping and rationale:

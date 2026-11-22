@@ -140,9 +140,12 @@ def test_chunk_texts_streams_for_other_engines():
 # ----------------------------------------------------------------- the seam
 
 
-def test_the_piper_provider_is_registered_and_selected():
-    assert speak.ids() == ("piper",)
+def test_the_providers_are_registered_and_selected():
+    from omikomorebi.voice.providers import kokoro
+
+    assert speak.ids() == ("piper", "kokoro")
     assert speak.provider({"tts": "piper"}) is piper
+    assert speak.provider({"tts": "kokoro"}) is kokoro
     assert speak.provider({"tts": "off"}) is None
     assert speak.provider({"tts": "nonsense"}) is None
 

@@ -29,6 +29,11 @@ Item {
   // The plugin installs nothing, so this is exactly what is on disk.
   property var voices: []
   property bool piperInstalled: false
+  // Kokoro is a worker + downloaded assets: the reply says whether the
+  // provisioner has run, which voices it recorded, and what is missing.
+  property var kokoroVoices: []
+  property bool kokoroReady: false
+  property string kokoroNote: ""
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -75,9 +80,10 @@ Item {
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
-  // Voice output is either off or piper; the model row only means something
-  // when it is on (and when there is a piper to run it).
+  // Voice output is off, piper, or kokoro; the model/voice row only means
+  // something when an engine is on (and when that engine can run).
   readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
+  readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
   property bool pickerOpen: false
 
   // The service wiring: the plugin links the user unit and the CLI on first
@@ -321,6 +327,25 @@ Item {
 
   function voiceIndex(value) {
     var opts = root.voiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+
+  // Kokoro's voices are the style names the provisioner recorded; an empty
+  // list is the honest "not installed" (the picker is greyed, never guessed).
+  function kokoroVoiceOptions() {
+    var list = root.kokoroVoices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+
+  function kokoroVoiceIndex(value) {
+    var opts = root.kokoroVoiceOptions()
     for (var i = 0; i < opts.length; i++)
       if (opts[i].id === String(value)) return i
     return 0
@@ -1515,16 +1540,23 @@ Item {
           spacing: 6
           Btn { label: "off"; active: !root.voiceOn; onClicked: root.patch(root.nested("tts", "off")) }
           Btn { label: "piper"; active: root.cfg("tts", "off") === "piper"; onClicked: root.patch(root.nested("tts", "piper")) }
-          // Testing a provider that is off does nothing: grey it with the
-          // picker instead of leaving a dead button.
+          Btn {
+            label: "kokoro"
+            active: root.engineIsKokoro
+            onClicked: root.patch(root.nested("tts", "kokoro"))
+          }
+          // Testing a provider that is off (or absent) does nothing: grey it
+          // with the picker instead of leaving a dead button.
           Btn {
             label: "test"
-            enabled: root.voiceOn && root.piperInstalled
+            enabled: root.voiceOn
+              && (root.engineIsKokoro ? root.kokoroReady : root.piperInstalled)
             onClicked: root.testVoice()
           }
         }
         Select {
           width: parent.width
+          visible: !root.engineIsKokoro
           // Only meaningful with voice on and a piper to run: the list is what
           // this machine has (nothing is installed or downloaded here).
           enabled: root.voiceOn && root.piperInstalled
@@ -1539,6 +1571,7 @@ Item {
         }
         Text {
           width: parent.width
+          visible: !root.engineIsKokoro
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
@@ -1547,6 +1580,59 @@ Item {
             : (root.piperInstalled
                ? "piper is local and CPU-only; the voice is an .onnx file in ~/.local/share/piper/voices. test speaks a sample through it."
                : "piper is not installed: run `uv tool install piper-tts` (or install piper-tts from the AUR), then reopen this card. test is disabled until then.")
+        }
+
+        Section { text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
+        Select {
+          width: parent.width
+          visible: root.engineIsKokoro
+          enabled: root.kokoroReady
+          options: root.kokoroVoiceOptions()
+          currentIndex: root.kokoroVoiceIndex(String(root.cfg("kokoro.voice", "af_heart")))
+          openDown: false
+          onActivated: function (index) {
+            var opts = root.kokoroVoiceOptions()
+            if (index < 0 || index >= opts.length) return
+            // Picking a voice replaces a blend: the picker is the simple path.
+            var patch = root.nested("kokoro.voice", String(opts[index].id))
+            patch.kokoro.blend = ""
+            root.patch(patch)
+          }
+        }
+        Row {
+          spacing: 6
+          visible: root.engineIsKokoro
+          Btn {
+            label: "0.8"
+            enabled: root.kokoroReady
+            active: Number(root.cfg("kokoro.speed", 1.0)) < 0.95
+            onClicked: root.patch(root.nested("kokoro.speed", 0.8))
+          }
+          Btn {
+            label: "1.0"
+            enabled: root.kokoroReady
+            active: Math.abs(Number(root.cfg("kokoro.speed", 1.0)) - 1.0) < 0.05
+            onClicked: root.patch(root.nested("kokoro.speed", 1.0))
+          }
+          Btn {
+            label: "1.2"
+            enabled: root.kokoroReady
+            active: Number(root.cfg("kokoro.speed", 1.0)) > 1.05
+            onClicked: root.patch(root.nested("kokoro.speed", 1.2))
+          }
+        }
+        Text {
+          width: parent.width
+          visible: root.engineIsKokoro
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: !root.voiceOn
+            ? "Turn Voice on (kokoro) to pick the voice."
+            : (root.kokoroReady
+               ? "Kokoro runs in its own CPU worker (24 kHz); 0.8 is slower, 1.2 faster. test speaks a sample."
+               : "Kokoro is not installed: run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
+                 + (root.kokoroNote ? " (" + root.kokoroNote + ")" : ""))
         }
 
         Section { text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }

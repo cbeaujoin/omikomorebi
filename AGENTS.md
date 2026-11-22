@@ -70,6 +70,10 @@ Editing the checkout does **not** change the running shell until
   `node tools/avatars/build.js`. Edit the source, rebuild, commit both.
 - **The daemon is stdlib-only.** Do not add a runtime dependency. `pytest` is
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
+  Heavy voice engines run as **worker processes** (numpy/onnxruntime live in
+  the provisioned 3.13 venv): `voice/providers/worker.py` is the client,
+  `tools/voice/*_worker.py` are the programs, and the daemon only ever writes
+  JSON lines to them.
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
   rejects them. The dev venv is at `~/.venvs/omikomorebi`, outside the repo.
 - **Skills are links outside the plugin.** `skills.py` links
@@ -160,6 +164,20 @@ Editing the checkout does **not** change the running shell until
    set (like `avatar`) also validates its value.
 5. Add a test in `daemon/tests/test_config.py` (and `test_commands.py` if the
    value is validated).
+
+### Add a TTS engine
+
+1. One module in `daemon/omikomorebi/voice/providers/` with `id`, `label`,
+   `installed()`, `health()`, `voices()` and `synthesize(text, opts)` returning
+   `base.Synth`. Register it in `providers/__init__.py`.
+2. Heavy engines run in a worker: `voice/providers/worker.py` gives the spawn,
+   the hello handshake and id-matched requests; ship the program under
+   `tools/voice/` and provision its venv/assets from `wire.py voice setup`.
+3. Add the engine to the `tts` enum and its knobs block in `config.py`; the
+   daemon serialises utterances and chunks the text, so the provider only
+   synthesizes one piece.
+4. Tests drive a fake worker (`daemon/tests/fixtures/fake_kokoro_worker.py`
+   is the shape): never load ONNX or open the mic in a test.
 
 ### Add a ctl verb
 
@@ -269,7 +287,8 @@ Editing the checkout does **not** change the running shell until
   ownership.
 - `daemon/omikomorebi/chat/instructions.md` — the character's runtime
   instructions.
-- `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes.
+- `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes;
+  `docs/voice-v2-measurements.md` — what the voice stack costs here.
 - `docs/voice-pipeline-architecture.md`, `docs/wakeword-openwakeword.md`,
   `docs/tts-kokoro-onnx.md`, `docs/voice-v2-implementation-plan.md` — the
   voice-v2 design set (wake word, Kokoro, worker processes); design only,

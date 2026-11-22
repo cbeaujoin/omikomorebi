@@ -112,18 +112,17 @@ DEFAULTS = {
     # none of these are read until the provider registers. The block exists
     # now so the settings shape and the defaults are stable before the code.
     "kokoro": {
-        "model": str(
-            Path.home() / ".local/share/omikomorebi/voice/models/kokoro-v1.0.onnx"
-        ),
-        "voices": str(
-            Path.home() / ".local/share/omikomorebi/voice/models/voices-v1.0.bin"
-        ),
+        # Empty means "the worker's own models folder" under XDG_DATA_HOME,
+        # resolved at use time so a moved data dir keeps working; a path here
+        # pins a file the provisioner did not install.
+        "model": "",
+        "voices": "",
         "quantization": "fp32",  # fp32 | fp16 | int8 (fp32 on x86 without AVX-512)
         "voice": "af_heart",
         "blend": "",  # "af_bella:60,af_sky:40" wins over `voice` when set
         "speed": 1.0,  # 0.5–2.0
         "lang": "en-us",
-        "keep_warm_s": 120,  # 0 = unload the worker after each line
+        "keep_warm_s": 120,  # 0 = unload just after the line
         "providers": ["CPUExecutionProvider"],
         "threads": 0,  # 0 = let the worker decide
         "chunking": "sentence",
@@ -195,9 +194,27 @@ def config() -> dict:
         merged["onboarded"] = True
     # A hand-edited or removed pack never leaves the daemon without a face.
     merged["avatar"] = avatars.normalize(merged.get("avatar"))
-    # The provider enum is closed: anything but piper is silence.
-    if merged.get("tts") not in ("off", "piper"):
+    # The provider enum is closed: anything unregistered is silence.
+    if merged.get("tts") not in ("off", "piper", "kokoro"):
         merged["tts"] = "off"
+    # The Kokoro knobs are bounded here, like the size: a hand-edited config
+    # (or an agent) cannot push the worker out of the library's own range.
+    kokoro = merged.get("kokoro")
+    if not isinstance(kokoro, dict):
+        kokoro = json.loads(json.dumps(DEFAULTS["kokoro"]))
+    try:
+        speed = float(kokoro.get("speed", 1.0))
+    except (TypeError, ValueError):
+        speed = 1.0
+    kokoro["speed"] = max(0.5, min(2.0, speed))
+    if kokoro.get("quantization") not in ("fp32", "fp16", "int8"):
+        kokoro["quantization"] = "fp32"
+    try:
+        warm = int(float(kokoro.get("keep_warm_s", 120)))
+    except (TypeError, ValueError):
+        warm = 120
+    kokoro["keep_warm_s"] = max(0, min(3600, warm))
+    merged["kokoro"] = kokoro
     # A size written by an older build (or by hand) is brought into the range
     # every other input uses.
     merged["size"] = normalize_size(merged.get("size"))
@@ -228,7 +245,7 @@ def update(patch: dict) -> dict:
 
 
 def set_provider(name: str) -> dict:
-    if name not in ("off", "piper"):
+    if name not in ("off", "piper", "kokoro"):
         raise ValueError(f"unknown tts provider {name!r}")
     current = config()
     current["tts"] = name

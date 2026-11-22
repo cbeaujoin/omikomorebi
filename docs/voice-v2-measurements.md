@@ -1,0 +1,61 @@
+# voice-v2-measurements.md — what the voice stack actually costs here
+
+Measured on **2026-11-22**, the reference machine for the voice-v2 work:
+20 cores, AVX2 (no AVX-512), 31 GB RAM, Arch + PipeWire, system Python 3.15.
+
+Every number is from the shipped code path (`Daemon._speak` /
+`voice/providers/*` / the provisioned worker venv), not a micro-benchmark of
+the library.
+
+## Kokoro-ONNX (phase 2, fp32)
+
+| Metric | Value | How |
+| --- | --- | --- |
+| Runtime | Python 3.13.15 venv at `~/.local/share/omikomorebi/voice/venv` | `omikomorebi-wire voice status` |
+| Assets | `kokoro-v1.0.onnx` 325,505,369 B (fp32) + `voices-v1.0.bin` 28,214,398 B | sha256 checked by `voice verify` |
+| Voices | 54 style names | `voice status` |
+| Cold first clip | **0.96 s** (includes model load) | `kokoro.synthesize` first call |
+| Warm clip | **0.46 s** average | 3 sentences, `keep_warm` worker |
+| Worker RSS | **488 MiB** | `/proc/<pid>/status VmRSS` after load |
+| Output | 24 kHz mono s16 WAV; envelope 64 points | `speak.envelope` |
+| Sentence chunking | one clip per sentence, 1-slot prefetch | `speak.chunk_texts` + `_speak` |
+
+## piper (for comparison)
+
+| Metric | Value | How |
+| --- | --- | --- |
+| Clip | 3.40 s of audio for a two-sentence line | `speak.synth` |
+| Synthesis time | **1.32 s** (≈2.6× realtime) | same |
+| RSS | one `piper` process per clip, exits after | ps |
+
+So on this box fp32 Kokoro is **faster than piper in synthesis time** and
+runs at ~5× realtime when warm; the cost is RAM (488 MiB resident while
+warm) and 353 MB on disk. Both are opt-in.
+
+## Install cost
+
+| Step | Observation |
+| --- | --- |
+| venv | `uv venv --python 3.13` + pinned wheels: one-time, a few hundred MB |
+| Assets | 353 MB download, sha256-verified, resumable by re-running setup |
+| Smoke | `voice setup` synthesizes one sentence with the installed worker; failure is reported, files are kept |
+| Disk after | ~1.1 GB under `~/.local/share/omikomorebi/voice` (venv + assets) |
+
+## Budget check against the design
+
+| Target (architecture doc) | Measured | Verdict |
+| --- | --- | --- |
+| Kokoro first chunk ≤ 1.5 s | 0.96 s | passes |
+| Kokoro warm RSS ≤ 1.2 GB | 488 MiB | passes |
+| No worker while off | no process, 0 MB | passes (`tts: off/piper`) |
+| Disk preflight (refuse < 5 GB free) | 24 GB free before, ~23 GB after | passes |
+
+## Notes
+
+- fp16/int8 were not exercised here beyond the size table in
+  `tts-kokoro-onnx.md`: fp32 is the default on an AVX2-only CPU, and it
+  already clears the budget.
+- The prefetch is what keeps the sentence gap inaudible: the worker stamps
+  chunk *n+1* while chunk *n* plays, so the measured 0.46 s is hidden behind
+  playback.
+- Wake-word numbers are not in this document yet; they land with phase 3.

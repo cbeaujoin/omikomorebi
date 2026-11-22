@@ -26,6 +26,7 @@ import socket
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import commands, config, loops, schema, skills
@@ -36,6 +37,7 @@ from .desktop import activity, hyprland, placement, roaming
 from .state import write
 from .voice import ear, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
+from .voice.providers import kokoro
 
 
 def bubble_seconds(text: str) -> float:
@@ -149,6 +151,7 @@ class Daemon:
                     conn.close()
                 except OSError:
                     pass
+            kokoro.shutdown()
             if self.state_path:
                 try:
                     write(self.state_path, "offline")
@@ -290,6 +293,10 @@ class Daemon:
         self.push("motionon " + ("1" if settings.get("motion_on", True) else "0"))
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
+        # A provider switch away from Kokoro reaps its worker: the engine's
+        # RAM belongs to the engine that is actually selected.
+        if str(settings.get("tts") or "off") != kokoro.id:
+            kokoro.shutdown()
         self.roaming.reset_dwell()
         self._apply_policy(settings)
         self._apply_skills(settings)
@@ -632,9 +639,9 @@ class Daemon:
 
         The first chunk decides whether there is anything to play: a synth
         failure before it is a silent skip, exactly like a single-clip reply
-        today. A later chunk failing stops the line (the rest is skipped) and
-        is logged, so a partial reply is still heard. The caller owns the
-        temp files; they are unlinked here whatever happens.
+        before streaming. The next chunk is synthesized while the current one
+        plays, so a slow engine never leaves a gap between sentences. A failed
+        later chunk stops the line and keeps what was already heard.
         """
         settings = config.config()
         engine = speak.provider(settings)
@@ -645,25 +652,34 @@ class Daemon:
         if not pieces:
             return
         produced: list[str] = []
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts-synth")
+        future = pool.submit(speak.synthesize, pieces[0], settings)
         try:
-            chunk = speak.synthesize(pieces[0], settings)
+            chunk = future.result()
         except Exception as error:  # noqa: BLE001 - voice is optional
+            pool.shutdown(wait=True, cancel_futures=True)
             print(f"omikomorebi: voice off for this line ({error})", flush=True)
             return
         produced.append(chunk.wav)
         try:
             self.set_state("speaking")
             total = len(pieces)
-            for index, piece in enumerate(pieces):
+            for index in range(total):
                 if index:
                     try:
-                        chunk = speak.synthesize(piece, settings)
+                        chunk = future.result()
                     except Exception as error:  # noqa: BLE001 - partial is fine
                         print(
                             f"omikomorebi: voice chunk skipped ({error})", flush=True
                         )
                         break
                     produced.append(chunk.wav)
+                if index + 1 < total:
+                    # One slot of look-ahead: the worker stamps the next clip
+                    # while this one is audible.
+                    future = pool.submit(
+                        speak.synthesize, pieces[index + 1], settings
+                    )
                 self.push(
                     "tts:play "
                     + json.dumps(
@@ -684,6 +700,18 @@ class Daemon:
                 if self.cancel_event.is_set():
                     break
         finally:
+            pool.shutdown(wait=True, cancel_futures=True)
+            # A chunk that was prefetched but never played is still ours.
+            if future.done() and not future.cancelled():
+                try:
+                    extra = future.result()
+                except Exception:  # noqa: BLE001 - already logged where it mattered
+                    extra = None
+                if extra is not None and extra.wav not in produced:
+                    try:
+                        os.unlink(extra.wav)
+                    except OSError:
+                        pass
             self._tts_process = None
             for path in produced:
                 try:

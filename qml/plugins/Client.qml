@@ -71,6 +71,11 @@ Item {
   // the settings card's voice picker is a view of this machine.
   property var voices: []
   property bool piperInstalled: false
+  // Kokoro is a worker plus downloaded assets; the reply says whether the
+  // provisioner has run, which voices it recorded, and what is missing.
+  property var kokoroVoices: []
+  property bool kokoroReady: false
+  property string kokoroNote: ""
 
   // The skill links (~/.agents/skills), as the daemon describes them. The
   // settings card renders the rows and the shared ~/.agents directory.
@@ -278,6 +283,11 @@ Item {
           if (reply.voices) root.voices = reply.voices
           if (reply.piper_installed !== undefined)
             root.piperInstalled = reply.piper_installed === true
+          if (reply.kokoro_voices) root.kokoroVoices = reply.kokoro_voices
+          if (reply.kokoro_ready !== undefined)
+            root.kokoroReady = reply.kokoro_ready === true
+          if (reply.kokoro_health)
+            root.kokoroNote = String(reply.kokoro_health.detail || "")
           // Mute state arrives only as `mute ...` pushes (the effective
           // values: baseline OR any hold); no reply sets it here.
           if (reply.size) root.omiSize = Math.round(reply.size)

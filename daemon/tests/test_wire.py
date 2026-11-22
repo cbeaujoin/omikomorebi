@@ -183,3 +183,80 @@ def test_status_handles_a_missing_systemd(monkeypatch, sandbox_bin):
     assert info["enabled"] is False
     assert info["active"] is False
     assert info["ok"] is True
+
+
+# ------------------------------------------------------------- the voice stack
+
+
+def test_voice_status_on_a_fresh_machine(sandbox):
+    info = wire.voice_status()
+    assert info["ok"] is False
+    assert info["venv"] is False
+    assert info["worker"] is False
+    assert info["modelSize"] == 0
+    assert info["voiceNames"] == []
+
+
+def test_voice_setup_refuses_without_uv(sandbox, capsys):
+    assert wire.voice_setup("fp32") == 1
+    assert "uv is not installed" in capsys.readouterr().err
+
+
+def test_voice_verify_reports_a_missing_install(sandbox, capsys):
+    assert wire.voice_verify() == 1
+    assert "run voice setup" in capsys.readouterr().err
+
+
+def test_voice_verify_checks_every_recorded_asset(sandbox, capsys):
+    root = wire.voice_root()
+    model = root / "models" / "kokoro-v1.0.onnx"
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"model")
+    digest = wire._sha256(model)
+    wire.voice_manifest_path().write_text(
+        json.dumps(
+            {
+                "assets": {
+                    "model": {"path": str(model), "size": 5, "sha256": digest}
+                }
+            }
+        )
+    )
+    # The model is fine; the venv and the worker are still missing.
+    assert wire.voice_verify() == 1
+    err = capsys.readouterr().err
+    assert "model:" not in err
+    assert "venv missing" in err
+    # A tampered file is caught by the checksum.
+    model.write_bytes(b"modem")
+    assert wire.voice_verify() == 1
+    assert "sha256 mismatch" in capsys.readouterr().err
+
+
+def test_voice_remove_only_touches_its_own_files(sandbox):
+    root = wire.voice_root()
+    models = root / "models"
+    models.mkdir(parents=True)
+    model = models / "kokoro-v1.0.onnx"
+    model.write_bytes(b"model")
+    stranger = models / "my-voice.onnx"
+    stranger.write_bytes(b"mine")
+    (root / "kokoro_worker.py").write_text("")
+    (root / "venv" / "bin").mkdir(parents=True)
+    (root / "venv" / "bin" / "python").write_text("")
+    wire.voice_manifest_path().write_text(
+        json.dumps(
+            {
+                "assets": {
+                    "model": {"path": str(model), "size": 5, "sha256": "x"}
+                }
+            }
+        )
+    )
+    assert wire.voice_remove() == 0
+    assert not model.exists()
+    assert not (root / "kokoro_worker.py").exists()
+    assert not wire.voice_manifest_path().exists()
+    assert not (root / "venv").exists()
+    # The user's own voice is not ours to delete.
+    assert stranger.is_file()

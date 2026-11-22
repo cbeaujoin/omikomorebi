@@ -1,0 +1,13 @@
+# The runtime toolchain for the voice workers.
+#
+# Installed by `omikomorebi-wire voice setup` into a dedicated Python 3.13
+# venv under ~/.local/share/omikomorebi/voice/venv — never into the system
+# Python and never into the plugin folder. The daemon itself imports none of
+# this: it drives the workers over stdio (docs/voice-pipeline-architecture.md).
+#
+# kokoro-onnx 0.6.1 requires Python < 3.14; that is the whole reason the venv
+# exists. Pinned ranges, not hashes: a worker can be upgraded deliberately
+# with `omikomorebi-wire voice setup --upgrade`.
+kokoro-onnx>=0.6.1,<0.7
+onnxruntime>=1.20.1,<2
+numpy>=2.0.2,<3

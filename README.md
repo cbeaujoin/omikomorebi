@@ -95,7 +95,9 @@ the stored style is kept for the next character.
   falls back to a configured OpenAI-compatible endpoint; otherwise he stays a
   silent pet.
 - **Optional voice out:** [piper](https://github.com/OHF-Voice/piper1-gpl) —
-  local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`).
+  local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`) — or
+  Kokoro-ONNX, a worker with a 326 MB model and 54 voices
+  (`omikomorebi-wire voice setup`).
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -309,7 +311,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper, test, and a picker of the piper voices found on the machine — greyed while Voice is off, or with a note when piper is not installed); whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; TTS provider (off/piper/kokoro, test, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
@@ -422,7 +424,8 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (160–320, clamped). |
-| `tts off\|piper\|on\|test` | Voice provider. |
+| `tts off\|piper\|kokoro\|on\|test` | Voice provider. |
+| `voice doctor` | Every engine's health: binary/worker, assets, voices, device. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |
 | `skills` | The `~/.agents/skills` links (`link`/`unlink`/`install mocchi`, `--json`). |
@@ -640,7 +643,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `chat/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
 | `voice/speak.py` | Voice-out facade: the provider seam (`provider()`, `chunk_texts()`, `synthesize()`), the shared `envelope()` mouth curve and `play()` sink. Everything raises on failure; the caller skips. |
-| `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
+| `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe), `kokoro.py` (worker client, assets, keep-warm), `worker.py` (the NDJSON child-process client both workers use) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
 | `voice/mutes.py` | Mute composition: the config's `muted` booleans are the baseline; holders add on top — `sleep` holds both keys while the character is asleep, `media` holds whatever the media settings ask for while music plays. A release recomputes from the baseline, so a user write mid-hold survives. |
 | `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window), `monitor()`, `cursor()` (for the gaze and smart follow), and `inside()` (the click-safe guard). Pure reads, no policy. |
 | `desktop/placement/` | The seven places. Each module exposes `candidates(...)` and the `FOLLOWS_WINDOWS` / `FOLLOWS_CURSOR` / `ROAMS` flags; `__init__.py` resolves the monitor, filters on-screen spots, picks a follow (nearest or cursor) or the next roam, and falls back to the floor. `common.py` holds the geometry, window frame/corners, perimeter stops, whitespace gaps, overlap scoring, and the sleep tuck. |
@@ -711,7 +714,9 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── speak.py            # the provider seam, chunker, envelope, playback
 │       │   ├── providers/          # one module per TTS engine
 │       │   │   ├── base.py         # the Synth hand-off (wav, rate, duration)
-│       │   │   └── piper.py        # piper binary, voices, install probe
+│       │   │   ├── worker.py       # the NDJSON child-process client
+│       │   │   ├── piper.py        # piper binary, voices, install probe
+│       │   │   └── kokoro.py       # Kokoro worker: assets, voices, keep-warm
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the desktop the character moves in
 │           ├── hyprland.py         # hyprctl geometry + the cursor
@@ -758,14 +763,18 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── preview.js              # contact sheets + per-mode strips
 │   │   ├── face.js                 # the diamond mouth's state table (uses Face.js)
 │   │   └── gaze.js                 # the pointer→gaze mapping (uses Gaze.js)
+│   ├── voice/
+│   │   ├── kokoro_worker.py        # the ONNX worker (runs in the 3.13 venv)
+│   │   └── requirements-runtime.in # the worker toolchain, pinned by wire voice setup
 │   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/
 │   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
 │   ├── voxtype.md                  # STT: capture → VAD → transcription
 │   ├── voice-pipeline-architecture.md   # design: wake → STT → agent → TTS
 │   ├── wakeword-openwakeword.md         # design: wake word + custom model training
-│   ├── tts-kokoro-onnx.md              # design: provider seam + Kokoro-ONNX
-│   └── voice-v2-implementation-plan.md # design: phases, tests, acceptance
+│   ├── tts-kokoro-onnx.md              # provider seam + Kokoro-ONNX (shipped)
+│   ├── voice-v2-implementation-plan.md # phases, tests, acceptance
+│   └── voice-v2-measurements.md        # measured latency, RSS, disk
 ├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/install…)
 ├── AGENTS.md                       # the development guide for coding agents
 ├── README.md

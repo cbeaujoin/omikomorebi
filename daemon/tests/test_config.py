@@ -239,3 +239,23 @@ def test_save_leaves_no_temporary_file(sandbox):
     config.update({"size": 300})
     assert path.exists()
     assert not path.with_name(path.name + ".tmp").exists()
+
+
+def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
+    config.update(
+        {
+            "tts": "kokoro",
+            "kokoro": {"speed": 9, "keep_warm_s": -5, "quantization": "nope"},
+        }
+    )
+    settings = config.config()
+    assert settings["tts"] == "kokoro"
+    assert settings["kokoro"]["speed"] == 2.0
+    assert settings["kokoro"]["keep_warm_s"] == 0
+    assert settings["kokoro"]["quantization"] == "fp32"
+    assert config.set_provider("kokoro")["tts"] == "kokoro"
+
+
+def test_an_unknown_provider_still_means_silence(sandbox):
+    write_stored({"tts": "whisper"})
+    assert config.config()["tts"] == "off"

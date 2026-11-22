@@ -26,7 +26,7 @@ installable from Arch, and testable without a private server.
 | Engine | What it is | Cost | Packaging on Arch | Verdict |
 | --- | --- | --- | --- | --- |
 | **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **The shipped provider.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
-| **kokoro** (designed) | Kokoro-82M via `kokoro-onnx`, a worker process, 24 kHz, sentence-streamed. | ~310 MiB fp32 model + 27 MiB voices | `uv` venv (Python 3.13) + published ONNX assets | **Specified, not built.** See `tts-kokoro-onnx.md`. |
+| **kokoro** (opt-in) | Kokoro-82M via `kokoro-onnx`, a worker process, 24 kHz, sentence-streamed. | ~310 MiB fp32 model + 27 MiB voices, 488 MiB RSS warm | `uv` venv (Python 3.13) + published ONNX assets, one `omikomorebi-wire voice setup` | **Shipped** (0.20.0). See `tts-kokoro-onnx.md` and `voice-v2-measurements.md`. |
 | OpenRouter TTS | Remote TTS via an LLM relay. | — | — | **Skipped** for the reason above. |
 
 ## The pipeline, as implemented
@@ -112,9 +112,12 @@ knobs belong to the provider the user chose, not to the product:
 
 | Key | Meaning |
 | --- | --- |
-| `tts` | `off` (default) \| `piper` |
+| `tts` | `off` (default) \| `piper` \| `kokoro` |
 | `piper.model` | the voice file (default `~/.local/share/piper/voices/en_US-lessac-medium.onnx`; the settings card offers the `.onnx` files found there — and in the configured model's own folder — as a picker) |
 | `piper.length_scale` | prosody: >1 slower, <1 faster (default 1.0; the flag is only passed when it differs) |
+| `kokoro.voice` / `kokoro.blend` | a style name (`af_heart`), or a weighted blend (`af_bella:60,af_sky:40`) that wins over `voice` |
+| `kokoro.speed` / `kokoro.lang` | 0.5–2.0; a language, filled from the voice prefix when empty |
+| `kokoro.keep_warm_s` | how long the worker stays loaded; 0 unloads just after the line |
 
 ## Lip-sync
 

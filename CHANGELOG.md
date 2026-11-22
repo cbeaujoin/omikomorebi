@@ -3,6 +3,34 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.20.0 — 2026-11-22
+
+Kokoro-ONNX as a second voice (voice-v2, phase 2).
+
+- `tts: "kokoro"` speaks through `kokoro-onnx` in a worker process: the daemon
+  is still stdlib-only, and a disabled engine still costs no process and no
+  RAM. Voice (`af_heart`, 54 names), blending, speed 0.5–2.0 and language are
+  honoured; the model stays warm for `kokoro.keep_warm_s` (0 = unload after
+  each line), and the worker is reaped on a provider switch or daemon stop.
+- Sentences are chunked in the daemon (`speak.chunk_texts`) and the next chunk
+  is synthesized while the current one plays, so Kokoro's 24 kHz clips start
+  fast and have no audible gap. `tts:play` already carries `seq`/`parts`.
+- `omikomorebi-wire voice status|setup|verify|remove` provisions everything
+  under `~/.local/share/omikomorebi/voice`: a Python 3.13 venv (kokoro-onnx
+  0.6.1, onnxruntime, numpy), the worker script, and the model/voices assets
+  with size + sha256 checks (fp32/fp16/int8, default fp32), an offline
+  `--from-dir`, a `--mirror`, and a smoke synthesis. Nothing is installed into
+  the plugin folder or the system Python.
+- Settings → Voice: an engine row (off/piper/kokoro), a Kokoro voice picker
+  and speed, and the exact install hint when the worker is missing; the config
+  reply carries `kokoro_ready`, `kokoro_voices` and `kokoro_health`.
+- `omikomorebi-ctl voice doctor` prints every engine's health; `tts kokoro`
+  switches, and the `tts` enum has three values (validated in config).
+- Empty `kokoro.model`/`kokoro.voices` mean the data dir's own models folder.
+- Measured here: cold first clip 0.96 s, warm 0.46 s, 488 MiB resident
+  (`docs/voice-v2-measurements.md`).
+
+Tests: 400.
 ## 0.19.0 — 2026-11-22
 
 The TTS provider seam (voice-v2, phase 1).
