@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.1 — 2026-11-23
+
+No room outside means top middle.
+
+- When the active window leaves no outside position at all (full-screen or
+  maximised), smart follow now forces the **top middle** instead of the
+  least-covering rim stop: the strip above an app's content is the most
+  consistently unused space on screen. The choice ignores the pointer and any
+  spot another placement left behind.
+- The card's help, the README row and the placement README say so.
+
+Tests: 429.
 ## 0.24.0 — 2026-11-23
 
 Smart follow, again: outside the window, nearest stop.

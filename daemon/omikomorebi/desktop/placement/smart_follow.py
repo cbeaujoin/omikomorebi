@@ -9,10 +9,9 @@ slides rather than the character sitting on the window. The cell still says
 what the user meant; the room decides what is possible.
 
 When the window leaves no outside stop at all (a full-screen window), the
-follow takes the stop that covers it least, nearest the current spot: he sits
-at the rim instead of wherever he happened to be, and does not crawl around as
-the pointer moves. There is no autonomous roam either way: the pointer is the
-clock.
+follow is forced to the **top middle**: the strip above an app's content is the
+most consistently unused space on screen. There is no autonomous roam either
+way: the pointer is the clock.
 """
 
 from __future__ import annotations
@@ -92,15 +91,15 @@ def follow(
                     if common.overlap_area(middle, box, [active]) == 0:
                         return middle
                     if not spots:
-                        return _least_covering(perches, active, box, middle)
+                        return _top_middle(perches)
                     return _nearest(spots, middle, current)
             if current in spots:
                 return current
             if not spots:
-                return _least_covering(perches, active, box, current)
+                return _top_middle(perches)
             return _nearest(spots, current, current)
         if not spots:
-            return _least_covering(perches, active, box, cursor)
+            return _top_middle(perches)
         return common.pick_cursor(spots, cursor, None)
 
     if cursor is None:
@@ -113,9 +112,9 @@ def follow(
         # A middle outside, or a corner choice that is outside: use it.
         return wanted
     if not spots:
-        # No outside stop at all (full-screen): the least-covering stop, and
-        # the current spot wins a tie so the rim does not crawl with the mouse.
-        return _least_covering(perches, active, box, current or wanted)
+        # No outside stop at all (full-screen): top middle, where an app has
+        # the least content and nothing else can stay outside.
+        return _top_middle(perches)
     return _nearest(spots, wanted, current)
 
 
@@ -176,17 +175,6 @@ def _nearest(
     return best
 
 
-def _least_covering(
-    perches: list[tuple[int, int]],
-    active: dict,
-    box: int,
-    anchor: tuple[int, int] | None,
-) -> tuple[int, int]:
-    """The stop that covers the window least, nearest the anchor on a tie."""
-    return min(
-        perches,
-        key=lambda spot: (
-            common.overlap_area(spot, box, [active]),
-            common.distance(spot, anchor) if anchor is not None else 0,
-        ),
-    )
+def _top_middle(perches: list[tuple[int, int]]) -> tuple[int, int]:
+    """The forced stop when nothing is outside: top middle, above the content."""
+    return perches[MIDDLE_INDEX["tm"]]

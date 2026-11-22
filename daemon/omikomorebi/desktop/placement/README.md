@@ -111,9 +111,9 @@ bottom  LB / BL     B        RB / BR
   spot it has. A middle that would be inside the window is replaced the same
   way. A window/monitor change re-anchors (`reanchor=True`).
 - When the window leaves **no** position outside (full-screen or maximised),
-  the follow takes the stop that **covers it least**, nearest the current
-  spot (`_least_covering`): a current rim stop is kept, an interior spot from
-  another placement is moved to the rim, and the pointer cannot make it crawl.
+  the follow is forced to the **top middle** (`_top_middle`): the strip above
+  an app's content is the most unused space on screen. It overrides whatever
+  spot another placement left behind, and the pointer cannot move it.
 
 ### Corner weight
 

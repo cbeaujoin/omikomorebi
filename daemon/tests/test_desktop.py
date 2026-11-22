@@ -236,26 +236,21 @@ def test_smart_follow_right_third_uses_the_right_column():
     assert placement.follow(s, BOX, "smart_follow", (144, 400), (1100, 750)) == (1216, 560)
 
 
-def test_smart_follow_offers_nothing_for_a_full_screen_window():
+def test_a_full_screen_window_is_forced_to_the_top_middle():
     active = {"address": "c:1", "at": [0, 52], "size": [1920, 1028]}
     s = snap(active=active, clients=[win("c:1", "A", [0, 52], [1920, 1028])])
-    # No stop is outside the window. Every stop covers it equally, so the
-    # spot is held (the least-covering stop nearest the current one).
+    # No stop is outside the window, so he is forced to the top middle: the
+    # strip above the app's content is the most unused space on screen.
     assert placement.candidates(s, BOX, "smart_follow") == []
     for cursor in ((200, 400), (900, 500), (1700, 900)):
-        assert placement.follow(s, BOX, "smart_follow", (8, 446), cursor) == (8, 446)
+        assert placement.follow(s, BOX, "smart_follow", (8, 446), cursor) == (840, 52)
 
 
-def test_a_full_screen_window_still_finds_the_least_covering_rim():
-    # A current spot from another placement (a clamped-inside perch) is moved
-    # to the least-covering stop nearest to it, not kept wherever it was.
+def test_a_full_screen_window_overrides_a_foreign_spot():
+    # A spot from another placement does not survive the forced choice.
     active = {"address": "c:1", "at": [0, 52], "size": [1920, 1028]}
     s = snap(active=active, clients=[win("c:1", "A", [0, 52], [1920, 1028])])
-    spot = placement.follow(s, BOX, "smart_follow", (960, 400), (900, 500))
-    frame = common.clamped_window_frame(active, BOX, 0, 0, 1920, 1080)
-    least = min(common.overlap_area(s, BOX, [active]) for s in frame)
-    assert spot in frame
-    assert common.overlap_area(spot, BOX, [active]) == least
+    assert placement.follow(s, BOX, "smart_follow", (1672, 832), (200, 900)) == (840, 52)
 
 
 def test_a_stop_with_no_room_outside_is_dropped():
