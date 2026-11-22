@@ -33,6 +33,18 @@ the library.
 | Disabled | **no process, no mic handle** within half a second | `pgrep`, `wake off` |
 | Settings change | restart + re-arm within one supervisor tick (0.5 s) | `wake status` |
 
+### One wake turn (phase 4)
+
+A piper-rendered "Alexa, what time is it?" played through the sink monitor:
+
+| Moment | Value |
+| --- | --- |
+| Wake event | `wake alexa 0.98` |
+| Transcript | `wake heard 'what time is it?'` **3.1 s after the wake** (1.8 s configured trailing silence + capture + `voxtype`) |
+| Turn | one `ask`, `turns` +1, bubble shown, state back to `idle` |
+| Re-trigger | none: the model reset + the verdict handshake keep the ear quiet after a turn |
+| Guard | the `tts` pause is released after the reply (no paused reasons left) |
+
 Caveat found while testing: this machine's *default source* is an unused
 "Line" input, and `pw-record --target <that name>` fails ("no target node
 available") with no output. The worker now reports the capture error and the

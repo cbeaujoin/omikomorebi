@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -46,6 +47,10 @@ def bubble_seconds(text: str) -> float:
     return min(15.0, 2.2 + len(text) * 0.055)
 
 SOCKET_NAME = "omikomorebi.sock"
+
+# The room keeps ringing after the clip ends: the echo guard holds this long
+# past the last sample before the wake ear may listen again.
+ECHO_TAIL = 0.25
 
 
 def socket_path() -> Path:
@@ -396,6 +401,98 @@ class Daemon:
     def has_panel(self, name: str) -> bool:
         return any(name in names for names in self.panels.values())
 
+    # ------------------------------------------------------------------ wake
+
+    def wake_allowed(self, settings: dict | None = None) -> bool:
+        """May the wake ear capture right now (mutes, sleep, panels)?
+
+        Deliberately not `_always_busy`: the busy slot is held by the wake
+        turn itself, and the ear must keep capturing the command while it is
+        set. `begin_wake_turn` checks the slot for the trigger.
+        """
+        return (
+            not self.effective_muted().get("listen", False)
+            and self.state != "sleeping"
+            and not self.panel_open
+        )
+
+    def begin_wake_turn(self) -> bool:
+        """The ear heard its name: show it, and hold the turn slot."""
+        if self._always_busy:
+            return False
+        if not self.wake_allowed():
+            return False
+        if self.state not in ("idle", "error", "listening"):
+            return False
+        self._always_busy = True
+        self.set_state("listening")
+        return True
+
+    def end_wake_turn(self) -> None:
+        """No command after all (or the ear gave up): free the slot."""
+        self._always_busy = False
+        if self.state == "listening":
+            self.set_state("idle")
+
+    @staticmethod
+    def _strip_wake(text: str, model: str) -> str:
+        """Drop a leading wake word the command capture may have kept."""
+        cleaned = str(text or "").strip()
+        model = str(model or "")
+        for name in {model, model.replace("_", " ")}:
+            name = name.strip()
+            if not name:
+                continue
+            match = re.match(
+                r"^[\s,.;:!?\-]*" + re.escape(name) + r"[\s,.;:!?\-]*",
+                cleaned,
+                re.IGNORECASE,
+            )
+            if match:
+                return cleaned[match.end():].strip()
+        return cleaned
+
+    def take_utterance(self, wav: str) -> dict:
+        """One wake-triggered command: transcribe the worker's WAV, then ask.
+
+        Runs on the wake thread. The capture belongs to the worker; this owns
+        the state, the language pin, the noise filter and the turn itself.
+        """
+        try:
+            # Only a turn the wake began may speak: a stale clip (a worker bug,
+            # or a command captured after a cancel) is dropped, not answered.
+            if self.state != "listening" or not self.wake_allowed():
+                try:
+                    os.unlink(wav)
+                except OSError:
+                    pass
+                self.set_state("idle")
+                return {"ok": False, "error": "no wake turn"}
+            settings = config.config()
+            language = str((settings.get("listen") or {}).get("language") or "")
+            self.set_state("transcribing")
+            try:
+                text = ear.transcribe(wav, language)
+            except Exception as error:  # noqa: BLE001 - reported to the bubble
+                self.set_state("error")
+                self.set_bubble("I cannot hear: " + str(error)[:160])
+                return {"ok": False, "error": str(error)}
+            finally:
+                try:
+                    os.unlink(wav)
+                except OSError:
+                    pass
+            model = str((settings.get("wakeword") or {}).get("model") or "")
+            text = self._strip_wake(text, model)
+            if text:
+                print(f"omikomorebi: wake heard {text!r}", flush=True)
+            if not text or text.lower() in ear.NOISE:
+                self.set_state("idle")
+                return {"ok": True, "heard": ""}
+            return self.ask(text)
+        finally:
+            self._always_busy = False
+
     def movement_allowed(self) -> bool:
         """Idle, no bubble, no panel: the roaming policy's gate."""
         return self.state == "idle" and not self.bubble and not self.panel_open
@@ -657,6 +754,12 @@ class Daemon:
         pieces = speak.chunk_texts(text, engine.id)
         if not pieces:
             return
+        # The echo guard: the worker must not hear the companion's own voice.
+        # Paused before synthesis (a wake could land while the first clip
+        # renders) and released only after the room's tail has died down.
+        guard = str((settings.get("wakeword") or {}).get("echo_guard") or "always")
+        if guard != "off":
+            self.wake.pause("tts")
         produced: list[str] = []
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts-synth")
         future = pool.submit(speak.synthesize, pieces[0], settings)
@@ -726,6 +829,9 @@ class Daemon:
                     pass
             if self.state == "speaking":
                 self.set_state("idle")
+            if guard != "off":
+                time.sleep(ECHO_TAIL)
+                self.wake.resume("tts")
 
     def stop_tts(self) -> None:
         process = self._tts_process

@@ -211,12 +211,8 @@ class Wake:
         )
 
     def _allowed(self, settings: dict) -> bool:
-        return (
-            not self.daemon.effective_muted().get("listen", False)
-            and self.daemon.state != "sleeping"
-            and not self.daemon.panel_open
-            and not self.daemon._always_busy
-        )
+        # One gate for the ear and for a turn: the daemon owns the policy.
+        return self.daemon.wake_allowed(settings)
 
     def _start(self, cfg: dict) -> None:
         chosen = self._chosen(cfg)
@@ -254,6 +250,9 @@ class Wake:
         return None
 
     def _disarm(self) -> None:
+        # A pending turn (a capture in flight, or one the daemon's mute just
+        # interrupted) must not keep the busy slot.
+        self.daemon.end_wake_turn()
         with self._lock:
             worker = self._worker
             self._worker = None
@@ -338,6 +337,8 @@ class Wake:
             self._on_utterance(event)
             return
         if kind == "empty":
+            self.resume("utterance")
+            self.daemon.end_wake_turn()
             print("omikomorebi: wake heard nothing", flush=True)
             return
         if kind == "error":
@@ -348,22 +349,43 @@ class Wake:
                 self._worker = None
                 self._signature = None
                 self._armed = False
+            self.daemon.end_wake_turn()
             if worker is not None:
                 worker.close()
             self._fail(RuntimeError(self._last_error))
             return
 
+    def _send(self, payload: dict) -> None:
+        """Best effort: a dropped ear must not raise into the reader."""
+        with self._lock:
+            worker = self._worker
+        if worker is not None and worker.alive():
+            try:
+                worker.send(payload)
+            except workers.WorkerError:
+                pass
+
     def _on_wake(self, event: dict) -> None:
         if not self._allowed(config.config()):
+            self._send({"op": "drop"})
             print("omikomorebi: wake dropped (not allowed now)", flush=True)
             return
         # A turn needs an idle companion: a wake while thinking or speaking
         # would fight the turn that is already in flight.
         if self.daemon.state not in ("idle", "error"):
+            self._send({"op": "drop"})
             print(
                 f"omikomorebi: wake dropped (state {self.daemon.state})", flush=True
             )
             return
+        if not self.daemon.begin_wake_turn():
+            self._send({"op": "drop"})
+            print("omikomorebi: wake dropped (a turn is in flight)", flush=True)
+            return
+        self._send({"op": "accept"})
+        # The command is being captured on the same stream: no second wake
+        # until it is handed over.
+        self.pause("utterance")
         self._wakes += 1
         self._last_score = float(event.get("score") or self._last_score)
         self._last_wake = time.strftime("%H:%M:%S")
@@ -374,7 +396,8 @@ class Wake:
         )
 
     def _on_utterance(self, event: dict) -> None:
-        """Phase 3 logs the clip; phase 4 hands it to `Daemon.take_utterance`."""
+        """Hand the command clip to the daemon's transcription."""
+        self.resume("utterance")
         path = str(event.get("wav") or "")
         handler = getattr(self.daemon, "take_utterance", None)
         if callable(handler) and path:
@@ -389,7 +412,7 @@ class Wake:
                 pass
         print(
             f"omikomorebi: wake utterance {event.get('speech_ms')} ms "
-            "(not wired to a turn yet)",
+            "(no turn handler)",
             flush=True,
         )
 

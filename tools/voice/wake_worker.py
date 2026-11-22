@@ -109,6 +109,10 @@ class Ear:
         self.process = None
         self.stopping = False
         self._thread: threading.Thread | None = None
+        # The daemon decides whether a wake becomes a turn; the worker waits
+        # for `accept` (or drops the frames) before capturing a command.
+        self.accept = threading.Event()
+        self._stale = False
 
     # ------------------------------------------------------------------ models
 
@@ -219,7 +223,14 @@ class Ear:
                 break
             frames += 1
             if self.paused:
+                self._stale = True
                 continue
+            if self._stale:
+                # Inference was skipped (a pause, or a captured command): the
+                # model's feature window still holds that audio and would
+                # re-fire on the next frame.
+                self.model.reset()
+                self._stale = False
             scores = self.model.predict(self._pcm(data))
             best_key = max(scores, key=scores.get)
             best = float(scores[best_key])
@@ -231,7 +242,17 @@ class Ear:
             name = self._name(best_key)
             emit({"event": "wake", "model": name, "score": round(best, 3)})
             self.cooldown_until = time.time() + self.cooldown_s
+            # Wait for the daemon's verdict: a dropped wake must not capture
+            # (and must not leave its audio in the feature window).
+            self.accept.clear()
+            if not self.accept.wait(0.6):
+                pre.clear()
+                self.model.reset()
+                continue
+            self.accept.clear()
             self._utterance(list(pre) + [data])
+            self.model.reset()
+            self.cooldown_until = time.time() + self.cooldown_s
             pre.clear()
 
     def _capture_error(self) -> str:
@@ -341,6 +362,12 @@ def run(ear: Ear) -> int:
             if op == "resume":
                 ear.resume(str(message.get("reason") or "manual"))
                 emit({"event": "resumed", "reason": message.get("reason")})
+                continue
+            if op == "accept":
+                ear.accept.set()
+                continue
+            if op == "drop":
+                ear.accept.clear()
                 continue
             if op == "health":
                 emit(

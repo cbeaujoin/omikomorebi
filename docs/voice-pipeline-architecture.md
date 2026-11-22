@@ -1,10 +1,10 @@
 # voice-pipeline-architecture.md — wake word → voxtype → agent → TTS
 
-**Status: design specification (2026-11-22). Nothing here is implemented yet.**
-This document and its three companions are the contract for the `voice-v2`
-work; they sit in front of `voice-out.md` (TTS as built today) and
-`voxtype.md` (STT as built today), and they supersede neither until the
-implementation lands.
+**Status: phases 0–4 are shipped (0.19.0 – 0.22.0); phase 5 (the settings
+card) and phase 6 (custom training) remain.** This document and its three
+companions are the contract for `voice-v2`; they extend `voice-out.md` (TTS)
+and `voxtype.md` (STT). The measured results are in
+`voice-v2-measurements.md`.
 
 | Document | Covers |
 | --- | --- |

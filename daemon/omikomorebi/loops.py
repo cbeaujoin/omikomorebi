@@ -230,6 +230,14 @@ def apply_media(daemon, info: dict) -> None:
         daemon.push("media " + kind)
         print("omikomorebi: media " + kind, flush=True)
 
+    # Music can contain the wake phrase too; the option is off by default,
+    # but when it is on the ear stands down with the mutes.
+    wake_cfg = settings.get("wakeword") or {}
+    if kind == "music" and wake_cfg.get("pause_on_media") is True:
+        daemon.wake.pause("media")
+    else:
+        daemon.wake.resume("media")
+
     if kind == "music":
         # While music plays, the configured mutes hold. Re-engaged every
         # tick with the current settings, so a toggle mid-playback applies:

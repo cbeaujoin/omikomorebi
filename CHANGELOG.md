@@ -3,6 +3,36 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.22.0 — 2026-11-22
+
+The wake turn, and the echo guard (voice-v2, phase 4).
+
+- A wake now runs the whole chain: `listening` at the trigger, the worker's
+  command WAV, `voxtype transcribe` with the pinned language, the same noise
+  filter as Always listen, a leading wake word stripped, then the normal
+  `ask` — so the reply is a bubble and, when voice is on, speech.
+- `Daemon.take_utterance` refuses a stale clip (a command with no wake turn)
+  and unlinks it; the busy slot is held from the trigger to the end of the
+  turn, so Always listen and a second wake cannot overlap it.
+- **Echo guard**: `_speak` pauses the wake ear before synthesis and resumes it
+  after the last clip plus a 250 ms room tail; `wakeword.echo_guard: "off"`
+  is the documented escape hatch. `wakeword.pause_on_media` stands the ear
+  down while music plays (off by default).
+- An empty command (`empty`) frees the turn and returns to idle; a mute,
+  sleep or panel in the middle of a turn releases the busy slot and stops the
+  ear.
+- The worker now waits for the daemon's verdict after a wake (`accept` or
+  `drop`), so a wake that is dropped because Omi is busy never captures and
+  never leaves its audio in the model's feature window. The model is reset
+  after a captured command and after any skipped inference, which is what
+  stopped a re-trigger loop on stale features.
+- `wake heard '<text>'` joins the journal, so a turn can be verified from the
+  terminal.
+- Tests: a simulated wake + utterance drives the turn (transcript, wake-word
+  strip, noise, muted, busy slot, verdict ops), the guard's pause/resume
+  ordering (and its off switch), and the media pause.
+
+Tests: 428.
 ## 0.21.0 — 2026-11-22
 
 The wake word (voice-v2, phase 3): the ear, its toggle, and its events.

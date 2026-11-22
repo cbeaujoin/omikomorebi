@@ -208,7 +208,7 @@ def test_scores_are_only_logged_in_a_test_window(daemon, capsys):
     assert wait_for(lambda: "wake score 0.42" in capsys.readouterr().out, 1.0)
 
 
-def test_an_utterance_without_a_turn_is_unlinked(daemon, tmp_path, capsys):
+def test_an_utterance_without_a_wake_is_dropped(daemon, tmp_path):
     install_fake()
     enable()
     daemon.wake.tick()
@@ -216,7 +216,7 @@ def test_an_utterance_without_a_turn_is_unlinked(daemon, tmp_path, capsys):
     clip.write_bytes(b"RIFF")
     simulate(daemon, "utterance", wav=str(clip), speech_ms=1200, total_ms=2400)
     assert wait_for(lambda: not clip.exists())
-    assert "not wired" in capsys.readouterr().out
+    assert daemon.state == "idle"
 
 
 def test_pause_reasons_compose(daemon):
@@ -294,3 +294,197 @@ def test_a_failed_start_is_retried_after_the_backoff(daemon, monkeypatch):
     daemon.wake.tick()
     assert wait_for(lambda: daemon.wake.armed() is True)
     assert calls["n"] == 2
+
+
+# --------------------------------------------------------------- the wake turn
+
+
+def stub_turn(monkeypatch, text: str = "what time is it") -> list[str]:
+    from omikomorebi import server
+
+    heard: list[str] = []
+    monkeypatch.setattr(server.ear, "transcribe", lambda path, language="": text)
+
+    def fake_ask(prompt, **kwargs):
+        heard.append(prompt)
+        return {"ok": True, "text": "It is noon.", "sent": True}
+
+    monkeypatch.setattr(server.agentchat, "ask", fake_ask)
+    return heard
+
+
+def start_turn(daemon, tmp_path) -> Path:
+    clip = tmp_path / "command.wav"
+    clip.write_bytes(b"RIFF")
+    simulate(daemon, "wake", model="ghostmi", score=0.9)
+    assert wait_for(lambda: daemon.state == "listening")
+    simulate(daemon, "utterance", wav=str(clip), speech_ms=900, total_ms=1800)
+    return clip
+
+
+def test_a_wake_turn_transcribes_and_asks(daemon, tmp_path, monkeypatch):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    heard = stub_turn(monkeypatch)
+
+    clip = start_turn(daemon, tmp_path)
+
+    assert wait_for(lambda: not clip.exists())
+    assert wait_for(lambda: heard == ["what time is it"])
+    assert "state transcribing" in daemon.pushes
+    assert daemon.state == "idle"
+
+
+def test_the_wake_word_is_stripped_from_the_transcript(daemon, tmp_path, monkeypatch):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    heard = stub_turn(monkeypatch, "Ghostmi, what time is it?")
+
+    start_turn(daemon, tmp_path)
+
+    assert wait_for(lambda: heard == ["what time is it?"])
+
+
+def test_a_noise_transcript_ends_the_turn_quietly(daemon, tmp_path, monkeypatch):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    heard = stub_turn(monkeypatch, "thank you")
+
+    start_turn(daemon, tmp_path)
+
+    assert wait_for(lambda: daemon.state == "idle")
+    time.sleep(0.2)
+    assert heard == []
+
+
+def test_a_muted_ear_cannot_begin_a_turn(daemon):
+    install_fake()
+    enable()
+    config.update({"muted": {"listen": True}})
+    assert daemon.begin_wake_turn() is False
+    assert daemon.state == "idle"
+
+
+def test_a_turn_holds_the_busy_slot_until_the_utterance(daemon, tmp_path, monkeypatch):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    stub_turn(monkeypatch)
+    simulate(daemon, "wake", model="ghostmi", score=0.9)
+    assert wait_for(lambda: daemon.state == "listening")
+    assert daemon._always_busy is True
+    # A second wake cannot start while the command is being captured.
+    assert daemon.begin_wake_turn() is False
+    simulate(daemon, "empty")
+    assert wait_for(lambda: daemon._always_busy is False)
+    assert daemon.state == "idle"
+
+
+# ---------------------------------------------------------------- echo guard
+
+
+def test_the_echo_guard_pauses_the_ear_during_playback(daemon, monkeypatch, tmp_path):
+    from omikomorebi import server
+    from omikomorebi.voice import speak
+
+    calls = []
+    monkeypatch.setattr(
+        daemon.wake, "pause", lambda reason: calls.append(("pause", reason))
+    )
+    monkeypatch.setattr(
+        daemon.wake, "resume", lambda reason: calls.append(("resume", reason))
+    )
+    monkeypatch.setattr(server, "ECHO_TAIL", 0)
+
+    def fake_synth(piece, settings=None):
+        path = tmp_path / "clip.wav"
+        path.write_bytes(b"")
+        return speak.Synth(wav=str(path), sample_rate=24000, duration=0.3)
+
+    class Engine:
+        id = "stub"
+
+    monkeypatch.setattr(speak, "provider", lambda settings=None: Engine())
+    monkeypatch.setattr(speak, "chunk_texts", lambda text, provider_id="pipe": ["hi"])
+    monkeypatch.setattr(speak, "synthesize", fake_synth)
+    monkeypatch.setattr(speak, "envelope", lambda path: [0.5])
+    monkeypatch.setattr(speak, "play", lambda path: None)
+
+    daemon._speak("hi")
+
+    assert calls == [("pause", "tts"), ("resume", "tts")]
+
+
+def test_the_echo_guard_can_be_turned_off(daemon, monkeypatch, tmp_path):
+    from omikomorebi import server
+    from omikomorebi.voice import speak
+
+    config.update({"wakeword": {"echo_guard": "off"}})
+    calls = []
+    monkeypatch.setattr(daemon.wake, "pause", lambda reason: calls.append("pause"))
+    monkeypatch.setattr(daemon.wake, "resume", lambda reason: calls.append("resume"))
+    monkeypatch.setattr(server, "ECHO_TAIL", 0)
+
+    def fake_synth(piece, settings=None):
+        path = tmp_path / "clip.wav"
+        path.write_bytes(b"")
+        return speak.Synth(wav=str(path), sample_rate=24000, duration=0.3)
+
+    class Engine:
+        id = "stub"
+
+    monkeypatch.setattr(speak, "provider", lambda settings=None: Engine())
+    monkeypatch.setattr(speak, "chunk_texts", lambda text, provider_id="pipe": ["hi"])
+    monkeypatch.setattr(speak, "synthesize", fake_synth)
+    monkeypatch.setattr(speak, "envelope", lambda path: [0.5])
+    monkeypatch.setattr(speak, "play", lambda path: None)
+
+    daemon._speak("hi")
+
+    assert calls == []
+
+
+def test_media_can_stand_the_ear_down(daemon, monkeypatch):
+    from omikomorebi import loops
+
+    config.update(
+        {"wakeword": {"pause_on_media": True}, "media": {"mute_voice": False}}
+    )
+    calls = []
+    monkeypatch.setattr(
+        daemon.wake, "pause", lambda reason: calls.append(("pause", reason))
+    )
+    monkeypatch.setattr(
+        daemon.wake, "resume", lambda reason: calls.append(("resume", reason))
+    )
+    music = {"kind": "music", "fullscreen": False, "players": ["fake"]}
+    stopped = {"kind": "none", "fullscreen": False, "players": []}
+
+    loops.apply_media(daemon, music)
+    assert ("pause", "media") in calls
+    loops.apply_media(daemon, stopped)
+    assert ("resume", "media") in calls
+
+
+def test_the_verdict_reaches_the_worker(daemon, monkeypatch):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    sent = []
+    monkeypatch.setattr(daemon.wake, "_send", lambda payload: sent.append(payload))
+
+    daemon.set_state("thinking")
+    simulate(daemon, "wake", model="ghostmi", score=0.9)
+    assert wait_for(lambda: {"op": "drop"} in sent)
+
+    daemon.set_state("idle")
+    simulate(daemon, "wake", model="ghostmi", score=0.9)
+    assert wait_for(lambda: {"op": "accept"} in sent)

@@ -58,24 +58,30 @@ Daemon → worker:
 
 ```json
 {"op":"hello","protocol":1}
-{"op":"start","source":"","models":[{"id":"ghostmi","path":"/home/u/.local/share/omikomorebi/wakewords/ghostmi/model.onnx","threshold":0.55}],"frame_ms":80,"vad":"silero","input_gain":1.0}
+{"op":"start","source":"","models":[{"id":"ghostmi","path":"…/wakewords/ghostmi/model.onnx"}],
+ "threshold":0.55,"score_floor":0.15,"cooldown_s":2.5,"input_gain":1.0,
+ "vad":{"threshold":0.5,"min_silence_ms":1800,"max_utterance_s":15,
+        "pre_roll_ms":300,"empty_ms":3000}}
+{"op":"accept"}
+{"op":"drop"}
 {"op":"pause","reason":"tts"}
 {"op":"resume","reason":"tts"}
-{"op":"ping"}
+{"op":"health"}
 {"op":"stop"}
 ```
 
 Worker → daemon:
 
 ```json
-{"event":"ready","protocol":1,"provider":"CPUExecutionProvider","models":["ghostmi"],"source":"alsa_input.pci-…"}
+{"event":"ready","protocol":1,"version":"0.6.0","builtins":["alexa","hey_jarvis",…]}
+{"event":"armed","models":["ghostmi"]}
 {"event":"score","model":"ghostmi","score":0.41}
 {"event":"wake","model":"ghostmi","score":0.83}
 {"event":"utterance","wav":"/tmp/omikomorebi-ab12.wav","speech_ms":1900,"total_ms":3100}
 {"event":"empty"}
 {"event":"paused","reason":"tts"}
-{"event":"error","stage":"capture","error":"pw-record exited 1"}
-{"event":"pong"}
+{"event":"error","op":"capture","error":"capture ended: …"}
+{"event":"health"}
 ```
 
 Rules:
@@ -174,10 +180,23 @@ On `wake` (worker-side, same stream):
 4. If no speech ever opened (a false accept on a cough), emit `empty`, drop
    the buffer, stay armed.
 
-Daemon side: `state listening` at `wake` (immediate visual feedback, plus
-the optional `wake 1` push the overlay can turn into an ear flick), then
-`transcribing` → `ear.transcribe(wav, language)` → `ask(text)` with the same
-noise filter as Always listen. The temp WAV is unlinked in `finally`.
+Daemon side: `begin_wake_turn()` sets `state listening` (immediate visual
+feedback) and holds the busy slot; the daemon answers `accept`, and the worker
+captures. On the WAV: `transcribing` → `ear.transcribe(wav, language)` → the
+same noise filter as Always listen → a leading wake word stripped →
+`ask(text)`. `omikomorebi: wake heard '<text>'` makes the turn verifiable from
+the journal. The temp WAV is unlinked in `finally`, the slot is released, and
+`empty` frees it too.
+
+After emitting `wake` the worker waits up to 600 ms for `accept`/`drop`; a
+dropped wake discards its audio and keeps listening. That is what keeps a
+busy companion from capturing a command it will refuse.
+
+**Feature-window hygiene.** Inference is skipped while paused and while a
+command is being captured, so the model's 16-frame window must be reset
+afterwards (`Model.reset()`) — otherwise the next frame still contains the
+old audio and re-fires the wake. The reset (and the verdict handshake) is why
+the ear no longer loops on a stale detection.
 
 The utterance audio is **not** forwarded over the socket; the file path is
 the hand-off, which keeps the protocol small and lets `voxtype transcribe`

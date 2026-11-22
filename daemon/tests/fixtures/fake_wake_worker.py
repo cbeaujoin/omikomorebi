@@ -55,6 +55,8 @@ def main(argv: list[str]) -> int:
                 )
                 break
             continue
+        if op in ("accept", "drop"):
+            continue
         if op in ("pause", "resume"):
             emit(
                 {

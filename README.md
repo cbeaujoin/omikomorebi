@@ -102,8 +102,9 @@ the stored style is kept for the next character.
   default; `omikomorebi-ctl wake on` arms it and `wake test` shows the live
   scores. The setup downloads the built-in models (`alexa`, `hey_jarvis`, …);
   `config set wakeword '{"model":"alexa"}'` picks one until the custom
-  "Ghostmi" model exists. Nothing captures the mic while it is off, muted, or
-  asleep.
+  "Ghostmi" model exists. A wake runs the same turn as a manual listen:
+  utterance → voxtype → agent → bubble and speech. Nothing captures the mic
+  while it is off, muted, or asleep, and the ear is paused while Omi speaks.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
