@@ -151,11 +151,17 @@ Guards reuse what exists: `effective_muted()["listen"]`, `state == "idle"`,
 `sleep` holder on `listen` **and** `voice`, so a sleeping Omi cannot be
 woken by a false accept.
 
-**Always-listen vs wake word.** Both may be enabled, but at most one capture
-loop runs: the wake worker is the ear whenever `wakeword.enabled` is true,
-and `always_allowed()` gains `and not wakeword_armed()` so the daemon's
-own VAD stream stands down. Turning wake off in Settings hands the mic back
-to Always listen on the next 0.6 s poll — no restart.
+**Always-listen vs wake word.** They are two listening modes, not two
+switches: both use the same microphone and only one capture loop runs. The
+settings card offers one choice — *off*, *wake word*, *always listen* — and
+picking one turns the other off. The daemon enforces the same rule for a
+hand-edited config: the wake worker is the ear whenever `wakeword.enabled` is
+true, and `always_allowed()` requires `not wake.armed()`, so the daemon's own
+VAD stream stands down the moment the ear arms. The one case where both
+settings may be true is **fallback**: when the wake word cannot arm (no model
+installed, the worker backing off after a crash) `armed()` is false and
+Always listen takes the microphone on the next 0.6 s poll — and hands it back
+when the ear returns. Turning either off hands the mic back without a restart.
 
 ## 5. Echo / self-trigger guard
 

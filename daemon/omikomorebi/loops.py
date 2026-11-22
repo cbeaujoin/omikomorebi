@@ -116,6 +116,14 @@ def always_allowed(daemon) -> bool:
         and not muted
         and not daemon._always_busy
         and daemon.state == "idle"
+        # Panels open the same way for the wake ear: you are reading the card
+        # or the chat, not talking to the character.
+        and not daemon.panel_open
+        # One capture loop, one microphone: while the wake ear is armed it
+        # owns the stream. When it cannot arm (no model, a worker backing
+        # off) this falls back to continuous listening, which is the only
+        # reason both settings may ever be true at once.
+        and not daemon.wake.armed()
     )
 
 

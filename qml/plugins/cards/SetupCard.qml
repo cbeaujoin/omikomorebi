@@ -123,6 +123,8 @@ Item {
     // One patch: the daemon arms with the right model on the first try.
     var patch = root.nested("wakeword.enabled", true)
     if (!keep) patch.wakeword.model = String(choices[0].id)
+    // One microphone, one mode: arming the ear turns Always listen off.
+    patch.listen = {always: false}
     root.patch(patch)
   }
 
@@ -660,13 +662,16 @@ Item {
           Btn {
             label: "on"
             active: root.cfg("listen.always", false) === true
-            onClicked: root.patch(root.nested("listen.always", true))
+            onClicked: root.patch({"listen": {"always": true},
+                                   "wakeword": {"enabled": false}})
           }
         }
         Help {
           text: "On keeps the microphone open while I'm idle: a local VAD "
                 + "detects phrases and voxtype transcribes them locally. Off by "
-                + "default; you can still hold the microphone button."
+                + "default; you can still hold the microphone button. The wake "
+                + "word and this mode share the microphone, so turning one on "
+                + "turns the other off."
         }
       }
 

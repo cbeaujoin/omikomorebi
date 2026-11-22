@@ -3,6 +3,33 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.25.1 — 2026-11-22
+
+One microphone, one listening mode.
+
+- **Fixed:** the documented rule "at most one capture loop runs" was never
+  implemented — with `listen.always` and `wakeword.enabled` both true, the
+  daemon's VAD stream and the wake worker captured the same device at once.
+  Any phrase became a turn through Always listen (so the name was never
+  needed), CPU was spent twice, and the always-listen transcript could keep
+  the wake word. `always_allowed()` now requires `not wake.armed()`: the wake
+  ear owns the stream while it is armed. The one case where both settings
+  still make sense is fallback — a missing model or a worker backing off
+  leaves `armed()` false, so Always listen covers the gap and hands the mic
+  back when the ear returns. Two tests cover both directions. The loop also
+  takes the wake ear's other guards: an open panel pauses it like the ear
+  (you are reading the card, not talking to Omi).
+- Settings › Voice merges the two sections into **Hands-free listening**:
+  *off* / *wake word* / *always listen* as one choice, with the model,
+  threshold, trailing silence, test and armed status shown only in wake mode.
+  The card keeps no place where both can be lit; the daemon rule still backs
+  a hand-edited config. The first-run wizard follows the same rule (arming
+  the wake word turns Always listen off and vice versa), and the search index
+  entry becomes `sec-listening`, still answering `wake word` and
+  `always listen`.
+
+Tests: 440.
+
 ## 0.25.0 — 2026-11-22
 
 The custom wake word has a trainer, and Ghostmi is real.

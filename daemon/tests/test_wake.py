@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from omikomorebi import config
+from omikomorebi import config, loops
 from omikomorebi.server import Daemon
 from omikomorebi.voice import paths
 from omikomorebi.voice.wake import Wake
@@ -117,6 +117,44 @@ def test_enabling_arms_and_disabling_releases_the_mic(daemon, capsys):
     assert daemon.wake.armed() is False
     assert daemon.wake.status()["running"] is False
     assert "wake 0" in daemon.pushes
+
+
+def test_always_listen_stands_down_while_the_wake_word_is_armed(daemon):
+    # Both may be true in the file, but only one capture loop runs.
+    install_fake()
+    config.update({"listen": {"always": True}})
+    enable()
+    daemon.wake.tick(wait=2.0)
+    assert daemon.wake.armed() is True
+    assert loops.always_allowed(daemon) is False
+
+    # Turning the wake word off hands the microphone back on the next poll.
+    config.update({"wakeword": {"enabled": False}})
+    daemon.wake.tick()
+    assert daemon.wake.armed() is False
+    assert loops.always_allowed(daemon) is True
+
+
+def test_always_listen_covers_a_wake_word_that_cannot_arm(daemon):
+    # The fallback is the one case where both settings make sense: the ear is
+    # wanted but has no model to run, so continuous listening takes over.
+    install_fake()
+    config.update({"listen": {"always": True}})
+    enable("missing")
+    daemon.wake.tick()
+    assert daemon.wake.armed() is False
+    assert loops.always_allowed(daemon) is True
+
+
+def test_always_listen_pauses_while_a_panel_is_open(daemon):
+    # Same policy as the wake ear: reading the card is not talking to Omi.
+    install_fake()
+    config.update({"listen": {"always": True}})
+    assert loops.always_allowed(daemon) is True
+    daemon.set_panel("settings", True)
+    assert loops.always_allowed(daemon) is False
+    daemon.set_panel("settings", False)
+    assert loops.always_allowed(daemon) is True
 
 
 def test_a_muted_ear_is_not_armed(daemon):

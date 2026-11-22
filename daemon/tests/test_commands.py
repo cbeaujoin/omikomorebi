@@ -767,6 +767,25 @@ def test_config_replies_carry_the_wake_state(d, sandbox):
     assert isinstance(reply["wake_models"], list)
 
 
+def test_a_listening_mode_patch_switches_both_keys(d, sandbox):
+    # The card sends one patch with both keys: picking a mode turns the other
+    # off, and the rest of `listen` survives the merge.
+    reply = call(d, {"cmd": "config set", "patch": {
+        "listen": {"always": True}, "wakeword": {"enabled": False}}})
+    assert reply["ok"] is True
+    cfg = config.config()
+    assert cfg["listen"]["always"] is True
+    assert cfg["listen"]["seconds"] == 4.0
+    assert cfg["wakeword"]["enabled"] is False
+
+    call(d, {"cmd": "config set", "patch": {
+        "listen": {"always": False}, "wakeword": {"enabled": True}}})
+    cfg = config.config()
+    assert cfg["listen"]["always"] is False
+    assert cfg["listen"]["seconds"] == 4.0
+    assert cfg["wakeword"]["enabled"] is True
+
+
 def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
     from omikomorebi.voice import wake as wake_module
 

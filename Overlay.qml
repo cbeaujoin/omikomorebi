@@ -884,6 +884,7 @@ Item {
     const cfg = client.settings || ({})
     const voiceOn = cfg["tts"] !== "off"
     const listening = (cfg["listen"] || ({}))["always"] === true
+                      || (cfg["wakeword"] || ({}))["enabled"] === true
     const rows = [
       {label: "Chat", hint: "agent", action: "chat"},
       {label: "Explain selection", hint: "agent", action: "explainSelection"},

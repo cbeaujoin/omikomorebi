@@ -99,8 +99,10 @@ the stored style is kept for the next character.
   Kokoro-ONNX, a worker with a 326 MB model and 54 voices
   (`omikomorebi-wire voice setup`).
 - **Optional hands-free wake word:** openWakeWord in its own worker, off by
-  default; `omikomorebi-ctl wake on` arms it and `wake test` shows the live
-  scores. The setup downloads the built-in models (`alexa`, `hey_jarvis`, …).
+  default; *Settings › Voice › Hands-free listening* picks *wake word* or
+  *always listen* (one at a time — they share the microphone), and
+  `omikomorebi-ctl wake on` / `wake test` arm it and show the live scores. The
+  setup downloads the built-in models (`alexa`, `hey_jarvis`, …).
   A custom "Ghostmi" model can be trained locally with `mise run wakeword`
   and installed with `omikomorebi-wire wakeword install <dir>`; its recall,
   false-accept rate and threshold are in
@@ -188,7 +190,7 @@ The short version is printed at the bottom of Settings:
 | Explain selection | agent | Asks the agent about the text you highlighted (primary selection). |
 | Summarize selection | agent | The same, asking for a few sentences instead. |
 | Unmute / Mute voice | voice | The standing voice mute. Only shown when a TTS provider is on. |
-| Unmute / Mute listening | voice | The standing listening mute. Only shown when Always listen is on. |
+| Unmute / Mute listening | voice | The standing listening mute for both hands-free modes. Only shown when one of them is on. |
 | Sleep / Wake up | | Closes the ears and the mouth; wakes it. |
 | Hide | | Hides the overlay (the daemon keeps running). |
 | Settings… | | Opens the settings card. |
@@ -196,7 +198,7 @@ The short version is printed at the bottom of Settings:
 | Quit | | Stops the daemon to free it; summoning starts it again. |
 
 The tag on the right names the group (`agent`, `voice`). With voice off and
-Always listen off, both mute rows are hidden.
+no hands-free mode on, both mute rows are hidden.
 
 ### The bar widget
 
@@ -321,7 +323,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; **Wake word** (on/off, model, threshold, trailing silence, test, armed/unavailable status); TTS provider (off/piper/kokoro, test, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Hands-free listening** (off / wake word / always listen, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, test, armed/unavailable status); TTS provider (off/piper/kokoro, test, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
@@ -646,7 +648,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
 | `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` gates the first-run wizard. The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
 | `avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
-| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, and no phrase is in flight. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
+| `loops.py` | The four background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, no phrase is in flight, no panel is open, and the wake ear is not armed (one capture loop, one microphone). `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
 | `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
