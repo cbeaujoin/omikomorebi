@@ -3,6 +3,39 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.25.0 — 2026-11-22
+
+The custom wake word has a trainer, and Ghostmi is real.
+
+- `tools/wakeword/` trains one openWakeWord head end to end: piper renders six
+  spellings of "ghostmi" across six voices and 3×3 rate/tempo variants, adds
+  15 near-misses and 35 ordinary-phrase distractors, augments with 30 MIT
+  room impulse responses, gain, noise and shifts, and trains a 16×96 → 128 →
+  128 → 1 head over the frozen embedding backbone. Negatives are mined hard
+  every 1,000 steps and trained through a short trailing pause; positives stay
+  at the phrase end. The pipeline reproduces the data from `pin.json`, keeps
+  its work under `$WAKEWORD_DIR`, and never installs torch into the runtime
+  venv.
+- `mise run wakeword-setup` creates the Python 3.12 training venv;
+  `mise run wakeword` runs generate → features → train → export → evaluate →
+  runtime check. `bin/omikomorebi-wire wakeword install <dir>` copies
+  `model.onnx` + `meta.json` into the voice data dir (validating the id), and
+  `wakeword list` prints threshold, recall and FA/hour for what is installed.
+  The daemon already lists custom models before the built-ins.
+- `docs/wakeword-ghostmi-metrics.md` records the shipped model: threshold
+  **0.60**, 93.6 % held-out window recall, zero false-accept events in 2.14 h
+  of background, 0.04 % adversarial windows, all 65 held-out clips detected and
+  none of the 300 near-miss/distractor clips above threshold through
+  openWakeWord's own `Model.predict`. The measured model is a local artefact
+  (ACAV100M features are CC-BY-NC-SA-4.0) and is not committed.
+- `docs/wakeword-openwakeword.md` §8 is the as-built method; `THIRD_PARTY.md`
+  already lists the engine, backbone and training data.
+- Fixes: `Overlay.qml` passes the pushed `wakeTest` summary to the settings
+  card, and the card's test button is a `wakeTestRequested` signal — the old
+  `wakeTest` signal shared its name with the `wakeTest` property.
+
+Tests: 436.
+
 ## 0.24.5 — 2026-11-23
 
 Closing the voice-v2 loose ends.

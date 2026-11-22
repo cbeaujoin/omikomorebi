@@ -168,10 +168,11 @@ directly (still a pure view).
 | `daemon/omikomorebi/voice/wake.py` | model listing from `wakewords/*/meta.json` |
 | `THIRD_PARTY.md` | openWakeWord, the embedding/mel models, the ACAV100M/RIR datasets, piper voices |
 
-Tests: `tools/wakeword` has its own smoke test (a 200-step run on a
-fixture) excluded from `check`; the runtime side tests model discovery and
-`meta.json` parsing with a fixture model **path** (never loading ONNX in the
-daemon tests).
+Tests: the runtime side tests model discovery and `meta.json` parsing with
+a fixture model **path**, and `test_wire.py` covers `wakeword install`
+(copy, id validation, missing meta) without loading ONNX. The training
+pipeline itself is exercised by `mise run wakeword` and is deliberately not
+part of `check` (it downloads ~1 GB and needs torch).
 
 Acceptance: the Ghostmi model passes the Stage 4 gate, installs with one
 command, and is selectable in the card; the metrics are committed in
@@ -194,7 +195,7 @@ worker, disk, and the guard test timings.
 | 3 — wake worker + IPC | done (the turn is phase 4) | 0.21.0 |
 | 4 — trigger loop + echo guard | done | 0.22.0 |
 | 5 — settings card and wizard | done | 0.23.0 |
-| 6 — custom wake-word training | not started | — |
+| 6 — custom wake-word training | done | 0.25.0 (`docs/wakeword-ghostmi-metrics.md`) |
 | 7 — release polish | done with each phase (0.24.4) | — |
 
 ## 4. Test plan

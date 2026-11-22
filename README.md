@@ -100,11 +100,14 @@ the stored style is kept for the next character.
   (`omikomorebi-wire voice setup`).
 - **Optional hands-free wake word:** openWakeWord in its own worker, off by
   default; `omikomorebi-ctl wake on` arms it and `wake test` shows the live
-  scores. The setup downloads the built-in models (`alexa`, `hey_jarvis`, …);
-  `config set wakeword '{"model":"alexa"}'` picks one until the custom
-  "Ghostmi" model exists. A wake runs the same turn as a manual listen:
-  utterance → voxtype → agent → bubble and speech. Nothing captures the mic
-  while it is off, muted, or asleep, and the ear is paused while Omi speaks.
+  scores. The setup downloads the built-in models (`alexa`, `hey_jarvis`, …).
+  A custom "Ghostmi" model can be trained locally with `mise run wakeword`
+  and installed with `omikomorebi-wire wakeword install <dir>`; its recall,
+  false-accept rate and threshold are in
+  `docs/wakeword-ghostmi-metrics.md`. A wake runs the same turn as a manual
+  listen: utterance → voxtype → agent → bubble and speech. Nothing captures
+  the mic while it is off, muted, or asleep, and the ear is paused while Omi
+  speaks.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -778,12 +781,14 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── kokoro_worker.py        # the ONNX worker (runs in the 3.13 venv)
 │   │   ├── wake_worker.py          # openWakeWord + capture (same venv)
 │   │   └── requirements-runtime.in # the worker toolchain, pinned by wire voice setup
+│   ├── wakeword/                   # the Ghostmi trainer: generate → features → train → export → evaluate
 │   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/
 │   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
 │   ├── voxtype.md                  # STT: capture → VAD → transcription
 │   ├── voice-pipeline-architecture.md   # design: wake → STT → agent → TTS
 │   ├── wakeword-openwakeword.md         # design: wake word + custom model training
+│   ├── wakeword-ghostmi-metrics.md      # measured DET, threshold, runtime checks
 │   ├── tts-kokoro-onnx.md              # provider seam + Kokoro-ONNX (shipped)
 │   ├── voice-v2-implementation-plan.md # phases, tests, acceptance
 │   └── voice-v2-measurements.md        # measured latency, RSS, disk
@@ -812,7 +817,9 @@ so the venv holds just the dev toolchain.
 `mise run check` runs everything: the test suite, the marketplace gate
 (`omarchy plugin validate` plus Qt 6's `qmllint` over every QML file and the
 JS libraries), and the avatar checks (the generated data, every pack's
-structure, the official Omi conformance, and the Ghostmi conformance). See
+structure, the official Omi conformance, and the Ghostmi conformance).
+`mise run wakeword` is separate on purpose: it creates a 3.12 torch venv,
+downloads ~1 GB of training data and takes about half an hour on CPU. See
 [AGENTS.md](AGENTS.md) for the full development loop.
 
 ## Security and privacy

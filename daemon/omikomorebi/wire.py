@@ -628,6 +628,49 @@ def status() -> dict:
     }
 
 
+def wakeword_install(source: str) -> int:
+    """Install a trained model folder (`model.onnx` + `meta.json`)."""
+    folder = Path(source).expanduser()
+    model = folder / "model.onnx"
+    meta_path = folder / "meta.json"
+    if not model.is_file() or not meta_path.is_file():
+        return _report([f"{folder} needs model.onnx and meta.json"])
+    try:
+        meta = json.loads(meta_path.read_text())
+    except ValueError as error:
+        return _report([f"{meta_path}: {error}"])
+    ident = str(meta.get("id") or "").strip()
+    if not ident or "/" in ident or ident.startswith("."):
+        return _report([f"{meta_path}: no usable id"])
+    target = voice_root() / "wakewords" / ident
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(model, target / "model.onnx")
+    shutil.copyfile(meta_path, target / "meta.json")
+    print(
+        f"omikomorebi-wire: installed {ident} in {target} "
+        f"(threshold {meta.get('recommended_threshold', '?')})",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def wakeword_list() -> int:
+    root = voice_root() / "wakewords"
+    for meta_path in sorted(root.glob("*/meta.json")):
+        try:
+            meta = json.loads(meta_path.read_text())
+        except ValueError:
+            continue
+        metrics = (meta.get("metrics") or {})
+        print(
+            f"{meta_path.parent.name:12} {str(meta.get('label') or ''):12} "
+            f"threshold={meta.get('recommended_threshold', '?')} "
+            f"recall={metrics.get('recall', '?')} "
+            f"fa/h={metrics.get('fa_per_hour', '?')}"
+        )
+    return 0
+
+
 def _report(problems: list[str]) -> int:
     for problem in problems:
         print(f"omikomorebi-wire: {problem}", file=sys.stderr)
@@ -733,8 +776,22 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if command == "wakeword":
+        action = args[1] if len(args) > 1 else "list"
+        if action == "install":
+            if len(args) < 3:
+                print("usage: omikomorebi-wire wakeword install <dir>", file=sys.stderr)
+                return 2
+            return wakeword_install(args[2])
+        if action == "list":
+            return wakeword_list()
+        print(
+            "usage: omikomorebi-wire wakeword [install <dir>|list]",
+            file=sys.stderr,
+        )
+        return 2
     print(
-        "usage: omikomorebi-wire [auto|on|off|status [--json]|voice ...]",
+        "usage: omikomorebi-wire [auto|on|off|status [--json]|voice ...|wakeword ...]",
         file=sys.stderr,
     )
     return 2

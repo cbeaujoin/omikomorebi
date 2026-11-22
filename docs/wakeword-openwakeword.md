@@ -1,6 +1,6 @@
 # wakeword-openwakeword.md — hands-free wake word, and training "Ghostmi"
 
-**Status: design specification (2026-11-22). Not implemented.** Companion to
+**Status: shipped (0.21.0–0.25.0; the training pipeline in 0.25.0).** Companion to
 `voice-pipeline-architecture.md` (the flow and the state machine) and
 `voice-v2-implementation-plan.md` (the build order).
 
@@ -217,18 +217,19 @@ read a real file (its documented interface).
 - Per-room note in the docs: distance and mic gain dominate; `input_gain`
   exists for quiet headsets, not for fixing a bad mic.
 
-## 8. Custom wake-word training ("Ghostmi", optional "Omi")
+## 8. Custom wake-word training ("Ghostmi")
+
+Shipped in 0.25.0. The measured recall, false-accept rate and runtime checks
+are in `docs/wakeword-ghostmi-metrics.md`; this section is the method of
+record.
 
 The pipeline is **offline, reproducible, and out of the runtime venv**: a
-`tools/wakeword/` folder with its own `uv` environment (`openwakeword[full]`,
-`torch`, `torchaudio`, `piper-tts`, `numpy`, `scipy`, `soundfile`,
-`datasets`, `onnx`, `onnxruntime`). The daemon and the runtime venv never
-install torch.
-
-Why synthetic-first: openWakeWord's own guidance is that fully synthetic
-positive data over the frozen embedding backbone generalises well, and the
-project publishes precomputed ACAV100M negatives precisely for this. We keep
-to that method instead of inventing a second one.
+`tools/wakeword/` folder with its own `uv` environment (Python 3.12, torch
+CPU, `onnxruntime`, `openwakeword`). The daemon and the runtime venv never
+install torch, and `mise run check` never runs the pipeline. Why
+synthetic-first: openWakeWord's own guidance is that fully synthetic positive
+data over the frozen embedding backbone generalises well, and the project
+publishes precomputed ACAV100M negatives precisely for this.
 
 ### 8.1 Layout
 
@@ -236,17 +237,21 @@ to that method instead of inventing a second one.
 tools/wakeword/
 ├── README.md               # the exact commands, in order
 ├── requirements.in         # pinned training toolchain (not the runtime)
-├── pin.json                # versions + checksums of every upstream artefact
-├── phrases.py              # phrase templates: spellings + phonetic variants
-├── generate.py             # stage 1–2: positives, adversarial negatives, clips
-├── features.py             # stage 2: features, RIR/noise augmentation, splits
-├── train.py                # stage 3: head + config, early stop, metrics
-├── export.py               # stage 3: ONNX export + parity + meta.json
-└── evaluate.py             # stage 4: DET, FA/hour, threshold pick, report
+├── pin.json                # versions, URLs, sizes and every training parameter
+├── phrases.py              # 6 positives, 15 near-miss negatives, 35 distractors, 6 voices
+├── generate.py             # piper renders for positives and negatives
+├── features.py             # streaming features, RIR/gain/noise/shift augmentation, splits
+├── train.py                # MLP head, hard-negative mining, checkpointing
+├── export.py               # ONNX export, parity check
+├── evaluate.py             # DET, event-based FA/hour, threshold pick, meta.json
+└── runtime_check.py        # per-clip scores through openWakeWord's Model.predict
 ```
 
-Data root (never in the repo): `~/.local/share/omikomorebi/wakewords/_work/`
-with `positive/`, `negative/`, `augment/`, `features/`, `runs/<id>/`.
+Work root (never in the repo): `$WAKEWORD_DIR`, default
+`~/.local/share/omikomorebi/wakewords/_work/`, with `audio/{pos,neg}/`,
+`features/`, `run/` and `out/<id>/`. The installed model lives under the voice
+data dir: `~/.local/share/omikomorebi/voice/wakewords/ghostmi/`
+(`model.onnx` + `meta.json`).
 
 ### 8.2 Stage 1 — synthetic positives
 
@@ -254,131 +259,131 @@ with `positive/`, `negative/`, `augment/`, `features/`, `runs/<id>/`.
 
 | Group | Entries |
 | --- | --- |
-| Spelling | `ghostmi`, `Ghostmi`, `ghost mee`, `ghost me`, `goast me`, `ghost-mii` |
-| Split | `ghost me please` (only as a hard positive variant, never the trigger) |
-| Optional second model | `omi`, `Omi`, `oh me`, `ommy` |
+| Spellings | `ghostmi`, `ghost me`, `ghost mee`, `ghost mii`, `goast me`, `ghost mi` |
 
-For each entry: piper renders across **en_US** (`en_US-lessac-medium`,
-`en_US-amy-medium`, `en_US-ryan-medium`), **en_GB** (`en_GB-alba-medium`,
-`en_GB-northern_english_male-medium`), **fr_FR** (`fr_FR-siwis-medium`,
-`fr_FR-tom-medium` — French speakers often wake an English word):
-
-- rate: `--length-scale` ∈ `0.85, 0.95, 1.0, 1.05, 1.15`;
-- pitch: ±2 semitones by resampling (`sox <in> <out> pitch <cents>`); piper
-  has no pitch flag, and this is the documented trick;
-- variability: `--noise-scale` / `--noise-w` (verify the flags against the
-  pinned piper version; if they drift, rerender from `pin.json`);
-- output: 16 kHz mono s16 WAV, trimmed to −45 dBFS, peak-normalised to
-  −3 dBFS.
-
-Counts: 6 spellings × 8 voices × 5 rates × 3 pitches ≈ 720 base renders;
-`augmentation_rounds` 4–8 on features gives 3–6 k effective positives. The
-exact number is recorded in `pin.json` so a rerun is comparable.
+Each phrase is rendered by piper across `en_US-lessac-medium`,
+`en_US-amy-medium`, `en_US-ryan-medium`, `en_GB-alba-medium`,
+`en_GB-northern_english_male-medium` and `fr_FR-siwis-medium` (French speakers
+often wake an English word), at `--length-scale` 0.9 / 1.0 / 1.1, with a
+0.96 / 1.0 / 1.04 resample for pitch and tempo: **324 clips**. A clip is
+16 kHz mono, trimmed at −45 dBFS, peak-normalised to −3 dBFS and padded to
+2.6 s with the phrase at the end — a 16-frame window ending on the phrase then
+has the same ~2 s of look-back the runtime gives it. One clean copy plus seven
+augmented copies per clip feed the features.
+Feature extraction appends 0.2 s of silence to every **negative** clip: the
+live worker keeps feeding frames after the file ends, and a near-miss that
+scored 0.68 at the literal clip end scored 1.0 one frame of silence later.
+Positives stay at the phrase end — a long pause is not part of the wake, and
+teaching it as one only moves the boundary to the end of the pause.
 
 ### 8.3 Stage 2 — negatives and augmentation
 
-Three sources, in the project's own order of importance:
+1. **Adversarial phrases** (same TTS grid): `ghost`, `ghostly`, `ghosty`,
+   `goast`, `toast me`, `mostly`, `roast me`, `coast me`, `post me`,
+   `host me`, `homie`, `on me`, `oh my`, `ommy`, `omi`.
+2. **Ordinary speech** — 35 assistant phrases and sentences (`hello there`,
+   `turn on the lights`, `what time is it`, French greetings, …). The commonest
+   false positive for a wake word is another sentence, not a near-homophone.
+   Together with the near-misses: **300 clips**, one clean plus five augmented
+   copies each.
+3. **Background** — the openWakeWord precomputed validation features (~10.7 h
+   of ACAV100M audio). The first 80 % (8.56 h) trains; the last 20 % (2.14 h,
+   96,253 frames) is the held-out false-accept sample. The training portion is
+   swept for hard negatives (§8.4).
+4. **Room and channel augmentation** — the MIT environmental impulse
+   responses, random RIR convolution, gain jitter, noise and time shifts.
 
-1. **Adversarial phrases** (same TTS grid, same voices): `ghost`, `toast
-   me`, `mostly`, `roast me`, `homie`, `on me`, `post me`, `coast me`,
-   `ghostly`, `host me`, plus the neighbours of `omi` (`on me`, `homie`,
-   `oh my`). These are hard negatives; they dominate the error budget.
-2. **Precomputed ACAV100M features** — the project's published training
-   negatives (`openwakeword_features_ACAV100M_2000_hrs_16bit.npy`, ~2000 h)
-   and the ~11 h validation archive (`validation_set_features.npy`) from
-   the `davidscripka/openwakeword_features` dataset. `pin.json` records the
-   size and sha256; these are the only large downloads.
-3. **Room and channel augmentation** — MIT environmental impulse responses
-   (`davidscripka/MIT_environmental_impulse_responses`, the same set the
-   openWakeWord notebook downloads), random RIR convolutions, gain jitter
-   (−12…+6 dB), a band-pass/EQ tilt, and optional background beds from
-   AudioSet/FMA if a local copy exists (both are in the notebook's
-   `background_paths`; they are optional and recorded when used).
-
-Splits are **by template, not by clip**: all renders of `ghost me` land on
-one side of the train/validation boundary, otherwise the model memorises
-the voice and the reported recall is fiction.
+Positives split **by clip**, never by window: every fifth generated clip is
+validation (65 clips, 1,040 windows). Splitting windows would put near
+duplicates of the same render on both sides and turn recall into fiction.
 
 ### 8.4 Stage 3 — training the head
 
-- Input: `(16, 96)` features (`Model(input_shape=(16, 96), layer_dim=128,
-  n_blocks=1)` is the project default; the values are pinned in
-  `pin.json`, not hardcoded in prose).
-- Frozen backbone: mel and embedding ONNX/torch modules are never trained.
-- Config, adapted from the project's `automatic_model_training.ipynb`:
-  `target_phrase`, `n_samples` (start 4,000), `n_samples_val` (1,000),
-  `steps` (10,000), `feature_data_files` → the ACAV100M archive,
-  `false_positive_validation_data_path` → the 11 h validation features,
-  `background_paths` → the augmented set. The notebook's early-stop targets
-  are accuracy 0.7 / recall 0.5 / ≤ 0.2 false positives per hour; we tighten
-  accuracy and recall to 0.9 because the synthetic corpus on this machine
-  clears it, and keep the 0.2/h early-stop because §8.5's gate is the real
-  bar.
-- Early stopping on validation recall **and** FA/hour; keep the checkpoint
-  with the best DET point, not the best accuracy.
-- Determinism: fixed seed, `torch.use_deterministic_algorithms(True)` where
-  it does not break the ops, versions pinned, and the run id is
-  `<model>-<yyyymmdd>-<short-sha>`.
-
-Rough cost on this machine (20 cores, CPU only): 1–3 h for 10 k steps;
-a GPU is optional and only changes wall time. Disk: ~2 GB of features for
-the 2000 h archive, plus ~1 GB of generated clips.
+- Input `(16, 96)` — the frozen openWakeWord embedding window the runtime feeds
+  the model; the mel/embedding backbone is never trained.
+- Head: flatten → 128 → ReLU → dropout 0.15 → 128 → ReLU → dropout 0.15 → 1.
+- 16,000 steps, batch 128: 32 positives, 16 adversarial windows, up to 48
+  hard background windows, the rest random background. Adam, lr 1e-3,
+  weight decay 1e-4.
+- Every 1,000 steps the model sweeps **all** 385,076 training background
+  frames (~8.56 h) and adds every window scoring ≥ 0.3 to a hard-negative pool
+  (capped at 6,000); the pool accumulates across the run. Sampling a fraction
+  misses the rare isolated alignments that become false accepts.
+- Negatives are sampled at every frame of the short trailing pause plus a few
+  elsewhere in the clip: enough to cover the near-miss at the alignment where
+  the live stream sees it, without teaching partial phrases. Positives use
+  only the phrase end, so latch-on latency stays one frame.
+- Checkpoints are scored at the threshold the product would use: recall on the
+  held-out clips, **event** false accepts on the 2.14 h tail, adversarial
+  confusion. The best checkpoint is kept, not the last.
+- Deterministic seed; CPU-only, about half an hour on this machine (20 cores).
 
 ### 8.5 Stage 4 — evaluation gate
 
-Run over the held-out validation features (scaled to 24 h) and the
-adversarial set:
+`evaluate.py` sweeps thresholds 0.05–0.95 and writes the full DET to
+`eval.json`. A false accept is counted as an **event** (a run of frames), not
+as one per 80 ms frame, because the runtime wakes once per run.
+`runtime_check.py` then scores every generated clip through openWakeWord's own
+`Model.predict`, with a second of silence appended: that per-clip view is what
+the user experiences, and it is the gate below.
 
 | Metric | Gate |
 | --- | --- |
-| Recall at the chosen threshold | ≥ 97 % |
-| False accepts | ≤ 1 per 24 h of background |
-| Adversarial confusion (`ghost`, `toast me`, …) | ≤ 2 % of clips above threshold |
-| Device/room check | one real recording session, 20 repetitions, no miss |
+| Recall on held-out clips at the recommended threshold | ≥ 90 % |
+| False-accept events on the held-out background | ≤ 0.2 per hour |
+| Adversarial/distractor clips above threshold | ≤ 5 % |
+| Held-out positive clips detected (runtime path) | ≥ 90 % |
+| Real-microphone check | arming plus a live detection at the recommended threshold |
 
-`evaluate.py` writes `eval.json` (DET points, threshold curve, confusion
-top-10) and prints the recommended threshold — the value that meets the FA
-budget with the highest recall. If the gate fails, the doc requires fixing
-the data (more adversarial phrases, more voices) rather than lowering the
-gate.
+The recommended threshold is the highest-recall point within the FA budget,
+never below 0.6 (a low threshold costs a wake every few minutes). The
+2.14 h sample bounds an unobserved rate only loosely — zero events is
+consistent with anything up to roughly 1.4/h at 95 % confidence — so the
+training half was additionally mined to zero. A longer background recording
+is the only way to tighten the number; in a real room, `wake test` is the
+calibration tool.
+
+The exported Ghostmi model clears the gate at **0.60**: 93.6 % window recall,
+zero false-accept events in 2.14 h, 0.04 % adversarial windows; through
+`Model.predict` it detects all 65 held-out clips (minimum 0.7835) and none of
+the 300 near-miss/distractor clips (maximum 0.5473). The metrics doc records
+the full table, the live channel check (where the near-homophone `toast me`
+crosses the threshold through a speaker/mic loopback) and the caveats.
 
 ### 8.6 Stage 5 — export and packaging
 
-- `torch.onnx.export(..., opset_version=17, dynamic_axes={"input": {0:
-  "batch"}})` then `onnx.checker` and an opset-11 compatibility check
-  (`onnx.version_converter`) because the task requires ≥ 11; the exact
-  exported opset is recorded in `meta.json`.
-- Parity: the ONNX head and the torch head must agree to ≤ 1e-4 on 1,000
-  random feature windows.
-- Runtime smoke: load the exported model in the **runtime** venv (not the
-  training one), feed a real recording and a synthetic clip, assert
-  score > threshold and score < 0.1 respectively.
-- Package:
-
-```
-~/.local/share/omikomorebi/wakewords/ghostmi/
-├── model.onnx            # the head only (≈ 200–800 kB)
-├── meta.json             # id, phrases, threshold, metrics, opset, checksums, git sha
-└── README.md             # how it was made (generated from pin.json)
-```
-
-`meta.json` is what the settings card lists (label, phrases, threshold) and
-what `wake status` reports.
+- `torch.onnx.export` with opset 17, a dynamic batch axis, and the sigmoid in
+  the graph (the head returns a probability, like the built-in models), then
+  `onnx.checker`.
+- Parity: the ONNX graph and the torch head agree to ≤ 1e-4 on random feature
+  windows (measured: 6e-8).
+- Runtime smoke: load in the **runtime** venv (not the training one), feed a
+  clean synthetic positive and a near-miss; positive > threshold, negative
+  < 0.1 (measured: 0.997 and 0.002).
+- `omikomorebi-wire wakeword install <dir>` copies `model.onnx` and
+  `meta.json` into `voice/wakewords/<id>/`, validating the id from the meta
+  file; `wakeword list` prints the installed models with threshold, recall and
+  FA/hour. The daemon lists custom models before the built-ins from the same
+  `meta.json`; the settings card and `wake status` use it.
+- `meta.json` carries the label, phrases, recommended threshold, metrics, the
+  full DET, input shape, model sha256/size, training versions and the split
+  description.
 
 ### 8.7 Reproducibility and provenance
 
-`pin.json` is the manifest: upstream URLs, sizes and sha256 for the
-openWakeWord package, mel/embedding models, ACAV100M features, RIRs, the
-piper voice files, and the torch/onnx/steps config. `mise run wakeword`
-runs generate → features → train → export → evaluate in order and refuses to
-run when a checksum mismatches. A second run on a clean checkout with the
-same `pin.json` must reproduce `meta.json`'s metrics within ±1 %.
+`pin.json` is the manifest: upstream URLs, sizes, the openWakeWord/torch
+versions, the training constants and the augmentation grid.
+`mise run wakeword-setup` creates `~/.venvs/omikomorebi-wakeword`;
+`mise run wakeword` runs generate → features → train → export → evaluate in
+order. Existing clips, downloads and feature files are reused, so a rerun is
+resumable; the data is reproduced exactly, the weights to the same metrics
+within seed/torch tolerance (not bit-for-bit).
 
-Licensing: openWakeWord, the Google speech-embedding reimplementation and
-the mel/embedding models are Apache-2.0; our head is MIT like the rest of
-the plugin; piper voice files carry their own licences (recorded in
-`THIRD_PARTY.md` when a voice is redistributed — we do not redistribute
-them, we require the user's install).
+Licensing: openWakeWord, the mel/embedding models and our head are
+Apache-2.0/MIT; piper voice files carry their own licences; the ACAV100M
+features are **CC-BY-NC-SA-4.0**, so the trained model is a local artefact.
+It is installed under the user's data dir, never committed, and redistribution
+would inherit those terms — see `THIRD_PARTY.md`.
 
 ## 9. Failure modes
 

@@ -260,3 +260,38 @@ def test_voice_remove_only_touches_its_own_files(sandbox):
     assert not (root / "venv").exists()
     # The user's own voice is not ours to delete.
     assert stranger.is_file()
+
+
+def test_wakeword_install_copies_a_trained_model_and_lists_it(sandbox, capsys):
+    source = sandbox / "trained"
+    source.mkdir()
+    (source / "model.onnx").write_bytes(b"onnx-head")
+    meta = {
+        "id": "ghostmi",
+        "label": "Ghostmi",
+        "recommended_threshold": 0.85,
+        "metrics": {"recall": 0.9558, "fa_per_hour": 0.0},
+    }
+    (source / "meta.json").write_text(json.dumps(meta))
+
+    assert wire.wakeword_install(str(source)) == 0
+    target = wire.voice_root() / "wakewords" / "ghostmi"
+    assert (target / "model.onnx").read_bytes() == b"onnx-head"
+    assert json.loads((target / "meta.json").read_text())["label"] == "Ghostmi"
+
+    capsys.readouterr()
+    assert wire.wakeword_list() == 0
+    out = capsys.readouterr().out
+    assert "ghostmi" in out
+    assert "threshold=0.85" in out
+    assert "recall=0.9558" in out
+
+
+def test_wakeword_install_rejects_a_folder_without_meta(sandbox, capsys):
+    source = sandbox / "trained"
+    source.mkdir()
+    (source / "model.onnx").write_bytes(b"onnx-head")
+
+    assert wire.wakeword_install(str(source)) == 1
+    assert "needs model.onnx and meta.json" in capsys.readouterr().err
+    assert not (wire.voice_root() / "wakewords" / "ghostmi").exists()

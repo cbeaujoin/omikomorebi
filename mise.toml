@@ -22,6 +22,8 @@ uv = "0.12"
 # (the gate) rejects symlinks anywhere in a plugin folder, and a venv is
 # nothing but symlinks.
 venv = "~/.venvs/omikomorebi"
+# The custom wake-word trainer (torch CPU + ONNX, Python 3.12).
+wakeword_venv = "~/.venvs/omikomorebi-wakeword"
 
 [tasks.default]
 description = "List the tasks"
@@ -82,6 +84,31 @@ run = "node tools/bubble.js"
 [tasks.previews]
 description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
 run = "node tools/avatars/preview.js --pack all --png"
+
+[tasks.wakeword-setup]
+description = "Create the wake-word training venv (~/.venvs/omikomorebi-wakeword)"
+run = '''
+set -e
+[ -d {{vars.wakeword_venv}} ] || uv venv --python 3.12 {{vars.wakeword_venv}}
+uv pip install --python {{vars.wakeword_venv}}/bin/python \
+  --index-url https://download.pytorch.org/whl/cpu torch
+uv pip install --python {{vars.wakeword_venv}}/bin/python -r tools/wakeword/requirements.in
+uv pip install --python {{vars.wakeword_venv}}/bin/python --no-deps openwakeword==0.6.0
+'''
+
+[tasks.wakeword]
+description = "Train the Ghostmi wake word (generate → features → train → export → evaluate)"
+depends = ["wakeword-setup"]
+run = '''
+set -e
+cd tools/wakeword
+{{vars.wakeword_venv}}/bin/python generate.py
+{{vars.wakeword_venv}}/bin/python features.py
+{{vars.wakeword_venv}}/bin/python train.py
+{{vars.wakeword_venv}}/bin/python export.py
+{{vars.wakeword_venv}}/bin/python evaluate.py
+{{vars.wakeword_venv}}/bin/python runtime_check.py
+'''
 
 [tasks.check]
 description = "Everything: the test suite, the marketplace gate, the avatar checks, the settings index, and the size range"

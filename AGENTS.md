@@ -119,6 +119,8 @@ Editing the checkout does **not** change the running shell until
 | Size range | `mise run check-size` | after touching `Size.js`, the slider, the wheel or the drag |
 | Preview sheets | `mise run previews` | after a visual change |
 | Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
+| Train the Ghostmi wake word | `mise run wakeword` | after editing `tools/wakeword/` (CPU, ~30 min; not in `check`) |
+| Install a trained wake word | `bin/omikomorebi-wire wakeword install <dir>` | after `mise run wakeword` |
 | Everything | `mise run check` | before proposing a commit |
 | Deploy + restart | `mise run install` | QML/manifest/data change |
 | Read shell logs | `mise run log` | when the UI misbehaves |

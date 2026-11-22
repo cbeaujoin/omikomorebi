@@ -57,7 +57,7 @@ Item {
   signal mute(var value)       // {listen?: bool, voice?: bool}
   signal sizeRequested(int px)
   signal testVoice()
-  signal wakeTest()
+  signal wakeTestRequested()
   signal testListen()
   signal chatReset()
   signal pickAgent()
@@ -1628,7 +1628,7 @@ Item {
           Btn {
             label: "test"
             enabled: root.wakeOn
-            onClicked: root.wakeTest()
+            onClicked: root.wakeTestRequested()
           }
         }
         Select {
