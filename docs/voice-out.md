@@ -68,7 +68,9 @@ The gate is `Daemon._voice_on()` plus `reply.speak`: voice is on only when
 off — a sleep or media hold counts as a mute even when the config baseline
 says otherwise. A failed synth or a missing
 player is a silent skip — the bubble is already on screen, so TTS never blocks
-or replaces text.
+or replaces text. The bubble is not on a clock while the voice talks: the
+daemon holds the line until the last clip has played and only then starts the
+reading pause, so a long answer never fades out mid-sentence.
 
 ### Mutes
 

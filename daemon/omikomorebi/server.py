@@ -52,6 +52,9 @@ SOCKET_NAME = "omikomorebi.sock"
 # past the last sample before the wake ear may listen again.
 ECHO_TAIL = 0.25
 
+# How often a bubble that is being spoken re-checks whether the voice is done.
+BUBBLE_SPEAK_POLL = 1.0
+
 
 def socket_path() -> Path:
     run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
@@ -74,6 +77,13 @@ class Daemon:
         self.state = "offline"
         self.bubble = ""
         self._bubble_token = 0
+        # True from the moment a reply is handed to the TTS thread until the
+        # last clip has played: the bubble holds its line while the voice is
+        # still saying it.
+        self._speaking = False
+        # Which TTS thread owns that flag (a stale thread must not clear it
+        # for a line that started after it).
+        self._speak_token = 0
         # Voice turns now live in the agent session; this is only a counter
         # for `ctl status` (the reply memory is the session's own context).
         self.turns = 0
@@ -593,16 +603,21 @@ class Daemon:
         self._bubble_token += 1
         if not text:
             return
-        token = self._bubble_token
-        timer = threading.Timer(
-            bubble_seconds(text), self._expire_bubble, args=(token,)
-        )
+        self._arm_bubble(self._bubble_token, bubble_seconds(text))
+
+    def _arm_bubble(self, token: int, delay: float) -> None:
+        """(Re)start the reading clock for one bubble."""
+        timer = threading.Timer(delay, self._expire_bubble, args=(token,))
         timer.daemon = True
         timer.start()
 
     def _expire_bubble(self, token: int) -> None:
         """Clear a bubble after its reading pause, so movement resumes."""
         if token != self._bubble_token or not self.bubble:
+            return
+        if self._speaking:
+            # The voice is still reading the line: keep it up and ask again.
+            self._arm_bubble(token, BUBBLE_SPEAK_POLL)
             return
         self.bubble = ""
         self.push("bubble:")
@@ -720,9 +735,11 @@ class Daemon:
         self.set_state("sleeping" if omi["expression"] == "sleeping" else "idle")
         speak = bool((settings.get("reply") or {}).get("speak", True))
         if speak and self._voice_on() and (omi["say"] or omi["bubble"]):
+            self._speaking = True
+            self._speak_token += 1
             threading.Thread(
-                target=self._speak,
-                args=(omi["say"] or omi["bubble"],),
+                target=self._speak_for_bubble,
+                args=(omi["say"] or omi["bubble"], self._speak_token),
                 name="tts",
                 daemon=True,
             ).start()
@@ -736,6 +753,21 @@ class Daemon:
         }
 
     # ------------------------------------------------------------------- voice
+
+    def _speak_for_bubble(self, text: str, token: int) -> None:
+        """Speak one line, then give the bubble its full reading pause.
+
+        The bubble's clock keeps running while the voice talks (see
+        `_expire_bubble`); once the room is quiet the line gets the same
+        reading pause it would have had if it had never been spoken.
+        """
+        try:
+            self._speak(text)
+        finally:
+            if token == self._speak_token:
+                self._speaking = False
+                if self.bubble:
+                    self._arm_bubble(self._bubble_token, bubble_seconds(self.bubble))
 
     def _speak(self, text: str) -> None:
         """Synthesize and play one spoken line, chunk by chunk.
@@ -754,6 +786,13 @@ class Daemon:
         pieces = speak.chunk_texts(text, engine.id)
         if not pieces:
             return
+        # One line per spoken turn: two of these for one answer means two
+        # turns reached the voice, not a playback problem. No text, only shape.
+        print(
+            f"omikomorebi: speaking {len(text)} chars in {len(pieces)} piece(s) "
+            f"via {engine.id}",
+            flush=True,
+        )
         # The echo guard: the worker must not hear the companion's own voice.
         # Paused before synthesis (a wake could land while the first clip
         # renders) and released only after the room's tail has died down.

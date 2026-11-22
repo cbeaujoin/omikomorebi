@@ -211,9 +211,9 @@ tooltip.
 
 Click the bubble to expand it into the conversation; the mouth does the same.
 Close it with **Esc**, its close button, or the mouth again — closing shows no
-bubble. The bubble fades after a reading pause scaled to its length, waits
-while the character is speaking, and is not replayed when it is summoned or the
-shell restarts.
+bubble. The bubble fades after a reading pause scaled to its length, holds the
+line while the character is speaking (and gives it the full pause once the
+voice stops), and is not replayed when it is summoned or the shell restarts.
 
 The panel is **the character's own session**, never the one you are working in.
 OpenCode gets a dedicated session inside its workspace folder

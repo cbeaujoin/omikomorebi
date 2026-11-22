@@ -3,6 +3,7 @@ mouth, media holds the mutes the settings ask for, and the two compose by key
 over the user's baseline — which never moves under them."""
 
 import json
+import threading
 import time
 
 import pytest
@@ -369,6 +370,37 @@ def test_bubble_seconds_matches_the_overlay_read_pause():
     assert bubble_seconds("") == 2.2
     assert bubble_seconds("hello") == 2.475
     assert bubble_seconds("x" * 1000) == 15.0
+
+
+def test_a_spoken_reply_keeps_its_bubble_until_the_voice_ends(d, monkeypatch):
+    # Speech is asynchronous and the reading clock is short: the line must
+    # survive the audio, not fade out mid-sentence.
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_speak(text):
+        started.set()
+        release.wait(2.0)
+
+    monkeypatch.setattr(d, "_speak", slow_speak)
+    config.update({"tts": "piper"})
+    d._deliver({"bubble": "a line that is being read aloud", "say": "same"})
+
+    assert started.wait(1.0)
+    assert d._speaking is True
+    assert d.bubble == "a line that is being read aloud"
+
+    # The clock fires while the voice is still talking: the line stays.
+    d._expire_bubble(d._bubble_token)
+    assert d.bubble == "a line that is being read aloud"
+
+    release.set()
+    deadline = time.time() + 2.0
+    while time.time() < deadline and d._speaking:
+        time.sleep(0.01)
+    assert d._speaking is False
+    # And it is still up for its reading pause once the audio is done.
+    assert d.bubble == "a line that is being read aloud"
 
 
 def test_any_open_panel_pauses_movement(d):

@@ -1621,11 +1621,6 @@ Item {
             active: root.alwaysOn
             onClicked: root.setListening("always")
           }
-          Btn {
-            label: "test"
-            visible: root.wakeOn
-            onClicked: root.wakeTestRequested()
-          }
         }
         Text {
           width: parent.width
@@ -1645,16 +1640,27 @@ Item {
           spacing: root.rowGap
           visible: root.wakeOn
 
-          Select {
+          Row {
             width: parent.width
-            enabled: root.wakeModelOptions().length > 0
-            options: root.wakeModelOptions()
-            currentIndex: root.wakeModelIndex(String(root.cfg("wakeword.model", "")))
-            openDown: false
-            onActivated: function (index) {
-              var opts = root.wakeModelOptions()
-              if (index < 0 || index >= opts.length) return
-              root.patch(root.nested("wakeword.model", String(opts[index].id)))
+            spacing: 6
+            Select {
+              width: parent.width - wakeTestBtn.width - 6
+              enabled: root.wakeModelOptions().length > 0
+              options: root.wakeModelOptions()
+              currentIndex: root.wakeModelIndex(String(root.cfg("wakeword.model", "")))
+              openDown: false
+              onActivated: function (index) {
+                var opts = root.wakeModelOptions()
+                if (index < 0 || index >= opts.length) return
+                root.patch(root.nested("wakeword.model", String(opts[index].id)))
+              }
+            }
+            // An action, not a mode: it streams the ear's live scores to the
+            // journal for 30 s (the summary appears under the sliders).
+            Btn {
+              id: wakeTestBtn
+              label: "test"
+              onClicked: root.wakeTestRequested()
             }
           }
           Row {

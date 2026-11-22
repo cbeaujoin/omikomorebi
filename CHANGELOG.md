@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.25.2 — 2026-11-23
+
+- Settings › Voice: the wake word's **test** button leaves the mode row (where
+  it read as a fourth listening mode) and sits beside the model picker. It is
+  an action, not a mode: it streams the ear's live scores to the journal for
+  30 s, and the summary appears under the sliders.
+- **Fixed:** a spoken reply could lose its bubble mid-sentence. The reading
+  clock is short by design (2.2 s + 55 ms per character, capped at 15 s) and
+  it kept running while the voice was still talking, so a long answer
+  disappeared from screen before the audio ended. The daemon now holds the
+  bubble while a line is being spoken and only starts the reading pause when
+  the last clip is done — the overlay's own timer already expected this.
+- The daemon logs one line per spoken turn — `speaking N chars in M piece(s)
+  via piper` — so a doubled answer can be told apart from a doubled turn: two
+  lines mean two turns reached the voice, one line means the playback path.
+
+Tests: 441.
+
 ## 0.25.1 — 2026-11-22
 
 One microphone, one listening mode.
