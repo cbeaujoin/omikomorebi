@@ -789,6 +789,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   ├── voice-pipeline-architecture.md   # design: wake → STT → agent → TTS
 │   ├── wakeword-openwakeword.md         # design: wake word + custom model training
 │   ├── wakeword-ghostmi-metrics.md      # measured DET, threshold, runtime checks
+│   ├── wakeword-ghostmi-download.md     # plan: publishing the model as a pinned download
 │   ├── tts-kokoro-onnx.md              # provider seam + Kokoro-ONNX (shipped)
 │   ├── voice-v2-implementation-plan.md # phases, tests, acceptance
 │   └── voice-v2-measurements.md        # measured latency, RSS, disk

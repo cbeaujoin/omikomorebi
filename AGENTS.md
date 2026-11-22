@@ -295,6 +295,9 @@ Editing the checkout does **not** change the running shell until
   `docs/tts-kokoro-onnx.md`, `docs/voice-v2-implementation-plan.md` — the
   voice-v2 design set (wake word, Kokoro, worker processes); design only,
   the contract for the implementation phases.
+- `docs/wakeword-ghostmi-metrics.md` — the trained model as measured;
+  `docs/wakeword-ghostmi-download.md` — the plan for publishing it as a
+  hash-pinned download.
 - `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
 - `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.
 - `qml/plugins/omi/Paint.js` — the kit→pixel mapping the canvas and the checks
