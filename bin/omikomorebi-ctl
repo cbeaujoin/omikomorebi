@@ -23,6 +23,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -214,10 +215,22 @@ def main(argv: list[str]) -> int:
             return show(reply)
         if action == "test":
             seconds = float(reply.get("test") or 30)
-            print(
-                f"listening for {seconds:.0f}s: say the phrase; "
-                "scores land in journalctl --user -u omikomorebi -f"
-            )
+            print(f"listening for {seconds:.0f}s: say the phrase")
+            summary = {}
+            deadline = time.time() + seconds + 3
+            while time.time() < deadline:
+                time.sleep(1)
+                info = call({"cmd": "wake", "action": "status"})
+                summary = (info.get("wake") or {}).get("test") or {}
+                if not summary.get("active") and summary.get("samples"):
+                    break
+            if summary:
+                print(
+                    f"test: {summary.get('samples', 0)} samples · median "
+                    f"{float(summary.get('median') or 0):.2f} · max "
+                    f"{float(summary.get('max') or 0):.2f} · "
+                    f"{summary.get('wakes', 0)} wake(s)"
+                )
             return 0
         info = reply.get("wake") or {}
         if not info.get("enabled"):

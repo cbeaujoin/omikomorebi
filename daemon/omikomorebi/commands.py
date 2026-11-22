@@ -289,9 +289,12 @@ def _wake(daemon, message: dict) -> dict:
         return {"ok": True, "test": seconds, "wake": daemon.wake.status()}
     elif action != "status":
         return {"ok": False, "error": f"unknown wake action {action!r}"}
-    # Apply the gate now, so `wake on` reports the armed state instead of
-    # "starting" until the supervisor's next half-second tick.
-    daemon.wake.tick(wait=1.0)
+    if action in ("on", "off"):
+        # Apply the gate now, so `wake on` reports the armed state instead of
+        # "starting" until the supervisor's next half-second tick. A plain
+        # status must not tick: the supervisor already does, and a tick from
+        # every status poll races it.
+        daemon.wake.tick(wait=1.0)
     return {
         "ok": True,
         "wake": daemon.wake.status(),

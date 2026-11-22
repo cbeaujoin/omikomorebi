@@ -41,6 +41,10 @@ class Wake:
         self.daemon = daemon
         self._worker: workers.Worker | None = None
         self._lock = threading.RLock()
+        # One tick at a time: the supervisor and a ctl/card call can arrive
+        # together, and two concurrent starts would leak a worker (two mic
+        # captures, one handle).
+        self._tick_lock = threading.Lock()
         self._failures = 0
         self._next_attempt = 0.0
         self._paused: set[str] = set()
@@ -51,6 +55,11 @@ class Wake:
         self._last_wake = ""
         self._last_error = ""
         self._verbose_until = 0.0
+        self._test_until = 0.0
+        self._test_scores: list[float] = []
+        self._test_wakes = 0
+        self._test_pushed = False
+        self._last_test_push = 0.0
         self._signature: tuple | None = None
 
     # ---------------------------------------------------------------- the paths
@@ -153,6 +162,7 @@ class Wake:
             "last_score": self._last_score,
             "last_wake": self._last_wake,
             "last_error": self._last_error,
+            "test": self.test_summary(),
             "detail": "missing " + ", ".join(missing) if missing else "",
         }
 
@@ -165,6 +175,11 @@ class Wake:
         change from the card or ctl) wait up to that long for the worker's
         `armed` event; the supervisor passes 0 and never blocks.
         """
+        with self._tick_lock:
+            self._tick_locked(wait)
+
+    def _tick_locked(self, wait: float) -> None:
+        self._pump_test(time.time())
         settings = config.config()
         cfg = dict(settings.get("wakeword") or {})
         if (
@@ -311,9 +326,53 @@ class Wake:
                 pass
 
     def begin_test(self, seconds: float = TEST_SECONDS) -> float:
-        """Log every score for a while, so a user can calibrate the threshold."""
-        self._verbose_until = time.time() + seconds
+        """Open a calibration window: live scores in the journal and a summary.
+
+        The summary is pushed once a second (`waketest {json}`) and kept in
+        `status()`; the card and `wake test` both render it.
+        """
+        now = time.time()
+        self._verbose_until = now + seconds
+        self._test_until = now + seconds
+        self._test_scores = []
+        self._test_wakes = 0
+        self._test_pushed = False
+        self._last_test_push = 0.0
         return seconds
+
+    def test_summary(self) -> dict:
+        """Samples, median, max and wakes for the current/last test window."""
+        scores = sorted(self._test_scores)
+        return {
+            "active": self._test_until > 0 and time.time() < self._test_until,
+            "seconds_left": max(0, int(self._test_until - time.time()))
+            if self._test_until
+            else 0,
+            "samples": len(scores),
+            "median": round(scores[len(scores) // 2], 2) if scores else 0.0,
+            "max": round(scores[-1], 2) if scores else 0.0,
+            "wakes": self._test_wakes,
+        }
+
+    def _pump_test(self, now: float) -> None:
+        """Push the live summary once a second, and one final line."""
+        if not self._test_until:
+            return
+        if now >= self._test_until:
+            if not self._test_pushed:
+                self._push("waketest " + json.dumps(self.test_summary()))
+                self._test_pushed = True
+            self._test_until = 0.0
+            return
+        if now - self._last_test_push >= 1.0:
+            self._push("waketest " + json.dumps(self.test_summary()))
+            self._last_test_push = now
+
+    def _push(self, line: str) -> None:
+        try:
+            self.daemon.push(line)
+        except Exception:  # noqa: BLE001 - a push must never kill the ear
+            pass
 
     # ------------------------------------------------------------------ events
 
@@ -335,6 +394,10 @@ class Wake:
             return
         if kind == "score":
             self._last_score = float(event.get("score") or 0.0)
+            if self._test_until and time.time() < self._test_until:
+                self._test_scores.append(self._last_score)
+                if len(self._test_scores) > 2000:
+                    self._test_scores = self._test_scores[-1000:]
             if time.time() < self._verbose_until:
                 print(
                     f"omikomorebi: wake score {self._last_score:.2f} "
@@ -399,6 +462,11 @@ class Wake:
         # until it is handed over.
         self.pause("utterance")
         self._wakes += 1
+        if self._test_until and time.time() < self._test_until:
+            self._test_wakes += 1
+            # The detection itself is a sample: a peak must never be missing
+            # from the summary because the modulo-5 frame missed it.
+            self._test_scores.append(float(event.get("score") or 0.0))
         self._last_score = float(event.get("score") or self._last_score)
         self._last_wake = time.strftime("%H:%M:%S")
         print(

@@ -33,6 +33,14 @@ the library.
 | Disabled | **no process, no mic handle** within half a second | `pgrep`, `wake off` |
 | Settings change | restart + re-arm within one supervisor tick (0.5 s) | `wake status` |
 
+### Shared microphone (phase 4 acceptance)
+
+With the wake ear armed on a monitor source, a second `pw-record` on the same
+node ran for two seconds alongside it: two capture clients, both streaming,
+no error from either (`pactl list source-outputs` showed both). PipeWire mixes
+capture, so voxtype's own push-to-talk and the wake ear can hold the
+microphone at the same time — the design never asks for exclusive access.
+
 ### One wake turn (phase 4)
 
 A piper-rendered "Alexa, what time is it?" played through the sink monitor:

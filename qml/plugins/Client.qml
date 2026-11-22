@@ -79,6 +79,9 @@ Item {
   // The wake ear's state and the models it can offer, from the same reply.
   property var wake: ({})
   property var wakeModels: []
+  // The calibration window's live summary (`wake test`): samples, median,
+  // max and the wakes it heard, pushed once a second while it runs.
+  property var wakeTest: ({})
 
   // The skill links (~/.agents/skills), as the daemon describes them. The
   // settings card renders the rows and the shared ~/.agents directory.
@@ -229,6 +232,14 @@ Item {
     }
     if (line.indexOf("always ") === 0) {
       root.alwaysListening = line.substring(7).trim() === "1"
+      return
+    }
+    if (line.indexOf("waketest ") === 0) {
+      try {
+        root.wakeTest = JSON.parse(line.substring(9))
+      } catch (error) {
+        console.warn("omikomorebi: bad waketest line: " + line)
+      }
       return
     }
     if (line.indexOf("wake ") === 0) {

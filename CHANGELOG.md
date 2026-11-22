@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.5 — 2026-11-23
+
+Closing the voice-v2 loose ends.
+
+- `wake test` now reports instead of only logging: the daemon keeps a
+  calibration window (samples, median, max, wakes) and pushes it once a second
+  as `waketest {json}`; the settings card shows it under the wake controls, and
+  `omikomorebi-ctl wake test` waits for the window and prints the final line.
+- `THIRD_PARTY.md` gains the voice stack: piper (GPL-3.0), kokoro-onnx (MIT),
+  the Kokoro-82M model (Apache-2.0), espeak-ng (GPL-3.0, in the worker),
+  openWakeWord (Apache-2.0), silero-vad (MIT), and the training datasets —
+  including the non-commercial/share-alike terms of the ACAV100M features,
+  which make a trained model a local artefact rather than something to commit.
+- The shared-microphone check is recorded in
+  `docs/voice-v2-measurements.md`: two concurrent capture clients on one
+  PipeWire node, no error.
+
+Tests: 433.
 ## 0.24.4 — 2026-11-23
 
 Omi's mouth is back where the kit puts it.

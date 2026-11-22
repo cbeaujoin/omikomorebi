@@ -38,6 +38,8 @@ Item {
   // models it can offer: a custom one under wakewords/, or a builtin name.
   property var wake: ({})
   property var wakeModels: []
+  // `wake test`'s live summary: {active, seconds_left, samples, median, max, wakes}.
+  property var wakeTest: ({})
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -1625,7 +1627,7 @@ Item {
           }
           Btn {
             label: "test"
-            enabled: root.wakeOn && root.wakeStatusArmed()
+            enabled: root.wakeOn
             onClicked: root.wakeTest()
           }
         }
@@ -1701,6 +1703,25 @@ Item {
             if (info.armed)
               return "Armed: say the phrase. " + (info.wakes || 0) + " wake(s) so far. test logs the live scores to the journal for 30 s."
             return "Starting the ear…"
+          }
+        }
+        Text {
+          width: parent.width
+          visible: root.wakeOn
+                 && root.wakeTest
+                 && root.wakeTest.samples !== undefined
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.75)
+          font.pixelSize: 10
+          text: {
+            var t = root.wakeTest || ({})
+            var base = (t.samples || 0) + " samples · median "
+                       + Number(t.median || 0).toFixed(2)
+                       + " · max " + Number(t.max || 0).toFixed(2)
+                       + " · " + (t.wakes || 0) + " wake(s)"
+            if (t.active)
+              return "Listening… " + (t.seconds_left || 0) + " s left · " + base
+            return "Test: " + base
           }
         }
 

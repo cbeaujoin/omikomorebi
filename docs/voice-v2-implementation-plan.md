@@ -195,7 +195,7 @@ worker, disk, and the guard test timings.
 | 4 — trigger loop + echo guard | done | 0.22.0 |
 | 5 — settings card and wizard | done | 0.23.0 |
 | 6 — custom wake-word training | not started | — |
-| 7 — release polish | per phase | — |
+| 7 — release polish | done with each phase (0.24.4) | — |
 
 ## 4. Test plan
 

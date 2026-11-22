@@ -32,3 +32,29 @@ The pack in `vendor/avatars/` for Omi comes from
 
 The root MIT license does **not** cover the Omi design, and nothing in this
 repository claims otherwise.
+
+## The voice stack
+
+The voice features drive programs the user installs; no engine binary, model
+or voice file is vendored here. `omikomorebi-wire voice setup` downloads the
+Kokoro assets into the user's data dir after checking their sha256, and the
+wake engine's built-in models after the same check.
+
+- **piper** (`piper-tts`, GPL-3.0-or-later) — the optional local TTS. The
+  plugin runs the user's binary on the user's voice files.
+- **Kokoro-ONNX** — the `kokoro-onnx` wrapper is MIT
+  (github.com/thewh1teagle/kokoro-onnx); the Kokoro-82M model is Apache-2.0
+  (hexgrad/Kokoro-82M).
+- **espeak-ng** (GPL-3.0) — reached through `espeakng-loader` inside the
+  Kokoro worker process, the same way piper is invoked as a program.
+- **openWakeWord** (Apache-2.0) — the wake-word engine, its bundled
+  melspectrogram/embedding models, and **silero-vad** (MIT, snakers4) for the
+  end of a command.
+- **Training data**, for the optional custom wake word only: the openWakeWord
+  precomputed ACAV100M features (`davidscripka/openwakeword_features`,
+  **CC-BY-NC-SA-4.0**), the MIT McDermott Lab impulse responses
+  (`davidscripka/MIT_environmental_impulse_responses`, no licence declared —
+  cite the survey), and piper voices from `rhasspy/piper-voices` (each voice
+  has its own licence). The resulting Ghostmi model is a **local artefact**
+  trained on that data: it is not committed here, and anyone who redistributes
+  it inherits the non-commercial / share-alike terms of the ACAV100M features.

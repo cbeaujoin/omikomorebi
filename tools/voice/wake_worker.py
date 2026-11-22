@@ -234,7 +234,10 @@ class Ear:
             scores = self.model.predict(self._pcm(data))
             best_key = max(scores, key=scores.get)
             best = float(scores[best_key])
-            if best >= self.score_floor and frames % 5 == 0:
+            # Peaks are reported on their own frame (a short word can peak
+            # between two modulo-5 frames); the rest of the floor is sampled
+            # every ~400 ms so an idle room does not flood the socket.
+            if best >= 0.5 or (frames % 5 == 0 and best >= self.score_floor):
                 emit({"event": "score", "model": self._name(best_key), "score": round(best, 3)})
             if best < self.threshold or time.time() < self.cooldown_until:
                 pre.append(data)

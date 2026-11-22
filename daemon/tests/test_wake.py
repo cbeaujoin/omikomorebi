@@ -488,3 +488,51 @@ def test_the_verdict_reaches_the_worker(daemon, monkeypatch):
     daemon.set_state("idle")
     simulate(daemon, "wake", model="ghostmi", score=0.9)
     assert wait_for(lambda: {"op": "accept"} in sent)
+
+
+def test_a_test_window_summarises_the_scores(daemon):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    daemon.set_state("idle")
+    daemon.wake.begin_test(30)
+    for score in (0.2, 0.4, 0.7):
+        simulate(daemon, "score", model="ghostmi", score=score)
+    simulate(daemon, "wake", model="ghostmi", score=0.9)
+
+    # Three score samples plus the detection itself (a peak must not be lost
+    # to the score sampling).
+    assert wait_for(lambda: daemon.wake.test_summary()["samples"] == 4)
+    summary = daemon.wake.test_summary()
+    assert summary["active"] is True
+    assert summary["median"] == 0.7
+    assert summary["max"] == 0.9
+    assert summary["wakes"] == 1
+
+    daemon.wake._last_test_push = 0
+    daemon.wake.tick()
+    pushed = [line for line in daemon.pushes if line.startswith("waketest ")]
+    assert pushed and '"samples": 4' in pushed[-1]
+
+
+def test_concurrent_ticks_start_one_worker(daemon, monkeypatch):
+    import threading
+
+    install_fake()
+    enable()
+    starts = []
+    real_start = Wake._start
+
+    def counting(instance, cfg):
+        starts.append(1)
+        time.sleep(0.2)
+        return real_start(instance, cfg)
+
+    monkeypatch.setattr(Wake, "_start", counting)
+    threads = [threading.Thread(target=daemon.wake.tick) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(starts) == 1
