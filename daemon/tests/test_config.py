@@ -259,3 +259,35 @@ def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
 def test_an_unknown_provider_still_means_silence(sandbox):
     write_stored({"tts": "whisper"})
     assert config.config()["tts"] == "off"
+
+
+def test_wakeword_knobs_are_bounded(sandbox):
+    config.update(
+        {
+            "wakeword": {
+                "enabled": "yes",
+                "threshold": 3,
+                "cooldown_s": 0,
+                "input_gain": 99,
+                "score_report_floor": -1,
+                "vad": {
+                    "min_silence_ms": 10,
+                    "max_utterance_s": 99,
+                    "pre_roll_ms": -5,
+                    "empty_ms": 1,
+                },
+                "echo_guard": "sometimes",
+            }
+        }
+    )
+    wake = config.config()["wakeword"]
+    assert wake["enabled"] is True
+    assert wake["threshold"] == 0.99
+    assert wake["cooldown_s"] == 0.5
+    assert wake["input_gain"] == 8.0
+    assert wake["score_report_floor"] == 0.0
+    assert wake["vad"]["min_silence_ms"] == 400
+    assert wake["vad"]["max_utterance_s"] == 30
+    assert wake["vad"]["pre_roll_ms"] == 0
+    assert wake["vad"]["empty_ms"] == 500
+    assert wake["echo_guard"] == "always"

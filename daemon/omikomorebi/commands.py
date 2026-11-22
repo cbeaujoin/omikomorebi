@@ -42,10 +42,10 @@ def _say(daemon, message: dict) -> dict:
 
 def _config(daemon, message: dict) -> dict:
     settings = configmod.config()
-    return _config_reply(settings)
+    return _config_reply(settings, daemon)
 
 
-def _config_reply(settings: dict) -> dict:
+def _config_reply(settings: dict, daemon=None) -> dict:
     """The config and the agent list, adoption-aware.
 
     Building the catalogue resolves the agent, and resolving an empty
@@ -61,7 +61,7 @@ def _config_reply(settings: dict) -> dict:
     if before == "":
         settings = configmod.config()
     kokoro = providers.kokoro
-    return {
+    reply = {
         "ok": True,
         "config": settings,
         "agents": catalogue,
@@ -74,6 +74,12 @@ def _config_reply(settings: dict) -> dict:
         "kokoro_health": kokoro.health(),
         "kokoro_voices": kokoro.voices(),
     }
+    if daemon is not None:
+        # The wake ear's state and models: also file reads (venv probe, the
+        # assets manifest, the wakewords folder), never a worker spawn.
+        reply["wake"] = daemon.wake.status()
+        reply["wake_models"] = daemon.wake.models()
+    return reply
 
 
 # Everything in DEFAULTS may be patched, except the two keys that belong to
@@ -101,7 +107,7 @@ def _config_set(daemon, message: dict) -> dict:
     # window is open (the gear is a face the QML side draws, not a state),
     # so closing the window returns to the sleeping face. Only a real turn
     # (ask, a successful listen) wakes him.
-    return _config_reply(settings)
+    return _config_reply(settings, daemon)
 
 
 def _skills(daemon, message: dict) -> dict:
@@ -268,6 +274,27 @@ def _clear(daemon, message: dict) -> dict:
     return result
 
 
+def _wake(daemon, message: dict) -> dict:
+    """The wake ear: toggle, status, and a calibration window."""
+    action = str(message.get("action") or "status")
+    if action in ("on", "off"):
+        settings = configmod.update({"wakeword": {"enabled": action == "on"}})
+        daemon._apply_config(settings)
+    elif action == "test":
+        seconds = daemon.wake.begin_test()
+        return {"ok": True, "test": seconds, "wake": daemon.wake.status()}
+    elif action != "status":
+        return {"ok": False, "error": f"unknown wake action {action!r}"}
+    # Apply the gate now, so `wake on` reports the armed state instead of
+    # "starting" until the supervisor's next half-second tick.
+    daemon.wake.tick()
+    return {
+        "ok": True,
+        "wake": daemon.wake.status(),
+        "models": daemon.wake.models(),
+    }
+
+
 def _voice(daemon, message: dict) -> dict:
     """The voice stack as the machine sees it: engines, assets, workers."""
     settings = configmod.config()
@@ -380,6 +407,7 @@ _VERBS = {
     "forget": _clear,
     "tts test": _tts_test,
     "voice": _voice,
+    "wake": _wake,
     "status": _status,
     "cancel": _cancel,
     "panel": _panel,

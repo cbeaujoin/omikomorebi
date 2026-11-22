@@ -38,6 +38,7 @@ from .state import write
 from .voice import ear, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
 from .voice.providers import kokoro
+from .voice.wake import Wake
 
 
 def bubble_seconds(text: str) -> float:
@@ -57,6 +58,8 @@ class Daemon:
         self.socket_path = sock or socket_path()
         self.state_path = state or None
         self.brain = Brain()
+        # The wake ear; it owns its worker and learns policy from config.
+        self.wake = Wake(self)
         self._clients: list[socket.socket] = []
         self._lock = threading.Lock()
         self._threads: list[threading.Thread] = []
@@ -124,6 +127,7 @@ class Daemon:
             self._spawn(lambda: loops.desktop_loop(self), "desktop")
         self._spawn(lambda: loops.media_loop(self), "media")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
+        self._spawn(lambda: loops.wake_loop(self), "wake")
 
     def _spawn(self, target, name: str) -> threading.Thread:
         thread = threading.Thread(target=target, name=name, daemon=True)
@@ -152,6 +156,7 @@ class Daemon:
                 except OSError:
                     pass
             kokoro.shutdown()
+            self.wake.shutdown()
             if self.state_path:
                 try:
                     write(self.state_path, "offline")
@@ -209,6 +214,7 @@ class Daemon:
                     self._push_to(conn, "motion " + str(settings.get("motion_style") or "calm"))
                     self._push_to(conn, "motionon " + ("1" if settings.get("motion_on", True) else "0"))
                     self._push_to(conn, "always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
+                    self._push_to(conn, "wake " + ("1" if self.wake.armed() else "0"))
                     self._push_to(conn, "musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
                     # The overlay's boot card: 1 = stay hidden when the shell
                     # starts, 0 = show Omi (the default).

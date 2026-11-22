@@ -3,6 +3,40 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.21.0 — 2026-11-22
+
+The wake word (voice-v2, phase 3): the ear, its toggle, and its events.
+
+- `omikomorebi-wire voice setup` now also installs `openwakeword` (with
+  `--no-deps`: it hard-requires tflite-runtime, which has no Python 3.13
+  wheel and which the ONNX path never imports) and downloads its built-in
+  models, recording them in `assets.json`. `voice status` shows the wake
+  worker and model count.
+- `tools/voice/wake_worker.py` owns the microphone and the model: 80 ms
+  frames at 16 kHz, `Model(..., inference_framework="onnx")`, a score floor
+  for reporting, a debounce/cooldown, and a silero VAD that ends the command
+  after `vad.min_silence_ms` (or gives up with `empty`). It accepts
+  pause/resume by reason so the echo guard can compose.
+- `voice/wake.py` is the daemon's seam: it arms only when the setting is on,
+  a model exists, listening is not muted, Omi is not asleep, no panel is open
+  and no turn is in flight — otherwise it **stops** the worker and releases
+  the mic. Crashes retry with 2 s → 30 s backoff. A wake is dropped unless
+  Omi is idle, and logged as `omikomorebi: wake <model> <score>`.
+- Runtime surface: `omikomorebi-ctl wake on|off|status|test`, a `wake <0|1>`
+  push (and one more hello-replay line), `wake`/`wake_models` in the config
+  reply, and the `wakeword` config block with every knob bounded
+  (`threshold`, `cooldown_s`, `input_gain`, the VAD timings, `echo_guard`).
+- `wake test` logs the live scores for 30 s so the threshold can be
+  calibrated before the settings card exists.
+- The worker captures on its own thread (the op loop keeps reading
+  pause/resume/stop), reports a dead capture with `pw-record`'s own error,
+  and the daemon retries with 2 s → 30 s backoff instead of respawning every
+  tick. Any change to the model, source, threshold or VAD timings re-arms
+  within one supervisor tick (0.5 s).
+- Phase 4 (the turn: utterance → transcribe → ask) and the echo guard's
+  playback reason are not wired yet; the utterance is logged and unlinked.
+
+Tests: 417.
 ## 0.20.0 — 2026-11-22
 
 Kokoro-ONNX as a second voice (voice-v2, phase 2).

@@ -29,6 +29,7 @@ HELLO_LINES = [
     "motion calm",
     "motionon 1",
     "always 0",
+    "wake 0",
     "musicmode party",
     "starthidden 0",
 ]

@@ -20,6 +20,26 @@ the library.
 | Output | 24 kHz mono s16 WAV; envelope 64 points | `speak.envelope` |
 | Sentence chunking | one clip per sentence, 1-slot prefetch | `speak.chunk_texts` + `_speak` |
 
+## Wake word (phase 3, openWakeWord 0.6.0, builtin `alexa`)
+
+| Metric | Value | How |
+| --- | --- | --- |
+| Runtime | same 3.13 venv (installed with `--no-deps`) | `voice status` |
+| Models | 6 built-ins downloaded at setup | `voice status`, `assets.json` |
+| Armed RSS | **~200 MiB** | `/proc/<pid>/status VmRSS` |
+| Armed CPU | **2.7 % of one core** | utime+stime delta over 15 s |
+| Detection | `score 1.00` on a piper-rendered "Alexa" played through the sink monitor; the wake event lands under a second after the phrase | journal |
+| Utterance | 400–480 ms captured for the phrase, then unlinked (phase 3 has no turn yet) | journal |
+| Disabled | **no process, no mic handle** within half a second | `pgrep`, `wake off` |
+| Settings change | restart + re-arm within one supervisor tick (0.5 s) | `wake status` |
+
+Caveat found while testing: this machine's *default source* is an unused
+"Line" input, and `pw-record --target <that name>` fails ("no target node
+available") with no output. The worker now reports the capture error and the
+daemon backs off instead of pretending to be armed; a working source (the
+USB mic, or a sink monitor for a loopback test) is a configuration choice,
+not a code one.
+
 ## piper (for comparison)
 
 | Metric | Value | How |

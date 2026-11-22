@@ -127,6 +127,29 @@ DEFAULTS = {
         "threads": 0,  # 0 = let the worker decide
         "chunking": "sentence",
     },
+    # The wake word (docs/wakeword-openwakeword.md): a worker process with its
+    # own model. Off by default; disabled means no process, no mic, no ONNX.
+    "wakeword": {
+        "enabled": False,
+        "model": "ghostmi",  # a custom id under wakewords/, or a builtin name
+        "threshold": 0.55,
+        "source": "",  # mic; empty = the same resolution as the ear
+        "input_gain": 1.0,
+        "cooldown_s": 2.5,
+        "score_report_floor": 0.15,
+        "vad": {
+            "threshold": 0.5,
+            "min_silence_ms": 1800,
+            "max_utterance_s": 15,
+            "pre_roll_ms": 300,
+            "empty_ms": 3000,
+        },
+        "pause_on_media": False,
+        "keep_capture_when_paused": True,
+        # The echo guard is a correctness invariant: "off" exists for a user
+        # who knows they are on headphones and wants it gone.
+        "echo_guard": "always",
+    },
 }
 
 
@@ -215,6 +238,41 @@ def config() -> dict:
         warm = 120
     kokoro["keep_warm_s"] = max(0, min(3600, warm))
     merged["kokoro"] = kokoro
+    # Same treatment for the wake word: a hand-edited threshold cannot make
+    # the detector meaningless or deaf.
+    wake = merged.get("wakeword")
+    if not isinstance(wake, dict):
+        wake = json.loads(json.dumps(DEFAULTS["wakeword"]))
+
+    def clamp(value, fallback):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return fallback
+
+    wake["enabled"] = bool(wake.get("enabled"))
+    wake["threshold"] = max(0.05, min(0.99, clamp(wake.get("threshold"), 0.55)))
+    wake["cooldown_s"] = max(0.5, min(15.0, clamp(wake.get("cooldown_s"), 2.5)))
+    wake["input_gain"] = max(0.1, min(8.0, clamp(wake.get("input_gain"), 1.0)))
+    wake["score_report_floor"] = max(
+        0.0, min(1.0, clamp(wake.get("score_report_floor"), 0.15))
+    )
+    vad = wake.get("vad")
+    if not isinstance(vad, dict):
+        vad = {}
+    vad["threshold"] = max(0.05, min(0.99, clamp(vad.get("threshold"), 0.5)))
+    vad["min_silence_ms"] = max(
+        400, min(5000, int(clamp(vad.get("min_silence_ms"), 1800)))
+    )
+    vad["max_utterance_s"] = max(
+        3, min(30, int(clamp(vad.get("max_utterance_s"), 15)))
+    )
+    vad["pre_roll_ms"] = max(0, min(2000, int(clamp(vad.get("pre_roll_ms"), 300))))
+    vad["empty_ms"] = max(500, min(10000, int(clamp(vad.get("empty_ms"), 3000))))
+    wake["vad"] = vad
+    if wake.get("echo_guard") not in ("always", "off"):
+        wake["echo_guard"] = "always"
+    merged["wakeword"] = wake
     # A size written by an older build (or by hand) is brought into the range
     # every other input uses.
     merged["size"] = normalize_size(merged.get("size"))

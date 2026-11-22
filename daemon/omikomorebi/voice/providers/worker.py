@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
+import time
 from typing import Callable
 
 PROTOCOL = 1
@@ -79,7 +80,14 @@ class Worker:
         except WorkerError:
             self.close()
             raise
-        if not self._ready_event.wait(self.ready_timeout):
+        deadline = time.time() + self.ready_timeout
+        while time.time() < deadline:
+            if self._ready_event.wait(0.1):
+                break
+            if self._process is None or self._process.poll() is not None:
+                self.close()
+                raise WorkerError(f"{self.name}: exited before it was ready")
+        else:
             self.close()
             raise WorkerError(
                 f"{self.name}: no ready event within {self.ready_timeout:.0f}s"

@@ -12,6 +12,7 @@
     omikomorebi-ctl skills [--json]         (the ~/.agents/skills links)
     omikomorebi-ctl tts [off|piper|kokoro|status|test]  (the voice provider)
     omikomorebi-ctl voice doctor            (engines, assets, workers)
+    omikomorebi-ctl wake [on|off|status|test]   (the hands-free wake word)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -204,6 +205,45 @@ def main(argv: list[str]) -> int:
         if provider == "test":
             return show(call({"cmd": "tts test"}))
         return show(call({"cmd": "tts", "provider": provider}))
+    if cmd == "wake":
+        action = (rest[0] if rest else "status").strip()
+        if action not in ("on", "off", "status", "test"):
+            raise SystemExit("usage: omikomorebi-ctl wake [on|off|status|test]")
+        reply = call({"cmd": "wake", "action": action})
+        if not reply.get("ok"):
+            return show(reply)
+        if action == "test":
+            seconds = float(reply.get("test") or 30)
+            print(
+                f"listening for {seconds:.0f}s: say the phrase; "
+                "scores land in journalctl --user -u omikomorebi -f"
+            )
+            return 0
+        info = reply.get("wake") or {}
+        if not info.get("enabled"):
+            state = "off"
+        elif info.get("armed"):
+            state = "armed"
+        elif info.get("running"):
+            state = "running (not armed yet)"
+        else:
+            state = "idle (not armed)"
+        print(
+            f"wake: {state} (model={info.get('model')}, "
+            f"threshold={info.get('threshold')})"
+        )
+        if info.get("detail"):
+            print("  " + str(info["detail"]))
+        if info.get("last_error"):
+            print("  last error: " + str(info["last_error"]))
+        available = [
+            str(row.get("id"))
+            for row in reply.get("models") or []
+            if row.get("available")
+        ]
+        if available:
+            print("  models: " + ", ".join(available))
+        return 0
     if cmd == "voice":
         action = (rest[0] if rest else "doctor").strip()
         if action != "doctor":

@@ -98,6 +98,12 @@ the stored style is kept for the next character.
   local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`) — or
   Kokoro-ONNX, a worker with a 326 MB model and 54 voices
   (`omikomorebi-wire voice setup`).
+- **Optional hands-free wake word:** openWakeWord in its own worker, off by
+  default; `omikomorebi-ctl wake on` arms it and `wake test` shows the live
+  scores. The setup downloads the built-in models (`alexa`, `hey_jarvis`, …);
+  `config set wakeword '{"model":"alexa"}'` picks one until the custom
+  "Ghostmi" model exists. Nothing captures the mic while it is off, muted, or
+  asleep.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -426,6 +432,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `size <px>` | Resizes him (160–320, clamped). |
 | `tts off\|piper\|kokoro\|on\|test` | Voice provider. |
 | `voice doctor` | Every engine's health: binary/worker, assets, voices, device. |
+| `wake on\|off\|status\|test` | The hands-free ear: arm it, release the mic, read its state, or log live scores for 30 s. |
 | `cancel` | Stops the current turn and speech. |
 | `reset` / `forget` | Starts a fresh conversation. |
 | `skills` | The `~/.agents/skills` links (`link`/`unlink`/`install mocchi`, `--json`). |
@@ -712,6 +719,8 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── voice/                  # hearing, speaking, and their mutes
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
 │       │   ├── speak.py            # the provider seam, chunker, envelope, playback
+│       │   ├── paths.py            # the voice data dir (models, venv, wakewords)
+│       │   ├── wake.py             # the wake ear: arm/pause/backoff + events
 │       │   ├── providers/          # one module per TTS engine
 │       │   │   ├── base.py         # the Synth hand-off (wav, rate, duration)
 │       │   │   ├── worker.py       # the NDJSON child-process client
@@ -765,6 +774,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   └── gaze.js                 # the pointer→gaze mapping (uses Gaze.js)
 │   ├── voice/
 │   │   ├── kokoro_worker.py        # the ONNX worker (runs in the 3.13 venv)
+│   │   ├── wake_worker.py          # openWakeWord + capture (same venv)
 │   │   └── requirements-runtime.in # the worker toolchain, pinned by wire voice setup
 │   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/

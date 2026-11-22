@@ -176,6 +176,25 @@ def on_phrase(daemon, path: str) -> None:
     threading.Thread(target=run, name="always-transcribe", daemon=True).start()
 
 
+# ---------------------------------------------------------------------- wake
+
+
+def wake_loop(daemon) -> None:
+    """Arm or stand down the wake worker.
+
+    The policy (enabled, installed, muted, asleep, panel, busy, backoff) lives
+    in `voice/wake.py`; this clock only asks it, so a crash is retried off the
+    socket path and a mute releases the microphone within half a second.
+    """
+    while not daemon.stop_event.is_set():
+        try:
+            daemon.wake.tick()
+        except Exception as error:  # noqa: BLE001 - the ear is optional
+            print(f"omikomorebi: wake loop stopped ({error})", flush=True)
+            return
+        daemon.stop_event.wait(0.5)
+
+
 # ------------------------------------------------------------------------ media
 
 

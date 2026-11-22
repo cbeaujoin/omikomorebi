@@ -732,3 +732,34 @@ def test_voice_doctor_lists_every_provider(d):
     assert reply["ok"] is True
     assert set(reply["providers"]) == {"piper", "kokoro"}
     assert reply["providers"]["kokoro"]["engine"] == "kokoro"
+
+
+def test_wake_verbs_toggle_and_report(d, sandbox):
+    install = sandbox / "data" / "omikomorebi" / "voice"
+    (install / "venv" / "bin").mkdir(parents=True)
+    (install / "venv" / "bin" / "python").write_text("")
+    (install / "wake_worker.py").write_text("")
+    (install / "wakewords" / "ghostmi").mkdir(parents=True)
+    (install / "wakewords" / "ghostmi" / "model.onnx").write_bytes(b"m")
+    (install / "wakewords" / "ghostmi" / "meta.json").write_text('{"label": "Ghostmi"}')
+
+    reply = call(d, {"cmd": "wake", "action": "on"})
+    assert reply["ok"] is True
+    assert config.config()["wakeword"]["enabled"] is True
+    assert reply["wake"]["model_available"] is True
+    assert [row["id"] for row in reply["models"]][0] == "ghostmi"
+
+    reply = call(d, {"cmd": "wake", "action": "status"})
+    assert reply["wake"]["enabled"] is True
+
+    reply = call(d, {"cmd": "wake", "action": "off"})
+    assert config.config()["wakeword"]["enabled"] is False
+
+    assert call(d, {"cmd": "wake", "action": "nonsense"})["ok"] is False
+
+
+def test_config_replies_carry_the_wake_state(d, sandbox):
+    reply = call(d, {"cmd": "config"})
+    assert reply["wake"]["enabled"] is False
+    assert reply["wake"]["ok"] is False
+    assert isinstance(reply["wake_models"], list)

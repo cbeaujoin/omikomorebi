@@ -191,7 +191,7 @@ worker, disk, and the guard test timings.
 | 0 — the design set | done | docs only |
 | 1 — the provider seam (piper unchanged) | done | 0.19.0 |
 | 2 — Kokoro-ONNX + provisioning + card | done | 0.20.0 (`docs/voice-v2-measurements.md`) |
-| 3 — wake worker + IPC | not started | — |
+| 3 — wake worker + IPC | done (the turn is phase 4) | 0.21.0 |
 | 4 — trigger loop + echo guard | not started | — |
 | 5 — settings card and wizard | not started | — |
 | 6 — custom wake-word training | not started | — |

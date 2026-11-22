@@ -100,6 +100,18 @@ def _first_line(result: subprocess.CompletedProcess) -> str:
     return text.splitlines()[0] if text else f"exit status {result.returncode}"
 
 
+def _last_line(result: subprocess.CompletedProcess) -> str:
+    """The failing line of a tool's output (uv prints context first)."""
+    text = (result.stderr or result.stdout or "").strip()
+    if not text:
+        return f"exit status {result.returncode}"
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if line and not line.startswith(("Using ", "Resolved ", "Prepared ", "Installed ")):
+            return line
+    return text.splitlines()[-1].strip()
+
+
 # ------------------------------------------------------------------- the links
 
 
@@ -187,6 +199,8 @@ VOICES_ASSET = (
     28214398,
     "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
 )
+# The pin for the wake engine (installed with --no-deps; see setup).
+WAKE_SPEC = "openwakeword==0.6.0"
 ASSET_BASE = (
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
 )
@@ -305,6 +319,21 @@ def _voice_names(python: Path, voices: Path) -> list[str]:
     return [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
 
 
+def _wake_models(python: Path, worker: Path) -> list[dict]:
+    """Download openWakeWord's built-in models and record what landed."""
+    fetched = run([str(python), str(worker), "--download"], timeout=900)
+    if fetched.returncode != 0:
+        raise RuntimeError("cannot fetch the wake models: " + _first_line(fetched))
+    listed = run([str(python), str(worker), "--list"], timeout=120)
+    if listed.returncode != 0:
+        raise RuntimeError("cannot list the wake models: " + _first_line(listed))
+    try:
+        payload = json.loads(listed.stdout or "{}")
+    except ValueError as error:
+        raise RuntimeError("the wake worker printed no model list") from error
+    return [dict(item) for item in payload.get("builtins") or []]
+
+
 def voice_status() -> dict:
     root = voice_root()
     manifest = voice_manifest()
@@ -315,14 +344,22 @@ def voice_status() -> dict:
     if python.is_file():
         result = run([str(python), "--version"], timeout=20)
         version = (result.stdout or result.stderr or "").strip()
+    wake_models = [
+        item for item in manifest.get("wake_models") or [] if item.get("downloaded")
+    ]
     return {
-        "ok": python.is_file() and (root / "kokoro_worker.py").is_file()
-        and model.is_file() and voices.is_file(),
+        "ok": python.is_file()
+        and (root / "kokoro_worker.py").is_file()
+        and (root / "wake_worker.py").is_file()
+        and model.is_file()
+        and voices.is_file(),
         "root": str(root),
         "venv": python.is_file(),
         "python": str(python),
         "pythonVersion": version,
         "worker": (root / "kokoro_worker.py").is_file(),
+        "wakeWorker": (root / "wake_worker.py").is_file(),
+        "wakeModels": len(wake_models),
         "model": str(model),
         "modelSize": model.stat().st_size if model.is_file() else 0,
         "voices": str(voices),
@@ -364,8 +401,23 @@ def voice_setup(
             install.append("-U")
         installed = run(install, timeout=1800)
         if installed.returncode != 0:
-            return _report([f"cannot install the runtime: {_first_line(installed)}"])
-        for name in ("kokoro_worker.py",):
+            return _report(
+                [
+                    "cannot install the runtime: "
+                    + _last_line(installed)
+                ]
+            )
+        # openWakeWord hard-requires tflite-runtime on Linux, which has no
+        # wheel for Python 3.13 and which the ONNX path never imports; its
+        # real dependencies are in the requirements file.
+        wake = run(
+            [uv, "pip", "install", "--python", str(python), "--no-deps",
+             WAKE_SPEC],
+            timeout=600,
+        )
+        if wake.returncode != 0:
+            return _report(["cannot install the wake engine: " + _last_line(wake)])
+        for name in ("kokoro_worker.py", "wake_worker.py"):
             shutil.copyfile(VOICE_TOOLS / name, root / name)
         model_name, model_size, model_sha = VOICE_ASSETS[quant]
         voices_name, voices_size, voices_sha = VOICES_ASSET
@@ -379,6 +431,7 @@ def voice_setup(
             _asset_online(model_name, model_size, model_sha, model_dest, mirror)
             _asset_online(voices_name, voices_size, voices_sha, voices_dest, mirror)
         names = _voice_names(python, voices_dest)
+        wake_models = _wake_models(python, root / "wake_worker.py")
     except Exception as error:  # noqa: BLE001 - reported, not raised at the CLI
         return _report([str(error)])
     manifest = {
@@ -401,6 +454,7 @@ def voice_setup(
             },
         },
         "voice_names": names,
+        "wake_models": wake_models,
     }
     tmp = voice_manifest_path().with_suffix(".tmp")
     tmp.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -443,6 +497,8 @@ def voice_verify() -> int:
         problems.append(f"venv missing ({voice_python()})")
     if not (voice_root() / "kokoro_worker.py").is_file():
         problems.append(f"worker missing ({voice_root() / 'kokoro_worker.py'})")
+    if not (voice_root() / "wake_worker.py").is_file():
+        problems.append(f"wake worker missing ({voice_root() / 'wake_worker.py'})")
     if not problems:
         print(voice_manifest_path())
     return _report(problems)
@@ -453,7 +509,11 @@ def voice_remove() -> int:
     root = voice_root()
     manifest = voice_manifest()
     paths = [str(record.get("path") or "") for record in (manifest.get("assets") or {}).values()]
-    paths += [str(root / "kokoro_worker.py"), str(voice_manifest_path())]
+    paths += [
+        str(root / "kokoro_worker.py"),
+        str(root / "wake_worker.py"),
+        str(voice_manifest_path()),
+    ]
     problems = []
     for raw in paths:
         if not raw:

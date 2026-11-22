@@ -19,6 +19,7 @@ import threading
 from pathlib import Path
 
 from ... import config
+from .. import paths
 from . import worker as workers
 from .base import Synth, clip
 
@@ -57,22 +58,19 @@ VOICE_LANGS = {
 
 
 def data_dir() -> Path:
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(
-        Path.home(), ".local", "share"
-    )
-    return Path(base) / "omikomorebi" / "voice"
+    return paths.data_dir()
 
 
 def venv_python() -> Path:
-    return data_dir() / "venv" / "bin" / "python"
+    return paths.venv_python()
 
 
 def worker_script() -> Path:
-    return data_dir() / "kokoro_worker.py"
+    return paths.data_dir() / "kokoro_worker.py"
 
 
 def manifest_path() -> Path:
-    return data_dir() / "assets.json"
+    return paths.manifest_path()
 
 
 def manifest() -> dict:
@@ -91,7 +89,7 @@ def options(settings: dict | None = None) -> dict:
 def asset_paths(opts: dict | None = None) -> tuple[Path, Path]:
     """The model and voices files: a configured path, else the data dir's."""
     opts = options() if opts is None else opts
-    models = data_dir() / "models"
+    models = paths.models_dir()
     raw_model = str(opts.get("model") or "").strip()
     raw_voices = str(opts.get("voices") or "").strip()
     model = Path(os.path.expanduser(raw_model)) if raw_model else models / "kokoro-v1.0.onnx"

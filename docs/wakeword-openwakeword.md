@@ -40,6 +40,15 @@ The venv, models and wake words all live under `XDG_DATA_HOME`
 (`~/.local/share/omikomorebi/…`), never in the plugin folder (the gate
 rejects symlinks and `rsync --delete` would wipe them).
 
+Shipped in 0.21.0: `openwakeword` is installed with `--no-deps` (it
+hard-requires `tflite-runtime`, which has no Python 3.13 wheel and which the
+ONNX path never imports; its real dependencies are listed in
+`tools/voice/requirements-runtime.in`), and `wire voice setup` runs
+`--download` to fetch the built-in models, recording them in `assets.json`
+for the daemon to list without spawning anything. The worker's capture runs
+on its own thread so the op loop keeps reading pause/resume/stop; a dead
+capture emits `{"event":"error","op":"capture"}` and the daemon backs off.
+
 ## 3. Worker protocol (NDJSON on stdin/stdout)
 
 One JSON object per line, both directions; stderr is log text. Handshake
@@ -145,8 +154,12 @@ armed/paused ──disable/mute/sleep──► off (worker stopped, mic released
 - **Unavailable** (missing venv, missing model, worker crash) is not an
   error state: status says why, the setting stays on, the next `config set`
   or daemon restart retries. Logged once per transition, not per tick.
-- The worker is restarted with 2 s → 10 s backoff, at most 3 times, then
-  `unavailable` until a manual toggle. A crash loop must not spin the CPU.
+- Any change to the model, source, threshold, gain, cooldown or VAD timings
+  restarts the worker on the next supervisor tick (0.5 s), so the running ear
+  always matches the settings that are in the file.
+- The worker is restarted with 2 s → 30 s backoff on a crash or a dead
+  capture, so a broken install cannot spin the CPU; `wake status` keeps the
+  last error.
 
 ## 6. Trigger → utterance loop
 
