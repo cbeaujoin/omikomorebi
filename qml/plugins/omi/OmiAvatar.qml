@@ -903,17 +903,18 @@ Item {
         ctx.globalAlpha = 1;
         var mx0 = Math.round(px + (ma[0] * s + ox - px) * sx);
         var mx1 = Math.round(px + (ma[2] * s + ox - px) * sx);
+        // The bar hangs from the box's top edge and opens downward, so the
+        // closed mouth sits under the eyes instead of at the box's bottom
+        // (the 0.1.0 geometry; 0.3.0 had anchored it to the bottom edge).
         var open = 4 + (mouthSpan - 4) * root.mouth;
-        var my0 = mouthY1 - open;
-        if (mx1 > mx0 && my0 < mouthY1) ctx.fillRect(mx0, my0, mx1 - mx0, mouthY1 - my0);
+        if (mx1 > mx0) ctx.fillRect(mx0, mouthY0, mx1 - mx0, open);
       } else if (root.talkingMouth && root.hoverMouth) {
         // Hovering the hidden mouth: show it closed and slowly breathing.
         ctx.globalAlpha = 0.55 + 0.25 * root.hoverPulse;
         var hx0 = Math.round(px + (ma[0] * s + ox - px) * sx);
         var hx1 = Math.round(px + (ma[2] * s + ox - px) * sx);
         var hoverOpen = 4 + 6 * root.hoverPulse;
-        var hy0 = mouthY1 - hoverOpen;
-        if (hx1 > hx0 && hy0 < mouthY1) ctx.fillRect(hx0, hy0, hx1 - hx0, mouthY1 - hy0);
+        if (hx1 > hx0) ctx.fillRect(hx0, mouthY0, hx1 - hx0, hoverOpen);
       }
       // Ghostmi's diamond: a hover reveal in idle, permanent in speaking,
       // love and success, always with the same opacity blink.

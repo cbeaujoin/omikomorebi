@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.3 — 2026-11-23
+
+The talking mouth sits under the eyes again.
+
+- History: 0.1.0 drew Omi's lip-sync bar from kit y=200 **downward** — the top
+  edge of the mouth box. 0.3.0, which gave each character its own mouth box,
+  anchored the bar to the box's **bottom** (y=220) and opened it upward, so a
+  barely-open mouth hung ~16 kit units lower (≈6 px at size 160, ≈11 px at
+  320). That is the "a little bit too low" mouth.
+- The bar hangs from the box's top edge again and opens downward, the 0.1.0
+  geometry; the hover bar follows it. The per-character box and Ghostmi's
+  diamond are unchanged.
+
+Tests: 432.
 ## 0.24.2 — 2026-11-23
 
 A maximized window is not a fullscreen one.
