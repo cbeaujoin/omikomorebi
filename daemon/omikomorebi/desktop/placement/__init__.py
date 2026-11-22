@@ -21,7 +21,6 @@ from types import ModuleType
 from .. import hyprland
 from . import (
     common,
-    corner,
     manual,
     screen_corners,
     screen_perimeter,
@@ -160,122 +159,19 @@ def follow(
     placement = get(mode)
     spots = candidates(snap, box, mode, current)
     if placement.follows_cursor:
-        # The character must never cover the window it follows. When the
-        # window leaves no room outside (full-screen), hold the spot instead of
-        # crawling along the edge; a first placement has none to hold.
-        if current is not None and not spots:
+        # Smart follow never covers the window it follows. The place owns the
+        # choice (its cell, its mirroring); the dispatcher owns the hold: a
+        # window with no outside stop at all keeps the current spot.
+        choose = getattr(placement.module, "follow", None)
+        found = (
+            choose(
+                active, box, mx, my, mw, mh, others, cursor, current, reanchor
+            )
+            if choose is not None
+            else common.pick_cursor(spots, cursor, current)
+        )
+        if found is None and current is not None:
             return current
-
-        # The centre cell of the 3 x 3 grid has no frame stop. It is a dead
-        # zone: stay where we are until the pointer enters another cell. A
-        # window/monitor change (reanchor) still moves us, and a first
-        # placement falls through to the nearest side middle.
-        zone = common.horizontal_zone(active, cursor)
-        row = common.vertical_zone(active, cursor)
-        if (
-            cursor is not None
-            and current is not None
-            and not reanchor
-            and zone == "center"
-            and row == "center"
-        ):
-            # Coming from a diagonal corner adjusts to that side's middle
-            # (BL/TL -> ML, BR/TR -> MR). Coming from a side middle stays.
-            side = common.corner_side(current, active, box, mx, my, mw, mh)
-            if side is not None:
-                middle = common.side_middle(
-                    side, active, box, mx, my, mw, mh
-                )
-                # Only an offered stop is a place to rest on: a side middle
-                # clamped onto the window is not.
-                if middle is not None and middle in spots:
-                    return middle
-            if current in spots:
-                return current
-            # Otherwise fall through and let the cell pick an offered stop.
-
-        def narrow(pool: list[tuple[int, int]]) -> list[tuple[int, int]]:
-            """Keep the pointer's cell in the 3 x 3 grid.
-
-            The centre cell has no frame stop; it borrows the nearest of the
-            four side middles (its column's top/bottom and its row's left/
-            right) only for a first placement or a forced re-anchor.
-            """
-            if cursor is None:
-                return pool
-            original = pool
-            if zone is not None:
-                column = [
-                    spot
-                    for spot in pool
-                    if common.stop_zone(spot, active, box) == zone
-                ]
-                if not column and zone in ("left", "right"):
-                    column = [
-                        spot
-                        for spot in pool
-                        if common.stop_zone(spot, active, box) == "center"
-                    ]
-                if column:
-                    pool = column
-            if row is not None:
-                rows = [
-                    spot
-                    for spot in pool
-                    if common.stop_row(spot, active, box) == row
-                ]
-                if not rows and row != "center":
-                    # The zone fallback may have left a pool with none of this
-                    # row (the centre column when a side has no stop outside):
-                    # let the row decide over everything offered instead of
-                    # keeping a stop from the wrong row.
-                    rows = [
-                        spot
-                        for spot in original
-                        if common.stop_row(spot, active, box) == row
-                    ]
-                if rows:
-                    pool = rows
-                elif zone == "center" and row == "center":
-                    pool = [
-                        spot
-                        for spot in original
-                        if common.stop_zone(spot, active, box) == "center"
-                        or common.stop_row(spot, active, box) == "center"
-                    ]
-            return pool
-
-        at_corner = zone in ("left", "right") and row in ("top", "bottom")
-        if at_corner and cursor is not None:
-            pair = [
-                spot
-                for spot in common.corner_pair(
-                    active, box, mx, my, mw, mh, zone, row
-                )
-                # A clamped member that lands on the window is not outside it.
-                if common.overlap_area(spot, box, [active]) == 0
-            ]
-            if pair:
-                found = corner.choose(
-                    pair,
-                    box,
-                    mx,
-                    my,
-                    mw,
-                    mh,
-                    others,
-                    active=active,
-                    cursor=cursor,
-                )
-            else:
-                pool = narrow(spots)
-                found = common.pick_cursor(pool, cursor, current)
-        else:
-            pool = narrow(spots)
-            if cursor is not None:
-                found = common.pick_cursor(pool, cursor, current)
-            else:
-                found = common.pick_nearest(pool, current)
     elif placement.follow_policy == "ordered":
         # Corners/perimeter window places and screen corners: a follow always
         # goes to TL. The first spot is the placement's own choice, so no

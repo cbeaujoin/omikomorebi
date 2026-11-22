@@ -55,7 +55,6 @@ __all__ = [
     "usable",
     "CORNER_FREE_WEIGHT",
     "CORNER_OVERLAP_WEIGHT",
-    "FRAME_ORDER",
     "clamped_window_frame",
     "corner_pair",
     "corner_side",
@@ -112,11 +111,6 @@ def screen_corners(
     return [(left, top), (right, top), (right, bottom), (left, bottom)]
 
 
-# The eight frame stops, in `window_frame`'s clockwise order. Names exist so a
-# caller can keep a subset without counting indexes.
-FRAME_ORDER = ("tl", "tm", "tr", "rm", "br", "bm", "bl", "lm")
-
-
 def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
     """The eight perches around the active window, clockwise from the top-left.
 
@@ -145,13 +139,7 @@ def window_frame(active: dict, box: int) -> list[tuple[int, int]]:
 
 
 def clamped_window_frame(
-    active: dict,
-    box: int,
-    mx: int,
-    my: int,
-    mw: int,
-    mh: int,
-    keep: tuple[str, ...] | None = None,
+    active: dict, box: int, mx: int, my: int, mw: int, mh: int
 ) -> list[tuple[int, int]]:
     """Smart follow's frame: outside where it fits, inside at the screen edge.
 
@@ -159,16 +147,11 @@ def clamped_window_frame(
     screen for the same position. There is no separate free-gap or neighbour
     preference: the 3 x 3 cell picks the position, and this only decides
     whether it sits outside the window or inside it at the edge.
-
-    `keep` names a subset of `FRAME_ORDER` (default: all eight), so a place can
-    leave a stop in the geometry and still not offer it.
     """
-    spots: list[tuple[int, int]] = []
-    for name, spot in zip(FRAME_ORDER, window_frame(active, box)):
-        if keep is not None and name not in keep:
-            continue
-        spots.append(clamp(spot, mx, my, mw, mh, box))
-    return spots
+    return [
+        clamp(spot, mx, my, mw, mh, box)
+        for spot in window_frame(active, box)
+    ]
 
 
 def corner_pair(

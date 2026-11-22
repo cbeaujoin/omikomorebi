@@ -3,6 +3,30 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.0 — 2026-11-23
+
+Smart follow, again: outside the window, nearest stop.
+
+- Reverted 0.18.20 and 0.18.21, whose cell rules were not the behaviour we
+  wanted: the top and bottom middles are offered again, and the pointer no
+  longer has to find a stop inside its own cell.
+- The rule is now simply **the character never covers the active window**. The
+  pointer's cell *asks for* a frame position (a weighted pair at the corners);
+  when that position has no room outside — its perch would be clamped onto the
+  window at a screen edge — the follow takes the **nearest position that is
+  outside**, ignoring the cell. ML falls back to MR, TL to TR, and so on, so a
+  blocked cell mirrors or slides instead of sitting on the window.
+- A blocked corner falls back the same way (its weighted choice only names the
+  wanted point); a corner with one usable choice uses it.
+- The centre cell stays a dead zone: a diagonal corner steps to that side's
+  middle, otherwise the current spot is kept; anything inside the window is
+  replaced by the nearest outside position.
+- A full-screen window has no outside position: the follow takes the stop
+  that covers it least, nearest to the current spot, so an interior spot is
+  moved to the rim and a rim spot is kept (no crawling as the pointer moves).
+
+Tests: 428.
+
 ## 0.23.0 — 2026-11-22
 
 The wake word and Kokoro in the settings card (voice-v2, phase 5).
@@ -141,53 +165,6 @@ The TTS provider seam (voice-v2, phase 1).
   `voice-v2-implementation-plan.md` — with the six decisions settled.
 
 Tests: 376.
-## 0.18.21 — 2026-11-13
-
-Smart follow never covers the window it follows.
-
-- Every one of the eight frame stops is offered again
-  (`smart_follow.DISABLED_STOPS` is empty; the set stays as the hook for a
-  future grid UI) — the top and bottom middles are back.
-- The hard rule is now **outside the active window**: a stop whose box would
-  cover the active window is dropped, not used. That is what put the character
-  inside the window at its top/bottom strip when the perch clamped onto it at a
-  screen edge, and it is what put him under the pointer over the window.
-- When the window leaves no stop outside it (full-screen or maximised), smart
-  follow **holds** the current spot instead of crawling along the edge. A first
-  placement has no spot to hold and still falls back to the floor.
-- The centre dead zone keeps only an **offered** spot: a character parked over
-  the window is moved to an offered one instead of resting there.
-- Corner pairs score only members that are outside the active window, so the
-  weighted choice is always a real choice; the pointer still steers.
-- With a column of stops gone, the pointer's **row** decides over everything
-  offered instead of keeping a stop from another row (a pointer in the
-  top-right no longer sends him to the bottom edge).
-- Movement help, the README table and the placement README document the rule.
-
-Tests: 364.
-## 0.18.20 — 2026-11-13
-
-Smart follow no longer parks above or below the active window's centre.
-
-- The two middle-of-an-edge stops (top middle, bottom middle) are kept in the
-  geometry but **disabled** for smart follow: parked dead centre above or
-  below the window, the character sat under the bar or in the way of the next
-  window, which read as an obstacle while working. `smart_follow.DISABLED_STOPS`
-  names them, `common.FRAME_ORDER` names all eight, and
-  `clamped_window_frame(..., keep=...)` offers a subset — the hook for a future
-  grid UI that lets the user choose the accepted stops.
-- The top and bottom middle pointer cells now pick the nearer offered corner
-  (TL/TR, BL/BR). `test_smart_follow_center_third_does_not_use_the_top_or_bottom_middle`
-  pins it.
-- A character already sitting on a disabled stop is not left there: the centre
-  dead zone only keeps an offered spot, so the next smart-follow decision moves
-  it to a side middle or corner.
-- Window perimeter, screen corners and screen perimeter are unchanged: they
-  still walk all eight (or four) stops, including the middles.
-- The Movement help, the README table and the placement README say which stops
-  smart follow offers and why.
-
-Tests: 363.
 ## 0.18.19 — 2026-11-13
 
 The Voice row picks from the voices you have, and says when piper is missing.
