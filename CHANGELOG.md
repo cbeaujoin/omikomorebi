@@ -3,6 +3,19 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.4 — 2026-11-23
+
+Omi's mouth is back where the kit puts it.
+
+- Reverted 0.24.3: the lip-sync bar hangs from the **bottom** edge of Omi's
+  mouth box again (`anchors.mouth` = [124, 200, 176, 220], so a closed mouth
+  sits at y=216 and a fully open one fills 200–220). That is the position the
+  Omi app metadata defines and the look it has had since 0.3.0; 0.24.3 had
+  anchored it to the box's top edge (200).
+- Omi only: the bar is drawn only when `talking_mouth` is on, and Ghostmi's
+  diamond (150–210) is untouched.
+
+Tests: 432.
 ## 0.24.3 — 2026-11-23
 
 The talking mouth sits under the eyes again.
