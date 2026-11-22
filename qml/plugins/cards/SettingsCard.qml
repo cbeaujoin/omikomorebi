@@ -1865,7 +1865,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "A playing MPRIS player gives the character the party face; a video player or any fullscreen window hides it until it ends."
+          text: "A playing MPRIS player gives the character the party face; a video player or a real fullscreen window (not a maximized or tiled one) hides it until it ends."
         }
       }
 

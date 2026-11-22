@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.24.2 — 2026-11-23
+
+A maximized window is not a fullscreen one.
+
+- The media watcher hid Omi for any Hyprland `fullscreen` value above zero,
+  which includes **maximize** (mode 1) — the "tiled fullscreen" a window gets
+  when it fills the monitor but keeps the bar and the desktop. Only the real
+  fullscreen modes (2 and 3) make him step aside now; a maximized or tiled
+  window keeps him visible, and smart follow parks him in the top middle.
+- `media.is_fullscreen(active)` is the one place that reads the enum, with
+  tests for 0/1/2/3, strings and missing values.
+- The Media help, the README section and the settings table say which is
+  which.
+
+Tests: 432.
 ## 0.24.1 — 2026-11-23
 
 No room outside means top middle.

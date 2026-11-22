@@ -7,9 +7,12 @@ exposes — no extra daemon, no D-Bus bindings:
               A player that is a video player (mpv, vlc, …) is video; the
               rest is music. Browsers playing a video in fullscreen are
               covered by the fullscreen rule below either way.
-  * screen  — Hyprland's active window is fullscreen. Omi steps aside for
-              fullscreen things (games, video) the same way he does for a
-              windowed video player.
+  * screen  — Hyprland's active window is *really* fullscreen. Omi steps aside
+              for fullscreen things (games, video) the same way he does for a
+              windowed video player — but not for a maximized window or a
+              tiled window that merely covers the monitor: those keep their
+              bar and their desktop, and the companion belongs on top of them
+              (smart follow parks him in the top middle there).
 
 Nothing is playing? kind is "none" and Omi is left alone.
 """
@@ -60,9 +63,25 @@ def _is_video(name: str) -> bool:
     return any(player in lowered for player in VIDEO_PLAYERS)
 
 
+def is_fullscreen(active: dict) -> bool:
+    """Hyprland's real fullscreen modes, not maximize.
+
+    `fullscreen` is Hyprland's 0 none / 1 maximize / 2 fullscreen / 3
+    fullscreen-without-bar enum. Mode 1 (and a tiled window that fills the
+    monitor, which reports 0) still has the bar and the desktop around it, so
+    the companion stays visible; only a real fullscreen surface makes it step
+    aside.
+    """
+    try:
+        mode = int(active.get("fullscreen") or 0)
+    except (TypeError, ValueError):
+        return False
+    return mode in (2, 3)
+
+
 def status() -> dict:
     active = _json(["hyprctl", "activewindow", "-j"])
-    fullscreen = int(active.get("fullscreen") or 0) > 0
+    fullscreen = is_fullscreen(active)
     playing = [name for name in _players() if _playing(name)]
     video = any(_is_video(name) for name in playing)
     kind = "video" if video else ("music" if playing else "none")

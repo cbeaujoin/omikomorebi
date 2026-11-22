@@ -319,7 +319,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, listen now, the voxtype settings button, hearing language); reply language; **Always listen**; **Wake word** (on/off, model, threshold, trailing silence, test, armed/unavailable status); TTS provider (off/piper/kokoro, test, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
-| **Media** | Auto-mute voice and/or listening while music plays; hide for fullscreen and video. |
+| **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character; **stop** returns its current face. |
 | **About** | The version, the author credit, and the character/kit note. |
@@ -410,10 +410,11 @@ no longer reserve space for it.
 
 ### Media
 
-A playing MPRIS player gives Omi the `party` face. A video player, or any
-fullscreen window, makes him step aside until it ends. Two toggles auto-mute
-voice and/or listening while music plays; another turns the fullscreen/video
-vanishing off.
+A playing MPRIS player gives Omi the `party` face. A video player, or a
+**real** fullscreen window, makes him step aside until it ends; a maximized or
+tiled window that merely fills the monitor does not — he stays on top of it
+(smart follow parks him in the top middle). Two toggles auto-mute voice and/or
+listening while music plays; another turns the fullscreen/video vanishing off.
 
 ### The CLI
 
