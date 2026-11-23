@@ -456,7 +456,7 @@ def test_instructions_template_is_shipped():
 def test_protocol_carries_the_reply_language(workspace):
     config.update({"language": "Français"})
     text = agentchat._with_protocol("hi")
-    assert "Always answer in Français." in text
+    assert "Always answer in Français" in text
 
 
 def test_the_agent_name_follows_the_active_character():
@@ -662,3 +662,46 @@ def test_a_control_press_reads_as_an_action_not_json():
 def test_a_control_press_inside_the_first_turn_is_still_shaped():
     wrapped = agentchat._with_protocol('[ui] pick {"choice":"ramen"}')
     assert agentchat._display_user(wrapped) == "picked ramen"
+
+
+def test_the_reply_language_is_part_of_the_contract():
+    config.update({"language": "Français"})
+    text = agentchat.instructions()
+    assert "Always answer in Français" in text
+    assert "{{language}}" not in text
+
+
+def test_an_empty_reply_language_matches_the_user():
+    config.update({"language": ""})
+    text = agentchat.instructions()
+    assert "Answer in the user's language" in text
+
+
+def test_a_language_change_reinstructs_the_session(monkeypatch, workspace):
+    class FakeOpencode:
+        def __init__(self):
+            self.prompts = []
+
+        def __call__(self, path, payload=None):
+            if path.endswith("/prompt"):
+                self.prompts.append(payload["text"])
+                return {"data": {}}
+            if path == "/api/session":
+                return {"data": {"id": "ses_lang", "title": "Omi", "time": {"busy": 0, "idle": 1}}}
+            if "message?limit" in path:
+                return {"data": []}
+            return {"data": {}}
+
+    fake = FakeOpencode()
+    monkeypatch.setattr(agentchat, "_request", fake)
+    monkeypatch.setattr(agentchat, "_opencode_session", lambda directory: ("ses_lang", {}))
+    config.update({"language": "English"})
+    agentchat._opencode_send("hello")
+    assert agentchat.PROTOCOL_START in fake.prompts[0]
+    agentchat._opencode_send("again")
+    assert agentchat.PROTOCOL_START not in fake.prompts[1]
+    # Switching the language must be seen: the next turn carries the contract.
+    config.update({"language": "Français"})
+    agentchat._opencode_send("bonjour")
+    assert agentchat.PROTOCOL_START in fake.prompts[2]
+    assert "Always answer in Français" in fake.prompts[2]

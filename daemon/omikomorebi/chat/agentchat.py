@@ -125,9 +125,21 @@ def character_name() -> str:
         return "the companion"
 
 
+def reply_language() -> str:
+    """Omi's reply language as a display name ("Français"), or "" to match."""
+    return str(config.config().get("language") or "").strip()
+
+
 def instructions() -> str:
     """The contract with the active character's name and skills filled in."""
+    language = reply_language()
+    line = (
+        f"Always answer in {language}, whatever language the request is in."
+        if language
+        else "Answer in the user's language: read the request and match it."
+    )
     text = INSTRUCTIONS.replace("{{character}}", character_name())
+    text = text.replace("{{language}}", line)
     try:
         block = skills.context()
     except Exception as error:  # noqa: BLE001 - a skill must never break a turn
@@ -153,9 +165,7 @@ def _with_protocol(text: str) -> str:
     Repeating the contract in the first user turn makes it reliable; the
     panel strips it (see `_display_user`).
     """
-    language = str(config.config().get("language") or "").strip()
-    lead = f"Always answer in {language}.\n\n" if language else ""
-    return (PROTOCOL_START + "\n" + lead + instructions().strip() + "\n"
+    return (PROTOCOL_START + "\n" + instructions().strip() + "\n"
             + PROTOCOL_END + "\n\n" + text)
 
 
@@ -562,11 +572,19 @@ def reply_permission(request_id: str, decision: str) -> dict:
 def _opencode_send(text: str) -> dict:
     session_id, _ = _opencode_session(agent_dir())
     state = _load()
-    prefix = state.get("instructed") != session_id
+    # The contract is sent once per session — and again when the reply language
+    # changed, because it is part of that contract: a session told to answer in
+    # English stays English until it is told otherwise.
+    language = reply_language()
+    prefix = (
+        state.get("instructed") != session_id
+        or str(state.get("language") or "") != language
+    )
     payload = _with_protocol(text) if prefix else text
     _request(f"/api/session/{session_id}/prompt", {"text": payload})
     if prefix:
         state["instructed"] = session_id
+        state["language"] = language
         _save(state)
     return {"ok": True, "chat": True, "sent": True, "session": session_id}
 

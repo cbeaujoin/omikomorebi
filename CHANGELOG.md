@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.11 — 2026-11-23
+
+The reply language reaches the running session, and hearing language is not it.
+
+- **Reply language** (`language`) now lives in the contract as its own
+  "## Language" section, filled in by `agentchat.instructions()`: "Always
+  answer in Français, whatever language the request is in." when set, "Answer
+  in the user's language" when empty. It reaches the agent through the
+  workspace file *and* the inline first-turn contract.
+- Changing it now **re-instructs the current session** on the next turn.
+  OpenCode received the contract once per session, so a language change made
+  midway had no effect until a new session — which is why the reply stayed
+  English after switching.
+- The **hearing language** (`listen.language`) is voxtype's only: it decides
+  what gets transcribed, never what Omi answers in. The README's Voice row now
+  says so, next to the reply language that does.
+
+Tests: 460 (+3: the contract line, the empty default, and the re-instruction).
+
 ## 0.28.10 — 2026-11-23
 
 Always listen says when the microphone is silent.
