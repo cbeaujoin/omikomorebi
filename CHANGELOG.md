@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.4 — 2026-11-23
+
+The rounded hem is back, with its sway.
+
+- 0.27.3's downward lobe stretch is gone; the three rounded blobs return
+  (tapered rows, shorter middle lobe, 6-14-unit tips) and keep the effect
+  they had before that refactor: the `hem` animation sways the bottom rows a
+  couple of units out of phase over 5 s, so the sheet ripples as it breathes.
+  The periodic 2-D twirl and the on-demand squash spin are unchanged.
+
+Tests: 445.
+
 ## 0.27.3 — 2026-11-23
 
 The hem breathes.

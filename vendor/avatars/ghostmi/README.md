@@ -20,11 +20,10 @@ Ghostmi is the default character: an original terminal ghost for the
 - **Mouth:** QML-drawn for idle hover, and permanently in `speaking`, `love`
   and `success`. On this knockout body it is a cutout, not an ink shape; it
   always blinks (a subtle opacity dip).
-- **The hem breathes:** each of the three lobes stretches and bulges
-  downward on its own phase (`lobe`, 2.8 s, the idle breath), then settles.
-  The rows only scale up, so neighbours always overlap and the stepped
-  silhouette never opens a seam; the hem at rest is exactly the sharp
-  scallop.
+- **The hem is three rounded blobs with a sway.** Each row tapers faster
+  than the last, the middle lobe is shorter, and the tips are 6-14 units
+  wide. The bottom rows carry the `hem` animation (5 s): they sway a couple
+  of units out of phase, so the sheet ripples softly as it breathes.
 - **Spin and twirl:** two turns, on different triggers. The `spin` mode
   squashes the whole sheet horizontally to an edge and opens it again — the
   squash turn, in kit frames, with the face folding away as the body goes

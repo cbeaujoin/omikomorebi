@@ -31,13 +31,11 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-// `lobeDelay` (optional) gives each run its own phase, so the three hem lobes
-// bump in sequence instead of as one bar.
-function bodyRow(y, runs, anim = "", lobeDelay = null) {
+// `delays` (optional) gives each run its own phase, so the hem rows sway
+// against each other instead of moving as one bar.
+function bodyRow(y, runs, anim = "", delays = null) {
   runs.forEach(([x, w], i) => {
-    const extra = anim
-      ? { anim, delay: lobeDelay === null ? 0 : lobeDelay[i] }
-      : {};
+    const extra = anim ? { anim, delay: delays === null ? 0 : delays[i] } : {};
     BODY.push(R(x, y, w, 10, "frame", extra));
   });
 }
@@ -52,15 +50,17 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-// The hem cycles: each lobe stretches and bulges downward on its own phase
-// (the `lobe` animation only scales up, so neighbouring rows always overlap
-// and the silhouette never opens a seam). The stepped lobes stay exactly as
-// they are at rest.
-bodyRow(280, [[20, 80], [120, 60], [200, 80]], "lobe", [0.0, 0.42, 0.84]);
-bodyRow(290, [[20, 80], [120, 60], [200, 80]], "lobe", [0.15, 0.57, 0.99]);
-bodyRow(300, [[30, 70], [120, 60], [200, 70]], "lobe", [0.3, 0.72, 1.14]);
-bodyRow(310, [[40, 50], [130, 40], [210, 50]], "lobe", [0.45, 0.87, 1.29]);
-bodyRow(320, [[50, 30], [140, 20], [220, 30]], "lobe", [0.6, 1.02, 1.44]);
+// Hem: three rounded blobs rather than three stepped legs. Each row narrows
+// faster than the last, the middle lobe is shorter, and the tips are 6-10
+// units wide, so the edge reads as a wavy sheet. The bottom rows carry the
+// `hem` animation, which sways them a few units out of phase: the sheet
+// wobbles as it breathes instead of standing on stiff feet.
+bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
+bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
+bodyRow(300, [[27, 70], [126, 38], [190, 64]], "hem", [0.0, 0.12, 0.24]);
+bodyRow(310, [[36, 52], [134, 26], [200, 48]], "hem", [0.18, 0.30, 0.42]);
+bodyRow(320, [[48, 32], [142, 14], [212, 30]], "hem", [0.36, 0.48, 0.60]);
+bodyRow(330, [[62, 14], [150, 6], [226, 14]], "hem", [0.54, 0.66, 0.78]);
 
 const FRAME = BODY;
 
@@ -316,18 +316,17 @@ const EASE = [0.42, 0, 0.58, 1];
 const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
-    keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
-  },
-  // One soft bump per breath: the row stretches and widens a little, then
-  // settles. Only `sy >= 1` and `sx >= 1`, so the hem rows grow into each
-  // other and never leave a gap; per-lobe delays make the three lobes ripple.
-  lobe: {
-    duration: 2.8, ease: [0.42, 0, 0.58, 1],
     keys: [
-      [0, { sx: 1, sy: 1 }],
-      [0.35, { sx: 1.08, sy: 1.5 }],
-      [0.7, { sx: 1, sy: 1 }],
-      [1, { sx: 1, sy: 1.02 }],
+      [0, { ty: 0, sx: 1 }], [0.5, { ty: -10, sx: 1.012 }],
+      [1, { ty: 0, sx: 1 }],
+    ],
+  },
+  // The hem sways out of phase, a few units, so the sheet looks soft.
+  hem: {
+    duration: 5.0, ease: [0.42, 0, 0.58, 1],
+    keys: [
+      [0, { tx: 0 }], [0.25, { tx: 2 }], [0.5, { tx: 0 }],
+      [0.75, { tx: -2 }], [1, { tx: 0 }],
     ],
   },
   "m-slow": {
