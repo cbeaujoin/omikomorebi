@@ -3,6 +3,32 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.1 — 2026-11-23
+
+Three fixes around the new controls and the character switch.
+
+- **Controls are clickable.** `A2uiNode` holds the surface in a `var` property
+  and handed it down with `Qt.binding`; a binding assigned to a `var` property
+  is not kept live, so every child node (and every button) had `host: null` and
+  a click dispatched into nothing — silently. The property is typed
+  (`QtObject`) and the child loaders assign it explicitly, keeping it in step
+  when a delegate settles. The conformance test now asserts that a rendered
+  button can reach the surface and dispatch, which is what would have caught it.
+- **Settings → Agent → Controls.** The draw controls / text only row was
+  written into the Voice column by mistake; it is in Agent, where the docs and
+  the search entry ("controls", "a2ui") point. Both searches are now checked.
+- **A Ghostmi transit no longer looks selected on Omi.** Switching from a
+  full-motion character with jelly/rolling/teleport/matrix/particles to Omi kept
+  the style highlighted on a disabled button. The panel marks the style the
+  character *actually* uses (Omi falls back to bouncy or calm, as the overlay
+  already did) and says so under the row; the stored style is kept for the
+  character that can do it. `Overlay.motionName` now also degrades teleport,
+  whose CRT jump needs full motion, so the highlight and the runtime agree.
+- Clicking a control while the agent is busy is no longer swallowed: the daemon
+  refuses the second turn with a notice, which is feedback.
+
+Tests: 453.
+
 ## 0.28.0 — 2026-11-23
 
 The chat can draw the agent's own controls, and the third-party notices say who

@@ -19,8 +19,10 @@ Item {
   // Nodes are addressed by id: a node held in a `var` property is copied by
   // value when a delegate or inline component reads it (see A2uiEngine).
   property string nodeId: ""
-  // The surface: it owns `revision`, `writeValue` and `dispatch`.
-  property var host: null
+  // The surface: it owns `revision`, `writeValue` and `dispatch`. Typed, not
+  // `var`: a `Qt.binding` assigned to a var property is not kept live, and the
+  // surface is the one property that must survive the loader hop.
+  property QtObject host: null
   property int revision: 0
   property bool fillWidth: true
 
@@ -50,11 +52,17 @@ Item {
     // implicit size, which is what a Loader adopts by default.
     source: "A2uiNode.qml"
     onLoaded: {
-      item.nodeId = Qt.binding(function () { return childLoader.childId })
-      item.host = Qt.binding(function () { return childLoader.childHost })
-      item.revision = Qt.binding(function () { return childLoader.childRevision })
-      item.fillWidth = Qt.binding(function () { return childLoader.stretch })
+      item.nodeId = childLoader.childId
+      item.host = childLoader.childHost
+      item.revision = childLoader.childRevision
+      item.fillWidth = childLoader.stretch
     }
+    // The loader is created before its properties settle, so keep the item in
+    // step afterwards. (`Qt.binding` here cannot be used for `host`; see above.)
+    onChildIdChanged: if (item) item.nodeId = childId
+    onChildHostChanged: if (item) item.host = childHost
+    onChildRevisionChanged: if (item) item.revision = childRevision
+    onStretchChanged: if (item) item.fillWidth = stretch
   }
 
   Loader {

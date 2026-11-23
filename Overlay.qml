@@ -196,7 +196,8 @@ Item {
     if (root.fullMotion) return style
     if (style === "jelly" || style === "matrix-stylized" || style === "matrix-particle")
       return "bouncy"
-    if (style === "rolling") return "calm"
+    // The CRT jump is full-motion only too, so teleport degrades with rolling.
+    if (style === "rolling" || style === "teleport") return "calm"
     return style
   }
   readonly property var motion: {

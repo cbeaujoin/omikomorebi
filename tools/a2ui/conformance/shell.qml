@@ -203,6 +203,16 @@ ShellRoot {
           }
           root.check("children do not overlap", ordered)
           root.check("stack grew with its children", stack.height > 60, String(stack.height))
+
+          // A control must be able to reach the surface: without `host` the
+          // click is dropped silently (the bug this test exists for).
+          var button = stack.children.length > 4 ? stack.children[4].item : null
+          root.check("button exists", button !== null)
+          if (button) {
+            root.check("button has its surface", button.host !== null)
+            var dispatched = button.host ? button.host.dispatch(button.nodeId) : false
+            root.check("button dispatches", dispatched === true, "id=" + button.nodeId)
+          }
         }
         if (root.failures.length > 0) {
           console.log("CONFORMANCE FAIL " + JSON.stringify(root.failures))

@@ -74,7 +74,7 @@ Item {
   }
 
   function dispatch(nodeId) {
-    Engine.dispatch(nodeId)
+    return Engine.dispatch(nodeId)
   }
 
   Column {

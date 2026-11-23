@@ -260,6 +260,23 @@ Item {
     var caps = meta.capabilities || {}
     return String(caps.motion_styles || "full") === "full"
   }
+  // What the character actually does with the stored style. Overlay.qml falls
+  // back without rewriting the setting, so a Ghostmi style kept after switching
+  // to Omi must not be shown as if Omi were using it.
+  readonly property string motionStyle: String(root.cfg("motion_style", "calm"))
+  function motionStyleName(id) {
+    if (id === "matrix-stylized") return "matrix"
+    if (id === "matrix-particle") return "particles"
+    return String(id)
+  }
+  readonly property string motionStyleInEffect: {
+    if (root.fullMotion) return root.motionStyle
+    if (root.motionStyle === "jelly" || root.motionStyle === "matrix-stylized"
+        || root.motionStyle === "matrix-particle") return "bouncy"
+    // Teleport's CRT jump needs a full-motion pack too (see Overlay.motionName).
+    if (root.motionStyle === "rolling" || root.motionStyle === "teleport") return "calm"
+    return root.motionStyle
+  }
   readonly property string activeCharacter: {
     var meta = Kits.apps[root.activeAvatar] || {}
     return String(meta.name || root.activeAvatar)
@@ -1462,43 +1479,43 @@ Item {
           Btn {
             label: "calm"
             enabled: root.cfg("motion_on", true) === true
-            active: String(root.cfg("motion_style", "calm")) === "calm"
+            active: root.motionStyleInEffect === "calm"
             onClicked: root.patch(root.nested("motion_style", "calm"))
           }
           Btn {
             label: "bouncy"
             enabled: root.cfg("motion_on", true) === true
-            active: String(root.cfg("motion_style", "calm")) === "bouncy"
+            active: root.motionStyleInEffect === "bouncy"
             onClicked: root.patch(root.nested("motion_style", "bouncy"))
           }
           Btn {
             label: "jelly"
             enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "jelly"
+            active: root.motionStyleInEffect === "jelly"
             onClicked: root.patch(root.nested("motion_style", "jelly"))
           }
           Btn {
             label: "rolling"
             enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "rolling"
+            active: root.motionStyleInEffect === "rolling"
             onClicked: root.patch(root.nested("motion_style", "rolling"))
           }
           Btn {
             label: "teleport"
             enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "teleport"
+            active: root.motionStyleInEffect === "teleport"
             onClicked: root.patch(root.nested("motion_style", "teleport"))
           }
           Btn {
             label: "matrix"
             enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
+            active: root.motionStyleInEffect === "matrix-stylized"
             onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
           }
           Btn {
             label: "particles"
             enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
+            active: root.motionStyleInEffect === "matrix-particle"
             onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
           }
           // The transit preview is an icon like the other play controls, so
@@ -1523,7 +1540,12 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "Transit only; it never changes where he goes."
-                + (root.fullMotion ? "" : " Omi is position-only: jelly, rolling, teleport, matrix and particles are disabled; switch to Ghostmi for the full set.")
+                + (root.fullMotion ? " The chosen style is what he uses."
+                   : " Omi is position-only: jelly, rolling, teleport, matrix and particles are disabled; switch to Ghostmi for the full set.")
+                + (root.motionStyle === root.motionStyleInEffect ? ""
+                   : " " + root.activeCharacter + " uses " + root.motionStyleName(root.motionStyleInEffect)
+                     + " here; " + root.motionStyleName(root.motionStyle)
+                     + " is kept for a character that can do it.")
         }
       }
 
@@ -2029,27 +2051,6 @@ Item {
           text: "The agent's reply always shows in the bubble; this switch also speaks it when a voice provider is on and the voice is not muted."
         }
 
-        Section { text: "Controls"; objectName: "sec-controls"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "draw controls"
-            active: root.cfg("chat.a2ui", false) === true
-            onClicked: root.patch(root.nested("chat.a2ui", true))
-          }
-          Btn {
-            label: "text only"
-            active: root.cfg("chat.a2ui", false) === false
-            onClicked: root.patch(root.nested("chat.a2ui", false))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Some answers can carry native controls under the text: pick one of a few options, a small form, a checklist. Drawn by the chat panel from the A2UI document the agent sends, never from code. Off, every answer is markdown."
-        }
       }
 
       // ---------------------------------------------------------------- media
@@ -2193,6 +2194,28 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
+        }
+
+        Section { text: "Controls"; objectName: "sec-controls"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "draw controls"
+            active: root.cfg("chat.a2ui", false) === true
+            onClicked: root.patch(root.nested("chat.a2ui", true))
+          }
+          Btn {
+            label: "text only"
+            active: root.cfg("chat.a2ui", false) === false
+            onClicked: root.patch(root.nested("chat.a2ui", false))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Some answers can carry native controls under the text: pick one of a few options, a small form, a checklist. Drawn by the chat panel from the A2UI document the agent sends, never from code. Off, every answer is markdown."
         }
 
         Section { text: "Acting"; objectName: "sec-acting"; width: parent.width }

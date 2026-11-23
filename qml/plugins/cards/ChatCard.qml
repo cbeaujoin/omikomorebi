@@ -404,7 +404,8 @@ Item {
           // A control click is a turn: the context is what the component's
           // action named, so a field the agent asked for is in the message.
           onAction: function (name, context) {
-            if (root.busy) return
+            // Not guarded by `busy`: the daemon refuses a second turn with a
+            // notice, which is feedback. Swallowing the click is not.
             root.send("[ui] " + name + " " + JSON.stringify(context))
           }
         }
