@@ -956,11 +956,16 @@ Item {
           if (root.searchResults.length > 0) root.jumpTo(root.searchResults[0])
         }
       }
-      Btn {
+      // The same drawn cross the chat header uses, not a word button.
+      IconAction {
         id: closeBtn
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        label: "close"
+        glyph: "close"
+        hint: "Close"
+        ink: root.foreground
+        accent: root.accent
+        background: root.background
         onClicked: root.closeRequested()
       }
     }

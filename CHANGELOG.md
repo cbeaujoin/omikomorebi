@@ -3,6 +3,19 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.9 — 2026-11-23
+
+The settings panel's close is the chat's drawn cross.
+
+- `close` in Settings → header is the same ✕ glyph as the chat, with a tooltip,
+  instead of a word button. The glyph control moved out of `ChatCard.qml` into
+  `qml/plugins/cards/IconAction.qml` so both panels share one drawing; the chat
+  themes it once through a small `Action` wrapper, the settings card sets the
+  three colours at the usage.
+- The glyphs, hover well and tooltip are unchanged; only their home is.
+
+Tests: 455.
+
 ## 0.28.8 — 2026-11-23
 
 The Voice mutes obey the same rule as the right-click menu, and a duplicate

@@ -180,133 +180,12 @@ Item {
   onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
   onMessagesChanged: Qt.callLater(root.scrollToEnd)
 
-  // A follow-up action, drawn rather than written: one small glyph per verb,
-  // in the same Canvas language as the play and record controls. `on` is the
-  // enabled state; a disabled action stays visible so the row does not jump.
-  component IconAction: Rectangle {
-    id: action
-    // "again" (a loop), "continue" (an arrow), "simpler" (shortening lines).
-    property string glyph: "again"
-    property bool on: true
-    property string hint: ""
-    signal clicked()
-
-    width: 24
-    height: 24
-    radius: 5
-    opacity: action.on ? 1 : 0.35
-    // No frame: these are glyphs, not buttons. The hover is a soft well.
-    color: action.on && actionHover.hovered
-      ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.10)
-      : "transparent"
-
-    Canvas {
-      id: glyphCanvas
-      anchors.fill: parent
-      onPaint: {
-        var ctx = getContext("2d")
-        var ink = action.on && actionHover.hovered ? root.accent : root.foreground
-        ctx.clearRect(0, 0, width, height)
-        ctx.strokeStyle = ink
-        ctx.lineWidth = 1.5
-        ctx.lineCap = "round"
-        ctx.lineJoin = "round"
-        if (action.glyph === "again") {
-          ctx.beginPath()
-          ctx.arc(11, 11, 5.2, -0.55, 4.55)
-          ctx.stroke()
-          // The arrow head closes the loop at its gap.
-          var a = -0.55
-          var x = 11 + 5.2 * Math.cos(a)
-          var y = 11 + 5.2 * Math.sin(a)
-          ctx.beginPath()
-          ctx.moveTo(x - 3.6, y - 1.6)
-          ctx.lineTo(x, y)
-          ctx.lineTo(x - 0.6, y - 4.2)
-          ctx.stroke()
-        } else if (action.glyph === "continue") {
-          ctx.beginPath()
-          ctx.moveTo(4, 11)
-          ctx.lineTo(17, 11)
-          ctx.stroke()
-          ctx.beginPath()
-          ctx.moveTo(12.2, 6.4)
-          ctx.lineTo(17, 11)
-          ctx.lineTo(12.2, 15.6)
-          ctx.stroke()
-        } else if (action.glyph === "simpler") {
-          // Shorter and shorter lines: the same answer, less of it.
-          ctx.beginPath()
-          ctx.moveTo(4, 7); ctx.lineTo(17, 7)
-          ctx.moveTo(4, 11); ctx.lineTo(13, 11)
-          ctx.moveTo(4, 15); ctx.lineTo(9, 15)
-          ctx.stroke()
-        } else if (action.glyph === "new") {
-          ctx.beginPath()
-          ctx.moveTo(12, 5.5); ctx.lineTo(12, 18.5)
-          ctx.moveTo(5.5, 12); ctx.lineTo(18.5, 12)
-          ctx.stroke()
-        } else if (action.glyph === "open") {
-          // External link: a window with the arrow leaving through its corner.
-          ctx.beginPath()
-          ctx.moveTo(12, 6); ctx.lineTo(6, 6); ctx.lineTo(6, 18)
-          ctx.lineTo(18, 18); ctx.lineTo(18, 12)
-          ctx.stroke()
-          ctx.beginPath()
-          ctx.moveTo(11, 13); ctx.lineTo(19.5, 4.5)
-          ctx.stroke()
-          ctx.beginPath()
-          ctx.moveTo(13.5, 4.5); ctx.lineTo(19.5, 4.5); ctx.lineTo(19.5, 10.5)
-          ctx.stroke()
-        } else if (action.glyph === "terminal") {
-          // The project's own face: a prompt.
-          ctx.beginPath()
-          ctx.moveTo(6.5, 7.5); ctx.lineTo(12, 12); ctx.lineTo(6.5, 16.5)
-          ctx.stroke()
-          ctx.beginPath()
-          ctx.moveTo(13.5, 16.5); ctx.lineTo(18, 16.5)
-          ctx.stroke()
-        } else if (action.glyph === "float") {
-          // Two windows: the panel in one of its own.
-          ctx.strokeRect(4.5, 5.5, 10.5, 9)
-          ctx.fillStyle = root.background
-          ctx.fillRect(9, 9.5, 10.5, 9)
-          ctx.strokeRect(9, 9.5, 10.5, 9)
-        } else if (action.glyph === "dock") {
-          // One window, with the panel's own strip: back in the dock.
-          ctx.strokeRect(4.5, 5.5, 15, 13)
-          ctx.beginPath()
-          ctx.moveTo(4.5, 15); ctx.lineTo(19.5, 15)
-          ctx.stroke()
-        } else {
-          // close
-          ctx.beginPath()
-          ctx.moveTo(7, 7); ctx.lineTo(17, 17)
-          ctx.moveTo(17, 7); ctx.lineTo(7, 17)
-          ctx.stroke()
-        }
-      }
-      Connections {
-        target: root
-        function onForegroundChanged() { glyphCanvas.requestPaint() }
-        function onAccentChanged() { glyphCanvas.requestPaint() }
-      }
-      Connections {
-        target: actionHover
-        function onHoveredChanged() { glyphCanvas.requestPaint() }
-      }
-    }
-
-    HoverHandler { id: actionHover }
-    ToolTip.visible: actionHover.hovered && action.hint !== ""
-    ToolTip.delay: 400
-    ToolTip.text: action.hint
-    MouseArea {
-      anchors.fill: parent
-      enabled: action.on
-      cursorShape: Qt.PointingHandCursor
-      onClicked: action.clicked()
-    }
+  // The shared glyph control, themed for this panel once. `IconAction.qml`
+  // carries the drawing; every usage here just names a glyph.
+  component Action: IconAction {
+    ink: root.foreground
+    accent: root.accent
+    background: root.background
   }
 
   // A small text action: copy, retry, or one of the follow-ups. `on` is the
@@ -389,19 +268,19 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
 
-        IconAction {
+        Action {
           glyph: "new"
           hint: "New session"
           onClicked: root.resetRequested()
         }
-        IconAction {
+        Action {
           glyph: "open"
           hint: "Open in opencode"
           on: root.canOpen
           visible: root.canOpen
           onClicked: root.openRequested()
         }
-        IconAction {
+        Action {
           // Only when the panel cannot drive the chosen agent. The draft goes
           // to Omarchy's own launcher, which opens the system default in a
           // terminal and owns its flags.
@@ -410,12 +289,12 @@ Item {
           visible: root.terminalAvailable
           onClicked: root.terminalRequested(input.text)
         }
-        IconAction {
+        Action {
           glyph: root.poppedOut ? "dock" : "float"
           hint: root.poppedOut ? "Dock to the panel" : "Float in its own window"
           onClicked: root.poppedOut ? root.dockRequested() : root.popoutRequested()
         }
-        IconAction {
+        Action {
           glyph: "close"
           hint: "Close"
           onClicked: root.closeRequested()
@@ -720,19 +599,19 @@ Item {
       height: 24
       spacing: 10
 
-      IconAction {
+      Action {
         glyph: "again"
         hint: "Ask that again"
         on: root.lastUser !== "" && !root.sending
         onClicked: root.sendOnce(root.lastUser)
       }
-      IconAction {
+      Action {
         glyph: "continue"
         hint: "Continue"
         on: root.lastAssistant !== "" && !root.sending
         onClicked: root.sendOnce("Go on.")
       }
-      IconAction {
+      Action {
         glyph: "simpler"
         hint: "Explain it more simply"
         on: root.lastAssistant !== "" && !root.sending
