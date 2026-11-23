@@ -3,6 +3,19 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.5 — 2026-11-23
+
+The rounded hem, now with the old tentacle ripple.
+
+- The three rounded lobes are back, and the bottom rows carry the original
+  `tentacle` animation again: each 10-unit cell jitters a few units on its
+  own delay and fades to half opacity at the extremes, so the tips ripple and
+  shimmer like the old Ghostmi hem. The upper rows stay solid, so the
+  silhouette is still the rounded scallop.
+- Unchanged: the periodic 2-D twirl and the on-demand squash spin.
+
+Tests: 445.
+
 ## 0.27.2 — 2026-11-23
 
 Back to the sharp hem.

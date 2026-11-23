@@ -31,8 +31,27 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-function bodyRow(y, runs) {
-  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
+// A hem row can split into 10-unit cells so each cell can carry its own
+// `tentacle` phase: the row shimmers cell by cell like the old Ghostmi hem.
+function bodyRow(y, runs, anim = "") {
+  if (!anim) {
+    for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
+    return;
+  }
+  for (const [x, w] of runs) {
+    let cell = 0;
+    for (let cx = x; cx < x + w; cx += 10) {
+      const cw = Math.min(10, x + w - cx);
+      const i = Math.round((cx - 20) / 10) + cell;
+      BODY.push(R(cx, y, cw, 10, "frame", {
+        anim,
+        delay: (i % 6) * 0.1,
+        mx: i % 2 ? 4 : -4,
+        my: i % 3 ? 3 : -3,
+      }));
+      cell++;
+    }
+  }
 }
 
 bodyRow(30, [[90, 120]]);
@@ -45,11 +64,15 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
-bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
-bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
+// The hem is three rounded blobs; only the bottom cells carry the `tentacle`
+// animation, with a small amplitude and no fading, so the tips shimmer like
+// the old Ghostmi hem while the silhouette stays a solid rounded scallop.
+bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
+bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
+bodyRow(300, [[27, 70], [126, 38], [190, 64]]);
+bodyRow(310, [[36, 52], [134, 26], [200, 48]], "tentacle");
+bodyRow(320, [[48, 32], [142, 14], [212, 30]], "tentacle");
+bodyRow(330, [[62, 14], [150, 6], [226, 14]], "tentacle");
 
 const FRAME = BODY;
 
@@ -306,6 +329,18 @@ const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
     keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
+  },
+  // The old Ghostmi hem: each cell jitters out and back on its own phase,
+  // fading a little at the extremes. `mx`/`my` are the per-cell amplitudes.
+  tentacle: {
+    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
+    keys: [
+      [0, { tx: 0, ty: 0, op: 1 }],
+      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.5 }],
+      [0.5, { tx: 0, ty: 0, op: 1 }],
+      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.5 }],
+      [1, { tx: 0, ty: 0, op: 1 }],
+    ],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,

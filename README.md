@@ -74,8 +74,9 @@ What you get:
   10-unit sheet: a rounded cowl, a wide body, a three-lobed wavy hem, and the
   `>_` prompt face cut out of the ink (the cutouts show the desktop, like the
   mascot's black face). A diamond mouth under the face appears on hover, stays
-  while speaking or loving, and blinks. It twirls around its vertical axis now
-  and then, and a click on the hem plays a quick squash spin. The silhouette
+  while speaking or loving, and blinks. Its three rounded hem lobes shimmer
+  with a soft tentacle ripple; it twirls around its vertical axis now and
+  then, and a click on the hem plays a quick squash spin. The silhouette
   and the prompt face are inspired by the Ghostty mascot; the rectangle
   geometry, the twirl and the squash are original (see
   [THIRD_PARTY.md](THIRD_PARTY.md)). Ghostmi is this plugin's own work under
