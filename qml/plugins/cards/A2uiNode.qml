@@ -241,7 +241,17 @@ Item {
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.host ? root.host.dispatch(root.nodeId) : undefined
+        onClicked: {
+          // A click that cannot reach the surface is a bug, not a no-op: say so
+          // once in the shell log instead of swallowing it.
+          if (!root.host) {
+            console.log("omikomorebi: a2ui click without a surface (" + root.nodeId + ")")
+            return
+          }
+          if (!root.host.dispatch(root.nodeId)) {
+            console.log("omikomorebi: a2ui click did not dispatch (" + root.nodeId + ")")
+          }
+        }
       }
     }
   }

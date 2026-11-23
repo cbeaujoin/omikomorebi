@@ -30,6 +30,9 @@ BarWidget {
 
   property string omiState: "offline"
   property string avatar: "ghostmi"
+  // The character's ink, mirrored with the state: the bar draws the same face,
+  // so a custom ink has to reach it too (the theme accent was hard-coded here).
+  property string ink: "theme"
   readonly property string characterName:
     String((((Kits.apps[root.avatar] || Kits.apps[Kits.defaultAvatar]) || {}).name)
            || root.avatar)
@@ -41,9 +44,11 @@ BarWidget {
   }
 
   readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color inkColor: /^#[0-9a-fA-F]{6}$/.test(root.ink)
+    ? root.ink : Color.accent
   readonly property color badge: omiState === "error" ? Color.urgent
-    : omiState === "offline" ? Qt.rgba(fg.r, fg.g, fg.b, 0.35)
-    : Color.accent
+    : omiState === "offline" ? Qt.rgba(inkColor.r, inkColor.g, inkColor.b, 0.35)
+    : inkColor
 
   // The face is a small Omi, sized to the bar and capped at the kit's native
   // icon size: one grid cell per pixel, a 22-px view in a 22-px box.
@@ -103,6 +108,7 @@ BarWidget {
       const parsed = JSON.parse(stateView.text())
       if (parsed.state) root.omiState = String(parsed.state)
       if (parsed.avatar) root.avatar = String(parsed.avatar)
+      if (parsed.ink) root.ink = String(parsed.ink)
     } catch (e) {
       // the file is being replaced atomically: read again on the next change
     }

@@ -1,7 +1,9 @@
 """The state file the bar widget reads when the socket is down.
 
 One small JSON object, written atomically, mirroring what the avatar sees:
-`{"state": "...", "bubble": "...", "avatar": "...", "updated": <epoch>}`.
+`{"state": "...", "bubble": "...", "avatar": "...", "ink": "...",
+"updated": <epoch>}`. The ink rides along because the bar draws the same face:
+without it the bar keeps the theme accent after the setting changes.
 """
 
 from __future__ import annotations
@@ -17,7 +19,13 @@ def state_path() -> Path:
     return Path(base) / "omikomorebi" / "state.json"
 
 
-def write(path: Path, state: str, bubble: str = "", avatar: str = "ghostmi") -> None:
+def write(
+    path: Path,
+    state: str,
+    bubble: str = "",
+    avatar: str = "ghostmi",
+    ink: str = "theme",
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(
@@ -26,6 +34,7 @@ def write(path: Path, state: str, bubble: str = "", avatar: str = "ghostmi") -> 
                 "state": state,
                 "bubble": bubble,
                 "avatar": avatar,
+                "ink": ink,
                 "updated": int(time.time()),
             }
         )

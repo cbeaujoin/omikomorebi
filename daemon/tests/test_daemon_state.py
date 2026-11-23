@@ -111,6 +111,7 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     assert payload["state"] == "thinking"
     assert payload["bubble"] == "thinking"
     assert payload["avatar"] == "ghostmi"
+    assert payload["ink"] == "theme"
 
 
 # --------------------------------------------------------------- sleep tuck

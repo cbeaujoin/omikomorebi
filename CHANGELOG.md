@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.2 — 2026-11-23
+
+- A control press is acknowledged: the chat's activity line shows
+  `sent: <action>` for a couple of seconds, so a click that is being processed
+  never looks like a dead button. A click that cannot reach its surface, or that
+  does not dispatch, now says so in the shell log instead of failing silently.
+- The A2UI engine re-reads a surface as plain JSON before validating it. A
+  payload that reaches the renderer through a QML `var` property can arrive as
+  a QVariantList/Map, and the validator's array checks then see an object —
+  which is exactly the shape a panel hands its delegates.
+- The agent is told not to duplicate a button's label as a sibling `Text`: the
+  extra copy is not clickable, which reads as a broken control.
+- The bar widget follows the character's ink. It mirrors `ink` in
+  `state.json` with the state and the pack, so changing the ink in Settings
+  recolours the face on the bar as well as the overlay; "theme" still means the
+  bar's accent, and error/offline keep their state colours.
+
+Tests: 453.
+
 ## 0.28.1 — 2026-11-23
 
 Three fixes around the new controls and the character switch.

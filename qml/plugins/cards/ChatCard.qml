@@ -97,6 +97,15 @@ Item {
     interval: 1500
     onTriggered: root.copied = false
   }
+  // The last control the user pressed, shown in the activity line for a
+  // moment: an agent turn takes a second, and a silent click reads as broken.
+  property string lastAction: ""
+  Timer {
+    id: actionTimer
+    interval: 2500
+    onTriggered: root.lastAction = ""
+  }
+
   readonly property bool recording: root.active && root.state === "listening"
   // Listening itself is not a blocked state: the microphone button doubles as
   // "stop", so it stays live while its own capture runs.
@@ -105,6 +114,7 @@ Item {
     root.state === "thinking" || root.state === "speaking"
   readonly property string activity: {
     if (root.notice !== "") return ""
+    if (root.lastAction !== "") return "sent: " + root.lastAction
     if (root.state === "listening") return "listening…"
     if (root.state === "transcribing") return "transcribing…"
     if (root.state === "thinking" || root.busy) return "the agent is working…"
@@ -406,6 +416,9 @@ Item {
           onAction: function (name, context) {
             // Not guarded by `busy`: the daemon refuses a second turn with a
             // notice, which is feedback. Swallowing the click is not.
+            console.log("omikomorebi: a2ui action " + name + " " + JSON.stringify(context))
+            root.lastAction = name
+            actionTimer.restart()
             root.send("[ui] " + name + " " + JSON.stringify(context))
           }
         }

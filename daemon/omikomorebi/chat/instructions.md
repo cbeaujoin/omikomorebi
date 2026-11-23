@@ -44,6 +44,10 @@ the one array.
   `TextField`, `CheckBox`, `Slider`, `ChoicePicker`, `Divider`, `Image`,
   `Icon`. Anything else keeps its place as a placeholder, so stay inside that
   list.
+- A `Button` draws its own `child`, so put the label in a `Text` that is the
+  button's child only — do not also list that same `Text` as a sibling of the
+  button, or the label appears twice and the copy that is not a button does
+  nothing when clicked.
 - Keep it small (a dozen components at most) and keep the prose in `detail`:
   the text is what the user reads, the controls are a shortcut. Skip `ui`
   entirely for a plain answer.

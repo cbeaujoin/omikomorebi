@@ -654,6 +654,7 @@ class Daemon:
                 self.state,
                 self.bubble,
                 str(settings.get("avatar") or avatars.default_id()),
+                str(settings.get("ink") or "theme"),
             )
 
     # --------------------------------------------------------------------- ctl

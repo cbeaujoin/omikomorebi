@@ -101,13 +101,19 @@ function build(envelopes, onAction) {
     return result
   }
   try {
+    // Re-read the payload as plain JSON before validating it. A surface that
+    // arrives through a QML `var` property (the chat's ListView model, a
+    // delegate's modelData) can be a QVariantList/Map rather than a JS array,
+    // and the validator's array checks then see an object. One round trip is
+    // far cheaper than one broken surface.
+    var plain = JSON.parse(JSON.stringify(envelopes))
     var Core = core()
     var processor = new Core.MessageProcessor(
       [catalog()],
       function (action) { if (onAction) onAction(action) },
       { version: "v1.0" },
     )
-    var messages = normalize(envelopes)
+    var messages = normalize(plain)
     // A surface id is unique for the renderer's lifetime, and the daemon may
     // replay the same message into a fresh panel; give each render its own.
     var suffix = "-" + Math.floor(Math.random() * 1e9).toString(36)
