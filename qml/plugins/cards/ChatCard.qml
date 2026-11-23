@@ -16,6 +16,9 @@ Item {
   property var chat: ({})
   property string notice: ""
   property bool active: false
+  // Draw the agent's optional `ui` block (A2UI) under an answer. Off leaves
+  // the chat as markdown; the daemon does not even forward the block then.
+  property bool a2ui: false
   // The daemon's state and listening mute: they drive the dictation button
   // and the activity line (listening / transcribing / agent working).
   property string state: ""
@@ -382,12 +385,33 @@ Item {
         required property var modelData
 
         width: ListView.view ? ListView.view.width : 0
-        height: bubble.height + 4
-
         readonly property bool mine: modelData && modelData.role === "user"
+        // The agent's optional controls (A2UI). Off in Settings → Agent, in
+        // which case the answer is the markdown body and nothing else.
+        readonly property var ui: modelData && modelData.ui ? modelData.ui : []
+        readonly property bool hasUi: root.a2ui && !row.mine && ui.length > 0
+        readonly property real uiHeight: row.hasUi ? surface.height + 6 : 0
+        height: row.uiHeight + bubble.height + 4
+
+        A2uiSurface {
+          id: surface
+          width: row.width
+          visible: row.hasUi
+          envelopes: row.ui
+          foreground: root.foreground
+          accent: root.accent
+          background: root.background
+          // A control click is a turn: the context is what the component's
+          // action named, so a field the agent asked for is in the message.
+          onAction: function (name, context) {
+            if (root.busy) return
+            root.send("[ui] " + name + " " + JSON.stringify(context))
+          }
+        }
 
         Rectangle {
           id: bubble
+          y: row.uiHeight
           width: Math.min(row.width * 0.88, 340)
           height: label.implicitHeight + 16
           x: row.mine ? row.width - width : 0

@@ -75,6 +75,10 @@ Item {
         || root.selectedAgentRow.installed !== true)
   readonly property string terminalAgent:
     root.defaultAgentRow ? String(root.defaultAgentRow.name || root.defaultAgentRow.id) : ""
+  // Settings → Agent → "Draw agent controls": whether an answer's optional
+  // A2UI block is rendered. The daemon already withholds it when off.
+  readonly property bool a2uiEnabled:
+    !!(client.settings && client.settings.chat && client.settings.chat.a2ui === true)
   property bool setupOpen: false
   // The first-run wizard is offered once per run (and only until onboarded).
   property bool setupShown: false
@@ -1117,6 +1121,7 @@ Item {
       state: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
+      a2ui: root.a2uiEnabled
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
       accent: Color.accent
@@ -1149,6 +1154,7 @@ Item {
       state: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
+      a2ui: root.a2uiEnabled
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
       accent: Color.accent

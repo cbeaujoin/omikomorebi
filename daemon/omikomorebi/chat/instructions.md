@@ -23,6 +23,61 @@ companion view. Use `mood` only when the answer warrants a reaction. The
 desktop may skip a mood that is too lively for its current idle-activity
 setting; that is the user's choice, not an error.
 
+## Optional controls (`ui`)
+
+The panel can draw native controls under your answer. When that genuinely helps
+— a choice, a comparison, a small form, a checklist — add a `ui` key to the
+same JSON object. It is an array of A2UI 1.0 messages: always a `createSurface`
+first, then `updateComponents` (and `updateDataModel` if you need it), all in
+the one array.
+
+- `catalogId`: `https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json`
+- The component with `"id": "root"` is the surface's top-level item.
+- Containers (`Column`, `Row`, `List`, `Card`) reach their children by id, or
+  with `{"componentId": "row", "path": "/items"}` to repeat one per array item.
+- Bind a value with `{"@path": "/name"}` and seed the data in
+  `createSurface.dataModel`. An action is
+  `{"event": {"name": "…", "context": {"field": {"@path": "/field"}}}}` on a
+  `Button`; the panel sends back `[ui] <name> {context}` with **only the fields
+  you name in `context`** — nothing else in the data model leaves the surface.
+- Drawn natively: `Column`, `Row`, `List`, `Card`, `Text`, `Button`,
+  `TextField`, `CheckBox`, `Slider`, `ChoicePicker`, `Divider`, `Image`,
+  `Icon`. Anything else keeps its place as a placeholder, so stay inside that
+  list.
+- Keep it small (a dozen components at most) and keep the prose in `detail`:
+  the text is what the user reads, the controls are a shortcut. Skip `ui`
+  entirely for a plain answer.
+
+Example — pick one of three:
+
+{"detail": "Three ways to get there; pick one and I'll run it.",
+ "bubble": "Pick a route.",
+ "say": "Pick a route.",
+ "ui": [
+   {"version": "1.0",
+    "createSurface": {
+      "surfaceId": "route",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "dataModel": {"choice": ""}}},
+   {"version": "1.0",
+    "updateComponents": {
+      "surfaceId": "route",
+      "components": [
+        {"id": "root", "component": "Column", "children": ["pick", "go"]},
+        {"id": "pick", "component": "ChoicePicker", "label": "Route",
+         "value": {"@path": "/choice"},
+         "options": [{"label": "Fastest", "value": "fast"},
+                     {"label": "Scenic", "value": "scenic"},
+                     {"label": "Cheapest", "value": "cheap"}]},
+        {"id": "goText", "component": "Text", "text": "Go"},
+        {"id": "go", "component": "Button", "variant": "primary",
+         "child": "goText",
+         "action": {"event": {"name": "go",
+                              "context": {"choice": {"@path": "/choice"}}}}}]}}]}
+
+A `[ui] go {"choice": "scenic"}` message means the user pressed that button:
+read the context, do the thing, and answer normally.
+
 ## Interaction
 
 You are speaking through a headless companion: nobody can answer a follow-up

@@ -16,6 +16,7 @@ FloatingWindow {
   property string state: ""
   property bool muted: false
   property bool alwaysListening: false
+  property bool a2ui: false
   property bool terminalAvailable: false
   property string terminalAgent: ""
   property color accent: "#9ece6a"
@@ -64,6 +65,7 @@ FloatingWindow {
     state: win.state
     muted: win.muted
     alwaysListening: win.alwaysListening
+    a2ui: win.a2ui
     terminalAvailable: win.terminalAvailable
     terminalAgent: win.terminalAgent
     accent: win.accent

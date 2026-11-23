@@ -41,6 +41,61 @@ The pack in `vendor/avatars/` for Omi comes from
 The root MIT license does **not** cover the Omi design, and nothing in this
 repository claims otherwise.
 
+## A2UI
+
+The chat can draw the agent's optional controls from an
+[A2UI](https://a2ui.org) document. Only the protocol/state half of the library
+is vendored, as the generated file `vendor/a2ui/a2ui.js`:
+
+- **@a2ui/web_core**, pinned at **0.15.0** —
+  [a2ui-project/a2ui](https://github.com/a2ui-project/a2ui), **Apache-2.0**,
+  copyright © Google LLC and the A2UI contributors. The bundle carries the
+  version and a body checksum in its header; `tools/a2ui/build.js` rebuilds it
+  from the pinned npm package and fails if the source moved.
+  
+  The file is transformed, not modified in spirit: syntax is lowered for Qt's
+  JavaScript engine, three Unicode-property regexes are replaced with ASCII
+  ranges, and a small prelude supplies the standard built-ins that engine
+  lacks. Nothing of the library's behaviour is changed, and the patches are
+  listed with assertions in that build script.
+- The **v1.0 basic catalog** (`specification/v1_0/catalogs/basic/catalog.json`
+  in the same repository, Apache-2.0) is embedded in the same file. It is the
+  vocabulary the agent composes from; the QML adapter draws a subset and keeps
+  a placeholder for the rest.
+
+The Lit, React, Angular, Flutter, SwiftUI and Compose renderers are **not**
+vendored: the QML in `qml/plugins/cards/A2ui*.qml` is this plugin's own native
+renderer.
+
+## Omarchy
+
+The shell this plugin runs inside —
+[omarchy.org](https://omarchy.org) — is MIT, copyright © David Heinemeier
+Hansson. Nothing of it is vendored here; the plugin calls its commands and
+reuses its QML modules (`qs.Commons`) at runtime.
+
+## Mocchi (optional, never vendored)
+
+The **Mocchi** desktop triage pack —
+[signaldirective/mocchi](https://github.com/signaldirective/mocchi) by Signal
+Directive — is **MIT**. It is *not* vendored: Settings → Agent → Skills can
+install it from its own repository through `omarchy plugin add`, and the plugin
+then links `~/.agents/skills/mocchi` at that checkout (a link, never a copy).
+Everything it ships stays its own.
+
+Its triage workflow builds on Omarchy's own `omarchy` skill (MIT) and on the
+[omarchy-triage](https://github.com/Deoxizn/omarchy-triage) workflow by Deoxizn.
+When Mocchi is absent, the companion offers the Settings row once and installs
+nothing from a conversation.
+
+## Pawmpt (inspiration, no code)
+
+[Pawmpt](https://github.com/qempexe/omarchy-pawmpt) by qempexe (MIT) is another
+desktop companion for Omarchy. Its feature set informed this project's roadmap
+— chat actions and stop, approval cards, settings search, the popout window,
+quiet sleep, eyes that follow the pointer. No Pawmpt code, asset or data is
+vendored or copied here.
+
 ## The voice stack
 
 The voice features drive programs the user installs; no engine binary, model

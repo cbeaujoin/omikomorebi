@@ -18,3 +18,11 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DRIFT OR OTHER
 WRANGLING, WHETHER IN LEGAL LIABILITY OR OTHERWISE, ARISING FROM, OUT OF
 THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+This license covers this project's own code and its original character,
+Ghostmi. It does not cover third-party material that is vendored, inspired by
+someone else's design, or installed separately — see THIRD_PARTY.md. In short:
+the Omi character design is not MIT, the vendored A2UI core is Apache-2.0, and
+Ghostmi's silhouette is inspired by the Ghostty mascot (a Ghostty trademark).

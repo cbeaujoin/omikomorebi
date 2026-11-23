@@ -1501,10 +1501,20 @@ Item {
             active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
             onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
           }
-          Btn {
-            label: "demo"
-            enabled: root.cfg("motion_on", true) === true
-            onClicked: root.demoMotion()
+          // The transit preview is an icon like the other play controls, so
+          // the row stays a set of styles rather than styles plus a word.
+          Item {
+            width: root.buttonHeight
+            height: root.buttonHeight
+            PlayBtn {
+              anchors.fill: parent
+              enabled: root.cfg("motion_on", true) === true
+              onClicked: root.demoMotion()
+            }
+            HoverHandler { id: demoHover }
+            ToolTip.visible: demoHover.hovered
+            ToolTip.delay: 350
+            ToolTip.text: "Preview this transit"
           }
         }
         Text {
@@ -2018,6 +2028,28 @@ Item {
           font.pixelSize: 10
           text: "The agent's reply always shows in the bubble; this switch also speaks it when a voice provider is on and the voice is not muted."
         }
+
+        Section { text: "Controls"; objectName: "sec-controls"; width: parent.width }
+        Row {
+          spacing: 6
+          Btn {
+            label: "draw controls"
+            active: root.cfg("chat.a2ui", false) === true
+            onClicked: root.patch(root.nested("chat.a2ui", true))
+          }
+          Btn {
+            label: "text only"
+            active: root.cfg("chat.a2ui", false) === false
+            onClicked: root.patch(root.nested("chat.a2ui", false))
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Some answers can carry native controls under the text: pick one of a few options, a small form, a checklist. Drawn by the chat panel from the A2UI document the agent sends, never from code. Off, every answer is markdown."
+        }
       }
 
       // ---------------------------------------------------------------- media
@@ -2378,9 +2410,12 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Ghostmi is an original MIT character. Omi is the Omarchy mascot by "
-                + "Taha Hossein Nejad; the Omi design keeps its own license. "
-                + "Every face is drawn in the shell's own QML, in the ink chosen in Look."
+          text: "Ghostmi is an original MIT character: its silhouette and the >_ "
+                + "prompt face are inspired by the Ghostty mascot (Ghostty is MIT; "
+                + "the mascot is a Ghostty trademark), and no Ghostty image, frame "
+                + "or code is used. Omi is the Omarchy mascot by Taha Hossein Nejad; "
+                + "the Omi design keeps its own license. Every face is drawn in the "
+                + "shell's own QML, in the ink chosen in Look."
         }
 
         Section { text: "Credits"; objectName: "sec-about-credits"; width: parent.width }
@@ -2388,6 +2423,18 @@ Item {
           who: "Omarchy"
           detail: "the shell, voxtype and the agent registry this builds on"
           url: "https://omarchy.org"
+        }
+        CreditLine {
+          who: "Ghostty"
+          detail: "the mascot Ghostmi's silhouette and prompt face are inspired by; "
+                  + "no asset, frame or code is copied"
+          url: "https://ghostty.org"
+        }
+        CreditLine {
+          who: "A2UI"
+          detail: "the agent-UI protocol behind the chat's optional controls; "
+                  + "the core is vendored under Apache-2.0"
+          url: "https://a2ui.org"
         }
         CreditLine {
           who: "Pawmpt"

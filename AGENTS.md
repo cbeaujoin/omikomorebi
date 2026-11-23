@@ -69,6 +69,25 @@ Editing the checkout does **not** change the running shell until
 - **Never hand-edit generated data.** `vendor/avatars/kits.js` and
   `vendor/avatars/ghostmi/{kit.json,app.json,conformance.json}` are written by
   `node tools/avatars/build.js`. Edit the source, rebuild, commit both.
+- **`vendor/a2ui/a2ui.js` is generated too.** `tools/a2ui/build.js` bundles the
+  pinned `@a2ui/web_core`, lowers it for Qt's engine, patches what that engine
+  cannot parse, and stamps a version + body hash in the header. Change the
+  pinned version in `tools/a2ui/package.json`, run `mise run a2ui`, commit the
+  bundle; never edit the file. `--verify` rebuilds and diffs, and
+  `conformance.js` runs a surface inside a headless quickshell — that pair is
+  the only thing standing between a silent V4 quirk and a broken chat.
+- **Nodes are addressed by id, never handed around.** A `ComponentNode` held in
+  a QML `var` property is copied by value when a delegate or an inline
+  `Component` reads it, and its `props` signal does not survive: reads return
+  empty and a Button loses its child. `A2uiEngine.js` keeps the objects and
+  `A2uiNode.qml` passes `instanceId` strings. For the same reason, child
+  Loaders set no explicit `height` (a Loader resizes its item to one) and
+  containers lay their children out by hand — see `docs/a2ui.md`.
+- **The A2UI adapter stays a view.** `A2uiEngine.js` is a plain script (`.pragma
+  library`, no `import`; Qt's engine does not allow one script to import
+  another), attached to the bundle namespace by `A2uiSurface.qml`. Protocol,
+  validation, binding and templates are the vendored core; the QML only maps
+  resolved nodes to widgets. Do not reimplement a resolver in QML.
 - **The daemon is stdlib-only.** Do not add a runtime dependency. `pytest` is
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
   Heavy voice engines run as **worker processes** (numpy/onnxruntime live in
@@ -120,6 +139,8 @@ Editing the checkout does **not** change the running shell until
 | Size range | `mise run check-size` | after touching `Size.js`, the slider, the wheel or the drag |
 | Preview sheets | `mise run previews` | after a visual change |
 | Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
+| Rebuild the A2UI bundle | `mise run a2ui` | after changing the pinned `@a2ui/web_core` |
+| Verify the A2UI bundle | `mise run a2ui --verify` | before committing a rebuild |
 | Train the Ghostmi wake word | `mise run wakeword` | after editing `tools/wakeword/` (CPU, ~30 min; not in `check`) |
 | Install a trained wake word | `bin/omikomorebi-wire wakeword install <dir>` | after `mise run wakeword` |
 | Everything | `mise run check` | before proposing a commit |
@@ -279,8 +300,15 @@ Editing the checkout does **not** change the running shell until
   `root.accent`, `root.background`), no hard-coded panel colours; cards are
   pure views.
 - Comments explain a decision, not the syntax.
-- Keep the README's architecture tables in sync when a module, a setting, or a
-  pack changes: README, AGENTS.md, and THIRD_PARTY.md are part of the code.
+- Keep the README's architecture tables in sync when a module, a setting, a
+  pack, or a third-party component changes: README, AGENTS.md, THIRD_PARTY.md
+  and the in-app **About** card (`SettingsCard.qml`) are part of the code. Its
+  character paragraph and credits list are the ones users actually see, so a
+  provenance change (inspiration, licence, vendor) that lands only in a file
+  has landed nowhere. The Ghostty note is the cautionary example: it was in
+  README and THIRD_PARTY.md for two releases before About said it.
+- A new user-facing row in `SettingsCard.qml` also needs its entry in
+  `qml/plugins/cards/SettingsIndex.js`; the search index check fails otherwise.
 
 ## Where to look
 
@@ -291,6 +319,8 @@ Editing the checkout does **not** change the running shell until
   ownership.
 - `daemon/omikomorebi/chat/instructions.md` — the character's runtime
   instructions.
+- `vendor/a2ui/README.md` — what the generated A2UI bundle is and how to update
+  it; `docs/a2ui.md` — the protocol, the V4 gaps, and the renderer contract.
 - `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes;
   `docs/voice-v2-measurements.md` — what the voice stack costs here.
 - `docs/voice-pipeline-architecture.md`, `docs/wakeword-openwakeword.md`,

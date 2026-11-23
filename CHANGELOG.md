@@ -3,6 +3,48 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.0 — 2026-11-23
+
+The chat can draw the agent's own controls, and the third-party notices say who
+inspired what.
+
+- **A2UI in the chat.** With Settings → Agent → **draw controls** on, an
+  answer's envelope may carry a `ui` key: an array of A2UI 1.0 messages the
+  panel draws natively under the text — a choice of options, a small form, a
+  checklist, a card. The markdown `detail` stays the answer, so the bubble, the
+  voice read-out and the transcript keep working; a control's context comes
+  back as `[ui] <name> {…}` and closes the loop through the same conversation.
+  Off by default, and off means the daemon does not even forward the block.
+- **The renderer is ours; the protocol is not.** `@a2ui/web_core` 0.15.0 plus
+  its v1.0 basic catalog are vendored as `vendor/a2ui/a2ui.js` (Apache-2.0),
+  built by `tools/a2ui/build.js` with esbuild + Babel, three asserted regex
+  patches and a small prelude. That prelude is load-bearing: Qt 6.12's engine
+  has no `globalThis`, no `\p{…}` regex escapes and no `Object.hasOwn` /
+  `flatMap` / `matchAll`, and a missing built-in inside a module initializer
+  fails silently. `mise run check-a2ui` runs a real surface through a headless
+  quickshell (surface, `@path` binding, template expansion, field write,
+  action, rejected payload) — the only test that proves the right engine.
+- The renderer (`A2uiSurface.qml`, `A2uiNode.qml`, `A2uiEngine.js`) draws
+  Column, Row, List, Card, Text, Button, TextField, CheckBox, Slider,
+  ChoicePicker, Divider, Image and Icon; anything else keeps its slot as a
+  placeholder, so a newer agent cannot break an older panel. `MAX_UI` caps a
+  surface at 20 kB. Nodes are addressed by id (a node in a QML `var` property is
+  copied by value, losing its bindings), child loaders set no explicit height
+  (a Loader resizes its item), and containers position their children by hand
+  because a positioner keeps the first-pass geometry of asynchronously loaded
+  children.
+- **Provenance, fixed where users look.** The in-app About card now says
+  Ghostmi is *inspired by the Ghostty mascot* (it had been in the README and
+  THIRD_PARTY for two releases, but not in About), and THIRD_PARTY.md gained
+  the sections it was missing: A2UI, Omarchy, Mocchi (optional, MIT, never
+  vendored), and Pawmpt (inspiration, no code). LICENSE closes with a pointer:
+  it covers this project's code and Ghostmi, not the Omi design, the vendored
+  A2UI core, or the Ghostty trademark.
+- The Movement section's **demo** word button is now the same play icon the
+  voice and animations previews use.
+
+Tests: 453.
+
 ## 0.27.17 — 2026-11-23
 
 The hearing check shows the whole capture, honours 2/4/8 s, and the voxtype

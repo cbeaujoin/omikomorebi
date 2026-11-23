@@ -100,6 +100,9 @@ DEFAULTS = {
     # Ask before the agent runs a command, edits, or reaches the web. Writes
     # the companion workspace's opencode.json; off leaves OpenCode's default.
     "agent_ask": False,
+    # Whether the chat panel draws the agent's optional `ui` block (A2UI).
+    # Off by default: the answer's text is always there, the controls are extra.
+    "chat": {"a2ui": False},
     "media": {
         "mute_voice": False,
         "mute_listen": False,
