@@ -20,8 +20,31 @@ const SECTIONS = new Set([
   "about",
 ]);
 
+// A duplicate property is a load-time failure in QML ("Duplicate property
+// name") that qmllint does not report: it shipped once, and the settings card
+// simply did not open. One pass over the card's own declarations is enough to
+// catch it, and it costs nothing.
+function checkDuplicateProperties(fail) {
+  const seen = new Map();
+  const lines = card.split("\n");
+  // Two spaces exactly: a nested component redeclares names legitimately
+  // (`Btn.active`, `PlayBtn.active`), and only the root's properties share
+  // one scope.
+  const declaration = /^  (?:(?:readonly|default)\s+)?property\s+[\w.]+\s+(\w+)/;
+  lines.forEach((line, index) => {
+    const match = declaration.exec(line);
+    if (!match) return;
+    const name = match[1];
+    if (seen.has(name))
+      fail(`settings: property "${name}" is declared twice (lines ${seen.get(name) + 1} and ${index + 1})`);
+    else seen.set(name, index);
+  });
+  return seen.size;
+}
+
 function checkSettings(fail) {
   let cases = 0;
+  cases += checkDuplicateProperties(fail) > 0 ? 1 : 0;
   for (const entry of Index.entries) {
     cases++;
     if (!SECTIONS.has(entry.section))

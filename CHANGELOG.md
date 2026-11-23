@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.8 — 2026-11-23
+
+The Voice mutes obey the same rule as the right-click menu, and a duplicate
+property can no longer ship silently.
+
+- **Mute listening** is disabled while no hands-free mode is on, and **mute
+  voice** is disabled while Voice is off — the rule the menu applies by hiding
+  the row, kept here as a disabled row so the card does not reflow. The note
+  under them says why ("Listening is off: mute listening has nothing to hold
+  until Always listen or a wake word is on.", and the same for Voice).
+- `mise run check-settings` now fails on a root property declared twice in
+  `SettingsCard.qml`. A duplicate is a load-time "Duplicate property name"
+  that qmllint does not report: it slipped through once and the whole settings
+  card stopped opening, with `mise run check` still green. Nested components
+  may still reuse a name (`Btn.active`).
+
+Tests: 455.
+
 ## 0.28.7 — 2026-11-23
 
 The transcript scrolls with a bar, and "Ask that again" asks the question again.

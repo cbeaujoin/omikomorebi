@@ -263,6 +263,14 @@ Item {
   // What the character actually does with the stored style. Overlay.qml falls
   // back without rewriting the setting, so a Ghostmi style kept after switching
   // to Omi must not be shown as if Omi were using it.
+  // Whether a path exists to mute at all — the rule the right-click menu
+  // applies by hiding the row. Settings keeps the row and disables it, so the
+  // card does not reflow when a mode is switched off.
+  // The same rule the right-click menu applies: a mute only exists while its
+  // path is on. `voiceOn` is declared with the voice rows; listening is either
+  // hands-free mode.
+  readonly property bool listeningOn: root.wakeOn || root.alwaysOn
+
   readonly property string motionStyle: String(root.cfg("motion_style", "calm"))
   function motionStyleName(id) {
     if (id === "matrix-stylized") return "matrix"
@@ -1689,11 +1697,13 @@ Item {
           spacing: 6
           Btn {
             label: "mute listening"
+            enabled: root.listeningOn
             active: root.cfg("muted.listen", false) === true
             onClicked: root.mute({listen: !(root.cfg("muted.listen", false) === true)})
           }
           Btn {
             label: "mute voice"
+            enabled: root.voiceOn
             active: root.cfg("muted.voice", false) === true
             onClicked: root.mute({voice: !(root.cfg("muted.voice", false) === true)})
           }
@@ -1704,6 +1714,10 @@ Item {
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
           text: "The standing switches for the ears and the mouth. Sleeping and music hold the matching keys temporarily; those holds release on wake / when the music stops."
+                + (root.listeningOn ? ""
+                   : " Listening is off: mute listening has nothing to hold until Always listen or a wake word is on.")
+                + (root.voiceOn ? ""
+                   : " Voice is off: mute voice has nothing to hold until a voice provider is chosen.")
         }
 
         Section { text: "Hearing (voxtype)"; objectName: "sec-hearing"; width: parent.width }
