@@ -92,6 +92,126 @@ def write_wav(path: str, frames: list[bytes]) -> None:
         handle.writeframes(b"".join(frames))
 
 
+class LiveKitStream:
+    """One LiveKit-WakeWord v2 model: 1280-sample chunks + state tensors.
+
+    The v2 export is self-contained (its own encoder), so it runs on
+    onnxruntime alone: inputs `chunk` (1, 1280) and the state tensors, outputs
+    `score` and `<state>_out`. Ported from `livekit.wakeword.model._Stream`, so
+    the worker does not depend on the client package.
+    """
+
+    FRAME_SAMPLES = 1280
+    WARMUP_FRAMES = 25  # 2 s of silence: the state every stream starts from
+
+    def __init__(self, path: str) -> None:
+        import numpy as np
+        import onnxruntime as ort
+
+        options = ort.SessionOptions()
+        # onnxruntime 1.27's arm64 KleidiAI kernels return wrong values for
+        # batch-1 convs; the config entry is ignored by versions without them.
+        try:
+            options.get_session_config_entry("mlas.disable_kleidiai")
+        except Exception:  # noqa: BLE001 - older runtime
+            options.add_session_config_entry("mlas.disable_kleidiai", "1")
+        self.session = ort.InferenceSession(
+            path, providers=["CPUExecutionProvider"], sess_options=options
+        )
+        inputs = self.session.get_inputs()
+        if "chunk" not in {item.name for item in inputs}:
+            raise ValueError(f"{path} is not a streaming wake word model")
+        self._names = [out.name.removesuffix("_out") for out in self.session.get_outputs()[1:]]
+        self._state = {
+            item.name: np.zeros(
+                item.shape, np.int64 if "int64" in item.type else np.float32
+            )
+            for item in inputs
+            if item.name != "chunk"
+        }
+        cube = np.zeros((1, self.FRAME_SAMPLES), np.float32)
+        for _ in range(self.WARMUP_FRAMES):
+            self._step(cube)
+        self._warm = dict(self._state)
+        self._pending = np.zeros(0, np.float32)
+
+    def _step(self, chunk) -> float:
+        import numpy as np
+
+        out = self.session.run(None, {"chunk": chunk, **self._state})
+        self._state = dict(zip(self._names, out[1:]))
+        return float(np.asarray(out[0]).reshape(-1)[0])
+
+    def reset(self) -> None:
+        import numpy as np
+
+        self._state = dict(self._warm)
+        self._pending = np.zeros(0, np.float32)
+
+    def feed(self, audio) -> float:
+        """The highest score among the 80 ms steps `audio` completes."""
+        import numpy as np
+
+        self._pending = np.concatenate([self._pending, audio.astype(np.float32)])
+        best = 0.0
+        while len(self._pending) >= self.FRAME_SAMPLES:
+            best = max(best, self._step(self._pending[None, : self.FRAME_SAMPLES]))
+            self._pending = self._pending[self.FRAME_SAMPLES :]
+        return best
+
+
+class ModelSet:
+    """One `predict()` over openWakeWord models and LiveKit v2 models alike.
+
+    The active model is a custom id from `wakewords/` (either engine) or a
+    builtin name openWakeWord carries. Detecting the engine is a property of
+    the file: a v2 model has a `chunk` input and needs no feature models.
+    """
+
+    def __init__(self, paths: list[tuple[str, str]]) -> None:
+        import onnxruntime as ort
+
+        legacy: list[str] = []
+        livekit: dict[str, LiveKitStream] = {}
+        for ident, path in paths:
+            chunk_input = False
+            try:
+                session = ort.InferenceSession(
+                    path, providers=["CPUExecutionProvider"]
+                )
+                chunk_input = "chunk" in {item.name for item in session.get_inputs()}
+            except Exception:  # noqa: BLE001 - openWakeWord reports it better
+                chunk_input = False
+            if chunk_input:
+                livekit[ident] = LiveKitStream(path)
+            else:
+                legacy.append(path if path else ident)
+        self.livekit = livekit
+        self.legacy = None
+        if legacy:
+            from openwakeword.model import Model
+
+            self.legacy = Model(
+                wakeword_models=legacy, inference_framework="onnx", vad_threshold=0.0
+            )
+
+    def predict(self, pcm):  # noqa: ANN001 - numpy array
+        scores: dict[str, float] = {}
+        if self.legacy is not None:
+            scores.update(self.legacy.predict(pcm))
+        if self.livekit:
+            audio = pcm.astype("float32") / 32768.0
+            for ident, stream in self.livekit.items():
+                scores[ident] = stream.feed(audio)
+        return scores
+
+    def reset(self) -> None:
+        if self.legacy is not None:
+            self.legacy.reset()
+        for stream in self.livekit.values():
+            stream.reset()
+
+
 class Ear:
     """The capture + inference + utterance loop, one microphone, one model."""
 
@@ -117,27 +237,29 @@ class Ear:
     # ------------------------------------------------------------------ models
 
     def load(self, request: dict) -> None:
-        import numpy as np
-        from openwakeword.model import Model
         from openwakeword.vad import VAD
 
         entries = [dict(item) for item in request.get("models") or []]
         self.models = entries
-        paths = [str(item.get("path") or item.get("id") or "") for item in entries]
-        if not paths:
+        paths = [
+            (str(item.get("id") or ""), str(item.get("path") or item.get("id") or ""))
+            for item in entries
+        ]
+        if not any(path for _, path in paths):
             raise RuntimeError("no wake models")
-        self.model = Model(
-            wakeword_models=paths,
-            inference_framework="onnx",
-            vad_threshold=0.0,
-        )
+        self.model = ModelSet(paths)
         self.vad = VAD()
         self.threshold = float(request.get("threshold") or 0.55)
         self.score_floor = float(request.get("score_floor") or 0.15)
         self.cooldown_s = float(request.get("cooldown_s") or 2.5)
         self.input_gain = float(request.get("input_gain") or 1.0)
         self.vad_cfg = dict(request.get("vad") or {})
-        log(f"loaded {', '.join(paths)}")
+        engines = []
+        if self.model.legacy is not None:
+            engines.append("openwakeword")
+        if self.model.livekit:
+            engines.append(f"livekit ({', '.join(self.model.livekit)})")
+        log(f"loaded {', '.join(path for _, path in paths)} [{', '.join(engines)}]")
 
     def _name(self, key: str) -> str:
         """The configured id for a prediction key (a path or a builtin name)."""
