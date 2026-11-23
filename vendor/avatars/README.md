@@ -16,7 +16,8 @@ ghostmi/     the original MIT default
 
 - `state_faces`: daemon state → mode id.
 - `idle_moods`: activity level → mode ids (cumulative).
-- `anchors`: `eyeLeft`, `eyeRight`, `mouth` for the drawn effects.
+- `anchors`: `eyeLeft`, `eyeRight`, `mouth` for the drawn effects, plus an
+  optional `spin` box for an on-demand turn (Ghostmi's hem).
 - `capabilities.motion_styles`: `full` (may deform) or `position` (springs
   only; Omi).
 
