@@ -340,15 +340,15 @@ const MODES = [
   mode("peek", "Peek", "Ghostmi is peeking in", "Actions", "reaction",
     [...PROMPT], { anim: "peek", hold: 2.0 }),
   // One turn around the vertical axis: the whole sheet squashes to an edge
-  // and opens again. The animation rests for 0.3 s first, so a late timer
+  // and opens again. The animation rests for 0.2 s first, so a late timer
   // lands in stillness rather than the start of a second turn; the hold is
-  // the pause plus the turn (0.3 + 1.45), and the QML player morphs for
+  // the pause plus the turn (0.2 + 0.65), and the QML player morphs for
   // 0.84 s before the loops start, so the mood reverts exactly on the landing
   // pose. See OmiAvatar.spinOnce() and the idle rotation.
   // A symmetric face here: the second half of the coin turn is the front
   // coming back, and an asymmetric prompt would read as a rewind.
   mode("spin", "Spin", "Ghostmi spins", "Actions", "reaction",
-    [...OVAL_EYES], { anim: "spin", hold: 1.75 }),
+    [...OVAL_EYES], { anim: "spin", hold: 0.85 }),
 ];
 
 // --------------------------------------------------------------- animations
@@ -398,7 +398,7 @@ const ANIMATIONS = {
   // about the mode's centre, so the silhouette never opens a seam; the ink
   // face squashes with it and vanishes at the edge.
   spin: {
-    duration: 1.45, rest: 0.3, ease: [0.45, 0, 0.25, 1], body: true,
+    duration: 0.65, rest: 0.2, ease: [0.45, 0, 0.25, 1], body: true,
     keys: [
       [0, { sx: 1, ty: 0 }],
       [0.18, { sx: 0.62, ty: -4 }],

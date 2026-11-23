@@ -3,6 +3,16 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.14 — 2026-11-23
+
+The turn is quick now.
+
+- The spin drops from 1.45 s to 0.65 s, with a 0.2 s rest at each end and a
+  0.85 s hold. With the pack's 0.84 s morph, a hand spin is home in 1.7 s
+  instead of 2.6 s.
+
+Tests: 445.
+
 ## 0.27.13 — 2026-11-23
 
 A quicker turn, a lower mouth, and an aura that breathes.

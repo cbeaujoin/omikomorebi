@@ -34,9 +34,9 @@ Ghostmi is the default character: an original terminal ghost for the
   and opens it again — one turn around the vertical axis, in kit frames. It
   is in the balanced idle pool, the pack's occasional `turn` plays the same
   mode (about every 24 s, outside sleep and while not grabbed), and a still
-  click on the hem (`anchors.spin`) spins it once by hand. The turn is 1.45 s
-  (0.27.13: it was 2.2 s) and rests 0.3 s at each end, so a late timer lands in
-  stillness.
+  click on the hem (`anchors.spin`) spins it once by hand. The turn is 0.65 s
+  (0.27.13: 1.45 s, 0.27.12: 2.2 s) and rests 0.2 s at each end, so a late
+  timer lands in stillness.
 - **Gaze:** the `eye` face pieces are the gaze roles, so the ink face follows
   the pointer; the wall and the aura stay put.
 - **Thinking:** a ring of dots around the body with a gap above the head; one
