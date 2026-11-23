@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.4 — 2026-11-23
+
+A card is a choice, not a panel of live buttons once it has been answered.
+
+- Pressing a control now answers its surface: the controls stop accepting input
+  (the card dims slightly, the cursor stays an arrow) and the pressed control
+  keeps a solid accent border, so it reads as "you chose this". Pressing again
+  is refused — the action is already a turn the agent has handled.
+- The state survives the panel: a card that a `[ui]` turn follows is drawn
+  answered when the chat is reopened, derived from the transcript rather than
+  stored, so nothing new is written to disk.
+
+Tests: 455.
+
 ## 0.28.3 — 2026-11-23
 
 The controls are under the answer, and a control press reads like an action.

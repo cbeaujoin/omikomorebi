@@ -221,14 +221,17 @@ Item {
     Rectangle {
       id: button
       readonly property bool primary: String(Engine.read(root.nodeId, "variant", "")) === "primary"
+      // The control that answered this surface keeps a solid accent, so the
+      // card reads as "you chose this" rather than just fading out.
+      readonly property bool chosen: !!root.host && root.host.chosenId === root.nodeId
       implicitHeight: label.height + 14
       width: parent ? parent.width : implicitWidth
       radius: 7
       color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b,
-                     primary ? 0.18 : 0.07)
-      border.width: 1
+                     chosen ? 0.32 : primary ? 0.18 : 0.07)
+      border.width: chosen ? 2 : 1
       border.color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b,
-                            primary ? 0.45 : 0.22)
+                            chosen ? 0.8 : primary ? 0.45 : 0.22)
       Child {
         id: label
         stretch: false
@@ -240,7 +243,7 @@ Item {
       }
       MouseArea {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: root.host && root.host.inert ? Qt.ArrowCursor : Qt.PointingHandCursor
         onClicked: {
           // A click that cannot reach the surface is a bug, not a no-op: say so
           // once in the shell log instead of swallowing it.
@@ -349,7 +352,7 @@ Item {
       }
       MouseArea {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: root.host && root.host.inert ? Qt.ArrowCursor : Qt.PointingHandCursor
         onClicked: if (root.host) root.host.writeValue(root.nodeId, "value", !check.on)
       }
     }

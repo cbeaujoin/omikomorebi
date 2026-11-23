@@ -22,12 +22,23 @@ Item {
   property color background: "#101010"
   // Bumped after a local edit; the nodes read their values through it.
   property int revision: 0
+  // An answered surface is a record of a choice, not a control: the transcript
+  // says whether it was answered before (a `[ui]` turn follows it), and a press
+  // here answers it for the rest of the panel's life. Either way the controls
+  // stop accepting input, and the one that was used stays highlighted.
+  property bool used: false
+  property bool answered: false
+  property string chosenId: ""
+  readonly property bool inert: used || answered
   property var model: ({ rootId: "", error: "" })
 
   readonly property bool hasEnvelopes: envelopes !== undefined && envelopes !== null
     && envelopes.length !== undefined && envelopes.length > 0
   readonly property bool ok: String(model.rootId || "") !== ""
   readonly property string failure: ok ? "" : String(model.error || "")
+
+  enabled: !inert
+  opacity: inert ? 0.85 : 1
 
   implicitWidth: layout.implicitWidth
   // The Column positions a child whose height arrives a turn later (the node
@@ -74,7 +85,16 @@ Item {
   }
 
   function dispatch(nodeId) {
-    return Engine.dispatch(nodeId)
+    // An answered card is a record, not a control: pressing again would only
+    // repeat a turn the agent has already handled.
+    if (inert) return false
+    var ok = Engine.dispatch(nodeId)
+    if (ok) {
+      root.chosenId = nodeId
+      root.answered = true
+      revision++
+    }
+    return ok
   }
 
   Column {

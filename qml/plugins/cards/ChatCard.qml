@@ -393,6 +393,7 @@ Item {
       delegate: Item {
         id: row
         required property var modelData
+        required property int index
 
         width: ListView.view ? ListView.view.width : 0
         readonly property bool mine: modelData && modelData.role === "user"
@@ -400,6 +401,13 @@ Item {
         // which case the answer is the markdown body and nothing else.
         readonly property var ui: modelData && modelData.ui ? modelData.ui : []
         readonly property bool hasUi: root.a2ui && !row.mine && ui.length > 0
+        // A pressed control is a message, so a card that a `[ui]` turn follows
+        // has already been answered — also after the panel is reopened.
+        readonly property bool uiUsed: {
+          var next = root.messages[row.index + 1]
+          if (!next || next.role !== "user") return false
+          return String(next.raw !== undefined ? next.raw : next.text).indexOf("[ui] ") === 0
+        }
         // The answer reads first, then its controls: the text introduces
         // them, and the buttons are the last thing under it.
         readonly property real uiHeight: row.hasUi ? surface.height + 6 : 0
@@ -410,6 +418,7 @@ Item {
           y: row.hasUi ? bubble.height + 6 : 0
           width: row.width
           visible: row.hasUi
+          used: row.uiUsed
           envelopes: row.ui
           foreground: root.foreground
           accent: root.accent
