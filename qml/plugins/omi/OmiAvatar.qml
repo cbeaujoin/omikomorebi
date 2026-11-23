@@ -735,6 +735,9 @@ Item {
 
   onMoodChanged: {
     if (!internal.player) return;
+    // A pushed mood (including the rotation's own spin) owns the face; a
+    // local turn must not re-apply idle on top of it later.
+    if (root.spinning) root.cancelSpin();
     if (root.pulseListening) root.stopPulse();
     if (mood === "") {
       internal.moodBase = "";
