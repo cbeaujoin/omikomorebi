@@ -67,11 +67,23 @@ Item {
 
   // The two ends of the conversation, for the action row: retry the last
   // question, or copy/continue the last answer.
+  // The follow-ups the panel itself can send. "Ask that again" means the last
+  // real question, not the "Go on." or the card press it may have just sent —
+  // otherwise it and "Continue" repeat the same turn.
+  readonly property var followUps: [
+    "Go on.",
+    "Explain that more simply, in a few sentences."
+  ]
   readonly property string lastUser: {
     for (var i = root.messages.length - 1; i >= 0; i--) {
       var message = root.messages[i]
-      if (message && message.role === "user" && String(message.text || "") !== "")
-        return String(message.text)
+      if (!message || message.role !== "user") continue
+      var text = String(message.text || "").trim()
+      var raw = String(message.raw !== undefined ? message.raw : message.text || "").trim()
+      if (text === "") continue
+      if (raw.indexOf("[ui] ") === 0) continue
+      if (root.followUps.indexOf(text) >= 0) continue
+      return text
     }
     return ""
   }
@@ -520,6 +532,21 @@ Item {
       spacing: 6
       boundsBehavior: Flickable.StopAtBounds
       model: root.messages
+      // The transcript is the one part of the panel that can be long: a thin
+      // bar says how much is below without a border around it.
+      ScrollBar.vertical: ScrollBar {
+        id: chatScroll
+        policy: ScrollBar.AsNeeded
+        width: 6
+        anchors.right: parent.right
+        contentItem: Rectangle {
+          implicitWidth: 4
+          radius: 2
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b,
+                         chatScroll.pressed ? 0.6 : 0.34)
+        }
+        background: Item {}
+      }
 
       delegate: Item {
         id: row
@@ -571,7 +598,8 @@ Item {
           id: bubble
           width: Math.min(row.width * 0.88, 340)
           height: label.implicitHeight + 16
-          x: row.mine ? row.width - width : 0
+          // A little air on the right for the transcript's scrollbar.
+          x: row.mine ? row.width - width - 8 : 0
           radius: 8
           color: row.mine
             ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)

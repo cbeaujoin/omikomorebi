@@ -3,6 +3,20 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.7 — 2026-11-23
+
+The transcript scrolls with a bar, and "Ask that again" asks the question again.
+
+- The chat history has a thin scrollbar (as needed, 4 px, muted until pressed),
+  with a little air on the right so a right-aligned message never sits under it.
+- **"Ask that again" was repeating the last follow-up.** `lastUser` took the
+  last user message, which after a *Continue* press is "Go on." — so it and
+  "Continue" sent the same turn. It now skips the panel's own follow-ups
+  ("Go on.", "Explain that more simply, in a few sentences.") and card presses
+  (`[ui] …`), and returns the last question you actually asked.
+
+Tests: 455.
+
 ## 0.28.6 — 2026-11-23
 
 The chat header speaks the same glyph language as the rest of the panel.
