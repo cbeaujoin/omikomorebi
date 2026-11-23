@@ -6,7 +6,8 @@ Ghostmi is the default character: an original terminal ghost for the
 - **Design (0.27.12):** a hollow outline — the body is one 10-unit wall
   around an empty inside (a rounded cowl, a wide body, a three-lobed wavy
   hem), and a second dimmer contour, the `aura`, sits one cell further out,
-  on the same ring the thinking snake runs on. Both are derived from one
+  on the same ring the thinking snake runs on. The aura pulses on its own
+  2.1 s clock (45 % to 16 % opacity). Both are derived from one
   solid silhouette, so the stepped dome, the scalloped hem and the notch
   between the lobes stay the same shape. The face is ink drawn *inside* the
   hollow: the `>_` prompt the Ghostty mascot wears, plus a small set of
@@ -22,7 +23,7 @@ Ghostmi is the default character: an original terminal ghost for the
   `success`, `laughing`, `love`, `wink`, `shy`, `confused`, `sad`, `excited`,
   `party`, `peek`, `spin`.
 - **Mouth:** QML-drawn for idle hover, and permanently in `speaking`, `love`
-  and `success`. `capabilities.knockout` is `false`, so it is an ink diamond
+  and `success`. Its box sits below the face's centreline (0.27.13). `capabilities.knockout` is `false`, so it is an ink diamond
   inside the hollow (not a cutout); it always blinks (a subtle opacity dip).
 - **The official motion (0.27.11):** the idle loop is the mascot's slow
   breath, measured from its own animation frames: about 8 % shorter and a
@@ -33,8 +34,9 @@ Ghostmi is the default character: an original terminal ghost for the
   and opens it again — one turn around the vertical axis, in kit frames. It
   is in the balanced idle pool, the pack's occasional `turn` plays the same
   mode (about every 24 s, outside sleep and while not grabbed), and a still
-  click on the hem (`anchors.spin`) spins it once by hand. The animation rests
-  0.35 s at each end, so a late timer lands in stillness.
+  click on the hem (`anchors.spin`) spins it once by hand. The turn is 1.45 s
+  (0.27.13: it was 2.2 s) and rests 0.3 s at each end, so a late timer lands in
+  stillness.
 - **Gaze:** the `eye` face pieces are the gaze roles, so the ink face follows
   the pointer; the wall and the aura stay put.
 - **Thinking:** a ring of dots around the body with a gap above the head; one

@@ -126,9 +126,9 @@ function loopMs(avatar, id) {
     var pieces = raw[i].pieces || []
     for (var j = 0; j < pieces.length; j++) {
       var animName = pieces[j].anim
-      // The generic eye blink is not the mode's signature loop; the
-      // listening waves are. Ignore the face parts when measuring.
-      if (animName === "eye" || animName === "brow") continue
+      // The generic eye blink and the aura pulse are not the mode's
+      // signature loop; the listening waves are. Ignore them when measuring.
+      if (animName === "eye" || animName === "brow" || animName === "aura") continue
       var anim = animations[animName]
       if (!anim) continue
       var total = (Number(anim.duration) || 0) + (Number(anim.rest) || 0)

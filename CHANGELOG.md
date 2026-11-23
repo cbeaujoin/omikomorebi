@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.13 — 2026-11-23
+
+A quicker turn, a lower mouth, and an aura that breathes.
+
+- The spin is 1.45 s instead of 2.2 s (0.3 s rest at each end, hold 1.75 s);
+  the player's timer follows the mode's `hold`, so one click still lands
+  exactly on the landing pose.
+- The mouth box moves from the body's centreline (150–210) down to 180–240, so
+  the diamond sits in the lower third under the face instead of mid-body.
+- The aura pulses: an `aura` animation loops it between 45 % and 16 % opacity
+  every 2.1 s. `Animations.loopMs` ignores it (like the eye blink), so the
+  listening pulse still measures the mode's own loop.
+
+Tests: 445.
+
 ## 0.27.12 — 2026-11-23
 
 Ghostmi is a hollow outline with an aura, and its face is ink.

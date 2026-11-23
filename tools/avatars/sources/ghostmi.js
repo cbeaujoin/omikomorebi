@@ -106,7 +106,8 @@ const near = dilate(solid);
 const aura = new Set([...dilate(near)].filter((key) => !near.has(key)));
 
 const FRAME = [
-  ...rowsOf(aura).map(([x, y, w]) => R(x, y, w, CELL, "aura", { opacity: 0.45 })),
+  ...rowsOf(aura).map(([x, y, w]) =>
+    R(x, y, w, CELL, "aura", { anim: "aura", opacity: 0.45 })),
   ...rowsOf(wall).map(([x, y, w]) => R(x, y, w, CELL)),
 ];
 
@@ -339,15 +340,15 @@ const MODES = [
   mode("peek", "Peek", "Ghostmi is peeking in", "Actions", "reaction",
     [...PROMPT], { anim: "peek", hold: 2.0 }),
   // One turn around the vertical axis: the whole sheet squashes to an edge
-  // and opens again. The animation rests for 0.35 s first, so a late timer
+  // and opens again. The animation rests for 0.3 s first, so a late timer
   // lands in stillness rather than the start of a second turn; the hold is
-  // the pause plus the turn (0.35 + 2.2), and the QML player morphs for
+  // the pause plus the turn (0.3 + 1.45), and the QML player morphs for
   // 0.84 s before the loops start, so the mood reverts exactly on the landing
   // pose. See OmiAvatar.spinOnce() and the idle rotation.
   // A symmetric face here: the second half of the coin turn is the front
   // coming back, and an asymmetric prompt would read as a rewind.
   mode("spin", "Spin", "Ghostmi spins", "Actions", "reaction",
-    [...OVAL_EYES], { anim: "spin", hold: 2.55 }),
+    [...OVAL_EYES], { anim: "spin", hold: 1.75 }),
 ];
 
 // --------------------------------------------------------------- animations
@@ -367,6 +368,12 @@ const ANIMATIONS = {
       [0.72, { ty: -2, sx: 0.995, sy: 1.02 }],
       [1, { ty: 0, sx: 1, sy: 1 }],
     ],
+  },
+  // The aura's pulse: the faint contour breathes between 45 % and 16 % on
+  // its own clock, so the ghost looks drawn inside a living hollow.
+  aura: {
+    duration: 2.1, ease: EASE,
+    keys: [[0, { op: 1 }], [0.5, { op: 0.35 }], [1, { op: 1 }]],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,
@@ -391,7 +398,7 @@ const ANIMATIONS = {
   // about the mode's centre, so the silhouette never opens a seam; the ink
   // face squashes with it and vanishes at the edge.
   spin: {
-    duration: 2.2, rest: 0.35, ease: [0.45, 0, 0.25, 1], body: true,
+    duration: 1.45, rest: 0.3, ease: [0.45, 0, 0.25, 1], body: true,
     keys: [
       [0, { sx: 1, ty: 0 }],
       [0.18, { sx: 0.62, ty: -4 }],
@@ -572,7 +579,7 @@ const APP = {
   anchors: {
     eyeLeft: [115, 120],
     eyeRight: [200, 130],
-    mouth: [120, 150, 180, 210],
+    mouth: [120, 180, 180, 240],
     muteOffset: [10, 0],
     // The clickable hem: a still click there spins the ghost once. It sits
     // below the mouth and above the bottom lobes, on the solid body.

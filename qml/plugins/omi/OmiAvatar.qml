@@ -380,8 +380,8 @@ Item {
   }
 
   // Ghostmi's occasional turn: one kit `spin` mode, then back to the face.
-  // The player morphs in (duration + stagger), then rests 0.35 s and runs the
-  // 2.2 s turn; the mode's hold is the rest plus the turn, so `hold + 0.84`
+  // The player morphs in (duration + stagger), then rests 0.3 s and runs the
+  // 1.45 s turn; the mode's hold is the rest plus the turn, so `hold + 0.84`
   // lands exactly when the loop ends. Pack-gated (`capabilities.turn`) and
   // off for the bar and the settings previews. A click on the hem (the app's
   // `anchors.spin`) is the on-demand trigger; the daemon's idle rotation can
