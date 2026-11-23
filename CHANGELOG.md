@@ -12,8 +12,11 @@ Chat actions and copying, in the place you would look for them.
   copy icon in its top-right corner while hovered, and the icon turns into ✓
   for a moment after the copy. The text copied is the message's own text, cards
   included.
-- **`again` / `continue` / `simpler`** replace `retry` / `go on` / `simpler`,
-  and the three now send at most once: the panel guards the turn itself
+- **`again` / `continue` / `simpler`** replace `retry` / `go on` / `simpler` as
+  drawn glyphs, not words: a loop, an arrow and three shortening lines, in the
+  same Canvas language as the play and record controls, with a tooltip each and
+  no frame (a hover well only). The three now send at most once: the panel
+  guards the turn itself
   (`sending`), because the daemon's `busy` arrives a poll later and a quick
   double-click used to send the same question twice. Typing and pressing
   Enter is guarded the same way. The guard clears when the answer lands.

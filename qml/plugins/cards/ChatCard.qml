@@ -191,6 +191,92 @@ Item {
     }
   }
 
+  // A follow-up action, drawn rather than written: one small glyph per verb,
+  // in the same Canvas language as the play and record controls. `on` is the
+  // enabled state; a disabled action stays visible so the row does not jump.
+  component IconAction: Rectangle {
+    id: action
+    // "again" (a loop), "continue" (an arrow), "simpler" (shortening lines).
+    property string glyph: "again"
+    property bool on: true
+    property string hint: ""
+    signal clicked()
+
+    width: 24
+    height: 24
+    radius: 5
+    opacity: action.on ? 1 : 0.35
+    // No frame: these are glyphs, not buttons. The hover is a soft well.
+    color: action.on && actionHover.hovered
+      ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.10)
+      : "transparent"
+
+    Canvas {
+      id: glyphCanvas
+      anchors.fill: parent
+      onPaint: {
+        var ctx = getContext("2d")
+        var ink = action.on && actionHover.hovered ? root.accent : root.foreground
+        ctx.clearRect(0, 0, width, height)
+        ctx.strokeStyle = ink
+        ctx.lineWidth = 1.5
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        if (action.glyph === "again") {
+          ctx.beginPath()
+          ctx.arc(11, 11, 5.2, -0.55, 4.55)
+          ctx.stroke()
+          // The arrow head closes the loop at its gap.
+          var a = -0.55
+          var x = 11 + 5.2 * Math.cos(a)
+          var y = 11 + 5.2 * Math.sin(a)
+          ctx.beginPath()
+          ctx.moveTo(x - 3.6, y - 1.6)
+          ctx.lineTo(x, y)
+          ctx.lineTo(x - 0.6, y - 4.2)
+          ctx.stroke()
+        } else if (action.glyph === "continue") {
+          ctx.beginPath()
+          ctx.moveTo(4, 11)
+          ctx.lineTo(17, 11)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(12.2, 6.4)
+          ctx.lineTo(17, 11)
+          ctx.lineTo(12.2, 15.6)
+          ctx.stroke()
+        } else {
+          // Shorter and shorter lines: the same answer, less of it.
+          ctx.beginPath()
+          ctx.moveTo(4, 7); ctx.lineTo(17, 7)
+          ctx.moveTo(4, 11); ctx.lineTo(13, 11)
+          ctx.moveTo(4, 15); ctx.lineTo(9, 15)
+          ctx.stroke()
+        }
+      }
+      Connections {
+        target: root
+        function onForegroundChanged() { glyphCanvas.requestPaint() }
+        function onAccentChanged() { glyphCanvas.requestPaint() }
+      }
+      Connections {
+        target: actionHover
+        function onHoveredChanged() { glyphCanvas.requestPaint() }
+      }
+    }
+
+    HoverHandler { id: actionHover }
+    ToolTip.visible: actionHover.hovered && action.hint !== ""
+    ToolTip.delay: 400
+    ToolTip.text: action.hint
+    MouseArea {
+      anchors.fill: parent
+      enabled: action.on
+      cursorShape: Qt.PointingHandCursor
+      onClicked: action.clicked()
+    }
+  }
+
   // A small text action: copy, retry, or one of the follow-ups. `on` is the
   // enabled state; a disabled action stays visible so the row does not jump.
   component TinyButton: Rectangle {
@@ -582,25 +668,25 @@ Item {
       anchors.rightMargin: 12
       anchors.bottom: inputBar.top
       anchors.bottomMargin: 6
-      height: 18
-      spacing: 6
+      height: 24
+      spacing: 10
 
-      TinyButton {
-        label: "again"
+      IconAction {
+        glyph: "again"
+        hint: "Ask that again"
         on: root.lastUser !== "" && !root.busy && !root.sending
-        ink: root.foreground
         onClicked: root.sendOnce(root.lastUser)
       }
-      TinyButton {
-        label: "continue"
+      IconAction {
+        glyph: "continue"
+        hint: "Continue"
         on: root.lastAssistant !== "" && !root.busy && !root.sending
-        ink: root.foreground
         onClicked: root.sendOnce("Go on.")
       }
-      TinyButton {
-        label: "simpler"
+      IconAction {
+        glyph: "simpler"
+        hint: "Explain it more simply"
         on: root.lastAssistant !== "" && !root.busy && !root.sending
-        ink: root.foreground
         onClicked: root.sendOnce("Explain that more simply, in a few sentences.")
       }
     }
