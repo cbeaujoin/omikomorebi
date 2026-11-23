@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cbeaujoin.omikomorebi",
   "name": "Omikomorebi",
-  "version": "0.28.5",
+  "version": "0.28.6",
   "author": "cbeaujoin",
   "license": "MIT",
   "description": "A desktop companion for Hyprland, drawn in QML. Ghostmi is the original default character; Omi, the Omarchy mascot, is selectable too. It listens through voxtype, thinks with the machine's configured default agent, and answers on screen (and out loud when a TTS voice is configured).",

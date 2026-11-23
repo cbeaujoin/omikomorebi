@@ -3,6 +3,28 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.6 — 2026-11-23
+
+The chat header speaks the same glyph language as the rest of the panel.
+
+- `new`, `open`, `terminal`, `float`/`dock` and `close` are drawn, not written:
+  a plus, an external-link window, a `>_` prompt, two windows / one window, and
+  a cross. Each has a tooltip ("New session", "Open in opencode", "Send the
+  draft to a terminal", "Float in its own window" / "Dock to the panel",
+  "Close") and the same soft hover well, so the header stops competing with
+  the conversation for width.
+- The window's own title bar still closes it; the header's cross closes the
+  chat panel, as before.
+- **The follow-ups come back as soon as the answer is on screen.** They were
+  greyed out until the daemon's `busy` flag cleared, which OpenCode keeps true
+  for a few seconds after the reply has landed — so a turn looked stuck. The
+  panel now ends its own guard when the answer arrives (the guard is what
+  prevents a double send; `busy` is the daemon's business). Typing and card
+  presses follow the same rule, and the daemon still refuses a real second
+  turn with a notice.
+
+Tests: 455.
+
 ## 0.28.5 — 2026-11-23
 
 Chat actions and copying, in the place you would look for them.

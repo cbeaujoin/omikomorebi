@@ -109,7 +109,10 @@ Item {
   }
 
   function sendOnce(text) {
-    if (root.sending || root.busy) return
+    // Only our own guard: `busy` lags the daemon by a poll and would both
+    // allow a double send before it arrives and block the row after the reply
+    // has already been shown. The daemon still refuses a real second turn.
+    if (root.sending) return
     root.sending = true
     root.sendMark = root.messages.length
     sendGuard.restart()
@@ -141,7 +144,7 @@ Item {
 
   function submit() {
     const text = input.text.trim()
-    if (text === "" || root.sending || root.busy) return
+    if (text === "" || root.sending) return
     input.text = ""
     root.sendOnce(text)
   }
@@ -151,45 +154,19 @@ Item {
   }
 
   onChatChanged: {
-    // Clear the guard only when the turn is over: a reply landed, or the
-    // daemon already reported it working and has stopped.
-    if (root.sending && !root.busy && root.messages.length > root.sendMark)
-      root.sending = false
+    // The turn is over the moment its answer is on screen. OpenCode keeps
+    // `busy` true for a few seconds after the reply lands, so waiting for that
+    // left the follow-ups greyed out long after the text was there.
+    if (root.sending && root.messages.length > root.sendMark) {
+      const last = root.messages[root.messages.length - 1]
+      const replied = last && last.role === "assistant"
+        && String(last.text || "").trim() !== ""
+      if (replied || !root.busy) root.sending = false
+    }
     Qt.callLater(root.scrollToEnd)
   }
   onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
   onMessagesChanged: Qt.callLater(root.scrollToEnd)
-
-  // A small header action: new session, open in opencode, close.
-  component HeadButton: Rectangle {
-    id: head
-    property string label: ""
-    property bool on: true
-    property color ink: "#cacccc"
-    signal clicked()
-
-    width: headText.implicitWidth + 16
-    height: 24
-    radius: 6
-    color: head.on ? Qt.rgba(head.ink.r, head.ink.g, head.ink.b, 0.06) : "transparent"
-    border.width: 1
-    border.color: Qt.rgba(head.ink.r, head.ink.g, head.ink.b, head.on ? 0.25 : 0.10)
-
-    Text {
-      id: headText
-      anchors.centerIn: parent
-      text: head.label
-      color: head.on ? head.ink
-                     : Qt.rgba(head.ink.r, head.ink.g, head.ink.b, 0.30)
-      font.pixelSize: 10
-    }
-    MouseArea {
-      anchors.fill: parent
-      enabled: head.on
-      cursorShape: Qt.PointingHandCursor
-      onClicked: head.clicked()
-    }
-  }
 
   // A follow-up action, drawn rather than written: one small glyph per verb,
   // in the same Canvas language as the play and record controls. `on` is the
@@ -245,12 +222,55 @@ Item {
           ctx.lineTo(17, 11)
           ctx.lineTo(12.2, 15.6)
           ctx.stroke()
-        } else {
+        } else if (action.glyph === "simpler") {
           // Shorter and shorter lines: the same answer, less of it.
           ctx.beginPath()
           ctx.moveTo(4, 7); ctx.lineTo(17, 7)
           ctx.moveTo(4, 11); ctx.lineTo(13, 11)
           ctx.moveTo(4, 15); ctx.lineTo(9, 15)
+          ctx.stroke()
+        } else if (action.glyph === "new") {
+          ctx.beginPath()
+          ctx.moveTo(12, 5.5); ctx.lineTo(12, 18.5)
+          ctx.moveTo(5.5, 12); ctx.lineTo(18.5, 12)
+          ctx.stroke()
+        } else if (action.glyph === "open") {
+          // External link: a window with the arrow leaving through its corner.
+          ctx.beginPath()
+          ctx.moveTo(12, 6); ctx.lineTo(6, 6); ctx.lineTo(6, 18)
+          ctx.lineTo(18, 18); ctx.lineTo(18, 12)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(11, 13); ctx.lineTo(19.5, 4.5)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(13.5, 4.5); ctx.lineTo(19.5, 4.5); ctx.lineTo(19.5, 10.5)
+          ctx.stroke()
+        } else if (action.glyph === "terminal") {
+          // The project's own face: a prompt.
+          ctx.beginPath()
+          ctx.moveTo(6.5, 7.5); ctx.lineTo(12, 12); ctx.lineTo(6.5, 16.5)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(13.5, 16.5); ctx.lineTo(18, 16.5)
+          ctx.stroke()
+        } else if (action.glyph === "float") {
+          // Two windows: the panel in one of its own.
+          ctx.strokeRect(4.5, 5.5, 10.5, 9)
+          ctx.fillStyle = root.background
+          ctx.fillRect(9, 9.5, 10.5, 9)
+          ctx.strokeRect(9, 9.5, 10.5, 9)
+        } else if (action.glyph === "dock") {
+          // One window, with the panel's own strip: back in the dock.
+          ctx.strokeRect(4.5, 5.5, 15, 13)
+          ctx.beginPath()
+          ctx.moveTo(4.5, 15); ctx.lineTo(19.5, 15)
+          ctx.stroke()
+        } else {
+          // close
+          ctx.beginPath()
+          ctx.moveTo(7, 7); ctx.lineTo(17, 17)
+          ctx.moveTo(17, 7); ctx.lineTo(7, 17)
           ctx.stroke()
         }
       }
@@ -357,34 +377,35 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
 
-        HeadButton {
-          label: "new"
-          ink: root.foreground
+        IconAction {
+          glyph: "new"
+          hint: "New session"
           onClicked: root.resetRequested()
         }
-        HeadButton {
-          label: "open"
+        IconAction {
+          glyph: "open"
+          hint: "Open in opencode"
+          on: root.canOpen
           visible: root.canOpen
-          ink: root.foreground
           onClicked: root.openRequested()
         }
-        HeadButton {
+        IconAction {
           // Only when the panel cannot drive the chosen agent. The draft goes
           // to Omarchy's own launcher, which opens the system default in a
           // terminal and owns its flags.
-          label: "terminal"
+          glyph: "terminal"
+          hint: "Send the draft to a terminal"
           visible: root.terminalAvailable
-          ink: root.foreground
           onClicked: root.terminalRequested(input.text)
         }
-        HeadButton {
-          label: root.poppedOut ? "dock" : "float"
-          ink: root.foreground
+        IconAction {
+          glyph: root.poppedOut ? "dock" : "float"
+          hint: root.poppedOut ? "Dock to the panel" : "Float in its own window"
           onClicked: root.poppedOut ? root.dockRequested() : root.popoutRequested()
         }
-        HeadButton {
-          label: "close"
-          ink: root.foreground
+        IconAction {
+          glyph: "close"
+          hint: "Close"
           onClicked: root.closeRequested()
         }
       }
@@ -542,7 +563,7 @@ Item {
             console.log("omikomorebi: a2ui action " + name + " " + JSON.stringify(context))
             root.lastAction = name
             actionTimer.restart()
-            root.send("[ui] " + name + " " + JSON.stringify(context))
+            root.sendOnce("[ui] " + name + " " + JSON.stringify(context))
           }
         }
 
@@ -674,19 +695,19 @@ Item {
       IconAction {
         glyph: "again"
         hint: "Ask that again"
-        on: root.lastUser !== "" && !root.busy && !root.sending
+        on: root.lastUser !== "" && !root.sending
         onClicked: root.sendOnce(root.lastUser)
       }
       IconAction {
         glyph: "continue"
         hint: "Continue"
-        on: root.lastAssistant !== "" && !root.busy && !root.sending
+        on: root.lastAssistant !== "" && !root.sending
         onClicked: root.sendOnce("Go on.")
       }
       IconAction {
         glyph: "simpler"
         hint: "Explain it more simply"
-        on: root.lastAssistant !== "" && !root.busy && !root.sending
+        on: root.lastAssistant !== "" && !root.sending
         onClicked: root.sendOnce("Explain that more simply, in a few sentences.")
       }
     }
