@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.10 — 2026-11-23
+
+The whole body shimmers, on one clock.
+
+- Above the hem, the body's cells alternate between two synchronized opacity
+  phases (`tentacle-a`/`tentacle-b`): a thin light band travels across the
+  sheet instead of only the top and bottom moving. The hem keeps the stronger
+  jitter+fade ripple. No per-cell delay anywhere.
+
+Tests: 445.
+
 ## 0.27.9 — 2026-11-23
 
 One ripple, not three bands.

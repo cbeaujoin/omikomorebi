@@ -20,10 +20,11 @@ Ghostmi is the default character: an original terminal ghost for the
 - **Mouth:** QML-drawn for idle hover, and permanently in `speaking`, `love`
   and `success`. On this knockout body it is a cutout, not an ink shape; it
   always blinks (a subtle opacity dip).
-- **The whole sheet shimmers (0.27.9):** every 10-unit cell carries the same
-  `tentacle` animation with no per-cell delay, so the whole silhouette ripples
-  in one phase. Adjacent cells take opposite `mx`/`my`, which is what makes
-  the edge a thin zigzag rather than a moving band.
+- **The whole sheet shimmers (0.27.10):** above the hem, the body's 10-unit
+  cells alternate between two synchronized opacity phases (`tentacle-a` /
+  `tentacle-b`), so a thin band of light travels across the sheet instead of
+  the whole fill flashing; the hem keeps the stronger jitter+fade `tentacle`.
+  Every cell shares one clock — no per-cell delay.
 - **Spin:** the `spin` mode squashes the whole sheet horizontally to an edge
   and opens it again — one turn around the vertical axis, in kit frames. It
   is in the balanced idle pool, the pack's occasional `turn` plays the same

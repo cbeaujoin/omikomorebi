@@ -43,15 +43,16 @@ function bodyRow(y, runs, anim = "", amp = null) {
     let cell = 0;
     for (let cx = x; cx < x + w; cx += 10) {
       const cw = Math.min(10, x + w - cx);
-      const i = Math.round((cx - 20) / 10) + cell;
+      const i = Math.round((cx - 20) / 10);
+      const upper = y < 280;
       BODY.push(R(cx, y, cw, 10, "frame", {
-        anim,
-        // No per-cell delay: every cell starts its cycle together, so the
-        // silhouette ripples as one sheet. Adjacent cells still take opposite
-        // mx/my, which is what makes the edge read as a thin zigzag.
+        // Above the hem the cells alternate between two opacity phases, both
+        // synchronized to the same clock: a thin stripe of light travels
+        // across the body instead of the whole fill flashing.
+        anim: upper ? (i % 2 ? "tentacle-b" : "tentacle-a") : anim,
         delay: 0,
-        mx: i % 2 ? amp[0] : -amp[0],
-        my: i % 3 ? amp[1] : -amp[1],
+        mx: upper ? 0 : i % 2 ? amp[0] : -amp[0],
+        my: upper ? 0 : i % 2 ? amp[1] : -amp[1],
       }));
       cell++;
     }
@@ -370,6 +371,22 @@ const ANIMATIONS = {
       [0.5, { tx: 0, ty: 0, op: 1 }],
       [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.65 }],
       [1, { tx: 0, ty: 0, op: 1 }],
+    ],
+  },
+  // Two synchronized opacity phases for the body's alternating columns: a
+  // thin band of light crosses the sheet and comes back.
+  "tentacle-a": {
+    duration: 2.2, rest: 0.25, ease: EASE,
+    keys: [
+      [0, { op: 1 }], [0.25, { op: 0.78 }], [0.5, { op: 1 }],
+      [1, { op: 1 }],
+    ],
+  },
+  "tentacle-b": {
+    duration: 2.2, rest: 0.25, ease: EASE,
+    keys: [
+      [0, { op: 1 }], [0.5, { op: 1 }], [0.75, { op: 0.78 }],
+      [1, { op: 1 }],
     ],
   },
   "peek-look": {
