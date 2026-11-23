@@ -31,52 +31,27 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-// A row splits into 10-unit cells so each cell can carry its own `tentacle`
-// phase. The hem uses the stronger `tentacle`, the rest of the sheet the
-// gentler `tentacle-body`; `amp` sets the cell's mx/my.
-function bodyRow(y, runs, anim = "", amp = null) {
-  if (!anim) {
-    for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
-    return;
-  }
-  for (const [x, w] of runs) {
-    let cell = 0;
-    for (let cx = x; cx < x + w; cx += 10) {
-      const cw = Math.min(10, x + w - cx);
-      const i = Math.round((cx - 20) / 10);
-      const upper = y < 280;
-      BODY.push(R(cx, y, cw, 10, "frame", {
-        // Above the hem the cells alternate between two opacity phases, both
-        // synchronized to the same clock: a thin stripe of light travels
-        // across the body instead of the whole fill flashing.
-        anim: upper ? (i % 2 ? "tentacle-b" : "tentacle-a") : anim,
-        delay: 0,
-        mx: upper ? 0 : i % 2 ? amp[0] : -amp[0],
-        my: upper ? 0 : i % 2 ? amp[1] : -amp[1],
-      }));
-      cell++;
-    }
-  }
+function bodyRow(y, runs) {
+  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
 }
 
-bodyRow(30, [[90, 120]], "tentacle", [4, 3]);
-bodyRow(40, [[60, 180]], "tentacle", [4, 3]);
-bodyRow(50, [[40, 220]], "tentacle", [4, 3]);
-bodyRow(60, [[20, 260]], "tentacle", [4, 3]);
-for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]], "tentacle", [4, 3]);
+bodyRow(30, [[90, 120]]);
+bodyRow(40, [[60, 180]]);
+bodyRow(50, [[40, 220]]);
+bodyRow(60, [[20, 260]]);
+for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // Hem: full at y=260, then three lobes that narrow toward the bottom. The
 // cusps between them are 20 units wide at the top and widen to 60 at the
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
-bodyRow(260, [[20, 260]], "tentacle", [4, 3]);
-bodyRow(270, [[20, 260]], "tentacle", [4, 3]);
-// The hem keeps its stepped scallop; each 10-unit cell carries the old
-// `tentacle` animation, so the edge ripples and fades like the pre-refactor
-// Ghostmi hem. At rest the silhouette is the sharp scallop.
-bodyRow(280, [[20, 80], [120, 60], [200, 80]], "tentacle", [4, 3]);
-bodyRow(290, [[20, 80], [120, 60], [200, 80]], "tentacle", [4, 3]);
-bodyRow(300, [[30, 70], [120, 60], [200, 70]], "tentacle", [4, 3]);
-bodyRow(310, [[40, 50], [130, 40], [210, 50]], "tentacle", [4, 3]);
-bodyRow(320, [[50, 30], [140, 20], [220, 30]], "tentacle", [4, 3]);
+bodyRow(260, [[20, 260]]);
+bodyRow(270, [[20, 260]]);
+// The hem is the stepped scallop; the idle breath scales the whole sheet, so
+// the hem follows the body without any per-cell effect.
+bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
+bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
+bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
 
 const FRAME = BODY;
 
@@ -323,9 +298,18 @@ const MODES = [
 const EASE = [0.42, 0, 0.58, 1];
 
 const ANIMATIONS = {
+  // The official mascot's loop: a slow, centred breath (about 8 % shorter and
+  // a hair wider at the bottom of the cycle), with a small float. The whole
+  // sheet scales, so the hem follows without any per-cell effect.
   "m-bob": {
-    duration: 2.8, ease: EASE, body: true,
-    keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
+    duration: 4.2, ease: EASE, body: true,
+    keys: [
+      [0, { ty: 0, sx: 1, sy: 1 }],
+      [0.35, { ty: -3, sx: 1.02, sy: 0.93 }],
+      [0.5, { ty: -4, sx: 1.03, sy: 0.91 }],
+      [0.72, { ty: -2, sx: 0.995, sy: 1.02 }],
+      [1, { ty: 0, sx: 1, sy: 1 }],
+    ],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,
@@ -359,34 +343,6 @@ const ANIMATIONS = {
       [0.64, { sx: 0.16, ty: -8 }],
       [0.82, { sx: 0.62, ty: -4 }],
       [1, { sx: 1, ty: 0 }],
-    ],
-  },
-  // The pre-refactor hem: each cell jitters out and back on its own delay and
-  // fades at the extremes. `mx`/`my` are the per-cell amplitudes.
-  tentacle: {
-    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
-    keys: [
-      [0, { tx: 0, ty: 0, op: 1 }],
-      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.65 }],
-      [0.5, { tx: 0, ty: 0, op: 1 }],
-      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.65 }],
-      [1, { tx: 0, ty: 0, op: 1 }],
-    ],
-  },
-  // Two synchronized opacity phases for the body's alternating columns: a
-  // thin band of light crosses the sheet and comes back.
-  "tentacle-a": {
-    duration: 2.2, rest: 0.25, ease: EASE,
-    keys: [
-      [0, { op: 1 }], [0.25, { op: 0.78 }], [0.5, { op: 1 }],
-      [1, { op: 1 }],
-    ],
-  },
-  "tentacle-b": {
-    duration: 2.2, rest: 0.25, ease: EASE,
-    keys: [
-      [0, { op: 1 }], [0.5, { op: 1 }], [0.75, { op: 0.78 }],
-      [1, { op: 1 }],
     ],
   },
   "peek-look": {

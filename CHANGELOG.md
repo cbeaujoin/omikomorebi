@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.11 — 2026-11-23
+
+The tentative ripple is gone; Ghostmi breathes like the mascot.
+
+- All tentacle/stripe effects are removed. The idle loop is now the official
+  animation's motion, measured from its frames: a slow centred breath, about
+  8 % shorter and a hair wider at the bottom of the cycle, with a two-unit
+  float. The whole sheet scales together, so the stepped hem follows.
+- The 2.2 s squash spin is unchanged.
+
+Tests: 445.
+
 ## 0.27.10 — 2026-11-23
 
 The whole body shimmers, on one clock.
