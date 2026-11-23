@@ -3,6 +3,23 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.1 — 2026-11-23
+
+Ghostmi's hem is softer, and its two turns now have separate triggers.
+
+- **The hem is three rounded blobs, not three legs.** The lobes taper in
+  rounded steps, the middle one is shorter, and the bottom rows sway a couple
+  of units out of phase with the idle breath, so the sheet reads as cloth.
+- **Two turns, on different triggers.** The occasional turn is the original
+  **2-D twirl** again (one full rotation of the item in 1.2 s, about every
+  24 s). The kit `spin` mode is the on-demand squash: a click on the hem still
+  plays it, the animation picker can preview it, and it is now quicker
+  (1.4 s + 0.18 s rest) with the face folding away as the body goes edge-on
+  and a little vertical give at the squash. It left the idle mood pool, so
+  the squash only plays when asked for.
+
+Tests: 445.
+
 ## 0.27.0 — 2026-11-23
 
 Ghostmi is redrawn as the Ghostty mascot, and it really spins.

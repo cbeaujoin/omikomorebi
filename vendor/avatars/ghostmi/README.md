@@ -20,12 +20,14 @@ Ghostmi is the default character: an original terminal ghost for the
 - **Mouth:** QML-drawn for idle hover, and permanently in `speaking`, `love`
   and `success`. On this knockout body it is a cutout, not an ink shape; it
   always blinks (a subtle opacity dip).
-- **Spin:** the `spin` mode squashes the whole sheet horizontally to an edge
-  and opens it again — one turn around the vertical axis, in kit frames. It
-  is in the balanced idle pool, the pack's occasional `turn` plays the same
-  mode (about every 24 s, outside sleep and while not grabbed), and a still
-  click on the hem (`anchors.spin`) spins it once by hand. The animation rests
-  0.35 s at each end, so a late timer lands in stillness.
+- **Spin and twirl:** two turns, on different triggers. The `spin` mode
+  squashes the whole sheet horizontally to an edge and opens it again — the
+  squash turn, in kit frames, with the face folding away as the body goes
+  edge-on; a still click on the hem (`anchors.spin`) plays it by hand, and it
+  stays selectable in the animation list. The pack's occasional `turn` is the
+  **2-D twirl**: the whole item rotates once in 1.2 s (about every 24 s,
+  outside sleep and while not grabbed). It is deliberately not in the idle
+  mood pool, so the squash only plays when asked for.
 - **Gaze:** the `hole` face pieces are the gaze roles, so the cutouts follow
   the pointer; the solid body stays put.
 - **Thinking:** a ring of dots around the body with a gap above the head; one

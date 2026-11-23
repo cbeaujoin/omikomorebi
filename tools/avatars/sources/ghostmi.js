@@ -31,8 +31,11 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-function bodyRow(y, runs) {
-  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
+function bodyRow(y, runs, anim = "", delay = 0) {
+  for (const [x, w] of runs) {
+    const extra = anim ? { anim, delay } : {};
+    BODY.push(R(x, y, w, 10, "frame", extra));
+  }
 }
 
 bodyRow(30, [[90, 120]]);
@@ -45,11 +48,17 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
-bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
-bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
+// Hem: three rounded blobs rather than three stepped legs. Each row narrows
+// faster than the last, the middle lobe is shorter, and the tips are 6-10
+// units wide, so the edge reads as a wavy sheet. The bottom rows carry the
+// `hem` animation, which sways them a few units out of phase: the sheet
+// wobbles as it breathes instead of standing on stiff feet.
+bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
+bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
+bodyRow(300, [[27, 70], [126, 38], [190, 64]], "hem", 0.0);
+bodyRow(310, [[36, 52], [134, 26], [200, 48]], "hem", 0.18);
+bodyRow(320, [[48, 32], [142, 14], [212, 30]], "hem", 0.36);
+bodyRow(330, [[62, 14], [150, 6], [226, 14]], "hem", 0.54);
 
 const FRAME = BODY;
 
@@ -78,6 +87,13 @@ function ovalEye(cx, cy) {
 }
 
 const OVAL_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)];
+
+// The spin face: the same ovals, but their own animation folds them to a line
+// and slides them toward the leading edge as the sheet turns edge-on, so the
+// face reads as going around with the body instead of being squeezed flat.
+const SPIN_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)].map((piece) =>
+  Object.assign({}, piece, { anim: "spinface" })
+);
 
 // Happy eyes: two flat-topped arcs (^ ^), four 10-unit cells each.
 const HAPPY_EYES = [
@@ -288,7 +304,7 @@ const MODES = [
   // A symmetric face here: the second half of the coin turn is the front
   // coming back, and an asymmetric prompt would read as a rewind.
   mode("spin", "Spin", "Ghostmi spins", "Actions", "reaction",
-    [...OVAL_EYES], { anim: "spin", hold: 2.55 }),
+    [...SPIN_EYES], { anim: "spin", hold: 1.58 }),
 ];
 
 // --------------------------------------------------------------- animations
@@ -298,7 +314,10 @@ const EASE = [0.42, 0, 0.58, 1];
 const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
-    keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
+    keys: [
+      [0, { ty: 0, sx: 1 }], [0.5, { ty: -10, sx: 1.012 }],
+      [1, { ty: 0, sx: 1 }],
+    ],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,
@@ -323,15 +342,41 @@ const ANIMATIONS = {
   // about the mode's centre, so the silhouette never opens a seam; the face
   // holes squash with it and vanish at the edge.
   spin: {
-    duration: 2.2, rest: 0.35, ease: [0.45, 0, 0.25, 1], body: true,
+    duration: 1.4, rest: 0.18, ease: [0.45, 0, 0.25, 1], body: true,
     keys: [
-      [0, { sx: 1, ty: 0 }],
-      [0.18, { sx: 0.62, ty: -4 }],
-      [0.36, { sx: 0.16, ty: -8 }],
-      [0.5, { sx: 0, ty: -10 }],
-      [0.64, { sx: 0.16, ty: -8 }],
-      [0.82, { sx: 0.62, ty: -4 }],
-      [1, { sx: 1, ty: 0 }],
+      [0, { sx: 1, sy: 1, ty: 0 }],
+      [0.14, { sx: 0.8, sy: 1.02, ty: -2 }],
+      [0.3, { sx: 0.35, sy: 1.05, ty: -6 }],
+      [0.44, { sx: 0.06, sy: 1.02, ty: -8 }],
+      [0.5, { sx: 0, sy: 0.98, ty: -8 }],
+      [0.56, { sx: 0.06, sy: 1.02, ty: -8 }],
+      [0.7, { sx: 0.35, sy: 1.05, ty: -6 }],
+      [0.86, { sx: 0.8, sy: 1.02, ty: -2 }],
+      [1, { sx: 1, sy: 1, ty: 0 }],
+    ],
+  },
+  // The hem sways out of phase, a few units, so the sheet looks soft.
+  hem: {
+    duration: 5.0, ease: [0.42, 0, 0.58, 1],
+    keys: [
+      [0, { tx: 0 }], [0.25, { tx: 2 }], [0.5, { tx: 0 }],
+      [0.75, { tx: -2 }], [1, { tx: 0 }],
+    ],
+  },
+  // The spin face folds away before the body is edge-on and comes back with
+  // it; `tx: -6` follows the leading edge for the first half and the
+  // trailing edge on the way back (the sheet is symmetric, so a mirrored
+  // fold still reads correctly).
+  spinface: {
+    duration: 1.4, rest: 0.18, ease: [0.45, 0, 0.25, 1],
+    keys: [
+      [0, { sx: 1, sy: 1, tx: 0 }],
+      [0.2, { sx: 0.9, sy: 0.9, tx: -3 }],
+      [0.44, { sx: 0.4, sy: 0.2, tx: -6 }],
+      [0.5, { sx: 0, sy: 0, tx: -6 }],
+      [0.56, { sx: 0.4, sy: 0.2, tx: -6 }],
+      [0.8, { sx: 0.9, sy: 0.9, tx: -3 }],
+      [1, { sx: 1, sy: 1, tx: 0 }],
     ],
   },
   "peek-look": {
@@ -498,7 +543,7 @@ const APP = {
   },
   idle_moods: {
     calm: ["thinking-dots", "wink", "peek", "shy"],
-    balanced: ["working", "success", "confused", "sad", "laughing", "love", "spin"],
+    balanced: ["working", "success", "confused", "sad", "laughing", "love"],
     lively: ["excited", "party"],
   },
   anchors: {

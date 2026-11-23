@@ -796,11 +796,11 @@ def test_a_user_drag_is_adopted():
 
 
 def test_rotation_pools_are_cumulative_by_level():
-    # Ghostmi is the default pack: 4 calm, 11 balanced, 13 lively (the
-    # balanced tier gained the kit's `spin` mode).
+    # Ghostmi is the default pack: 4 calm, 10 balanced, 12 lively. The
+    # squash `spin` is on demand (click / picker), not in the idle rotation.
     assert len(activity.rotation_pool("calm")) == 4
-    assert len(activity.rotation_pool("balanced")) == 11
-    assert len(activity.rotation_pool("lively")) == 13
+    assert len(activity.rotation_pool("balanced")) == 10
+    assert len(activity.rotation_pool("lively")) == 12
     assert activity.rotation_pool("calm") == [
         "thinking-dots", "wink", "peek", "shy",
     ]
