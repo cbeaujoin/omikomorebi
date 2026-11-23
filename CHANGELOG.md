@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.6 — 2026-11-23
+
+The rounded hem keeps its shape.
+
+- 0.27.5's cell-wide tentacle broke the scallop: the rounded lobe body (rows
+  280-310) is solid and still again, and only the two tip rows carry the
+  `tentacle` animation. The tips still jitter and fade on staggered delays,
+  but the silhouette stays the rounded blob.
+
+Tests: 445.
+
 ## 0.27.5 — 2026-11-23
 
 The rounded hem, now with the old tentacle ripple.

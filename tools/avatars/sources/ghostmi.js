@@ -45,7 +45,7 @@ function bodyRow(y, runs, anim = "") {
       const i = Math.round((cx - 20) / 10) + cell;
       BODY.push(R(cx, y, cw, 10, "frame", {
         anim,
-        delay: (i % 6) * 0.1,
+        delay: (i % 5) * 0.12,
         mx: i % 2 ? 4 : -4,
         my: i % 3 ? 3 : -3,
       }));
@@ -64,13 +64,13 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-// The hem is three rounded blobs; only the bottom cells carry the `tentacle`
-// animation, with a small amplitude and no fading, so the tips shimmer like
-// the old Ghostmi hem while the silhouette stays a solid rounded scallop.
+// The hem is three rounded blobs. The rounded body of each lobe (rows 280-310)
+// is solid and still; only the two tip rows carry the `tentacle` animation, so
+// the tips ripple and fade like the old hem without breaking the silhouette.
 bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
 bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
 bodyRow(300, [[27, 70], [126, 38], [190, 64]]);
-bodyRow(310, [[36, 52], [134, 26], [200, 48]], "tentacle");
+bodyRow(310, [[36, 52], [134, 26], [200, 48]]);
 bodyRow(320, [[48, 32], [142, 14], [212, 30]], "tentacle");
 bodyRow(330, [[62, 14], [150, 6], [226, 14]], "tentacle");
 
