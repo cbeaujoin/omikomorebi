@@ -647,3 +647,18 @@ def test_shape_forwards_the_ui_block():
     ])
     assert shaped["messages"][0]["ui"] == [{"version": "1.0"}]
     assert shaped["messages"][1]["ui"] == []
+
+
+def test_a_control_press_reads_as_an_action_not_json():
+    assert agentchat._display_user('[ui] pick {"choice":"leftovers"}') == "picked leftovers"
+    assert agentchat._display_user('[ui] go') == "pressed go"
+    assert agentchat._display_user(
+        '[ui] save {"name":"Omi","size":240}'
+    ) == "pressed save (name: Omi, size: 240)"
+    # Not a control press: untouched.
+    assert agentchat._display_user("hello [ui]") == "hello [ui]"
+
+
+def test_a_control_press_inside_the_first_turn_is_still_shaped():
+    wrapped = agentchat._with_protocol('[ui] pick {"choice":"ramen"}')
+    assert agentchat._display_user(wrapped) == "picked ramen"

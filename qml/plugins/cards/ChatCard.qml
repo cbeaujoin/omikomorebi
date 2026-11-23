@@ -400,11 +400,14 @@ Item {
         // which case the answer is the markdown body and nothing else.
         readonly property var ui: modelData && modelData.ui ? modelData.ui : []
         readonly property bool hasUi: root.a2ui && !row.mine && ui.length > 0
+        // The answer reads first, then its controls: the text introduces
+        // them, and the buttons are the last thing under it.
         readonly property real uiHeight: row.hasUi ? surface.height + 6 : 0
-        height: row.uiHeight + bubble.height + 4
+        height: bubble.height + 4 + row.uiHeight
 
         A2uiSurface {
           id: surface
+          y: row.hasUi ? bubble.height + 6 : 0
           width: row.width
           visible: row.hasUi
           envelopes: row.ui
@@ -425,7 +428,6 @@ Item {
 
         Rectangle {
           id: bubble
-          y: row.uiHeight
           width: Math.min(row.width * 0.88, 340)
           height: label.implicitHeight + 16
           x: row.mine ? row.width - width : 0

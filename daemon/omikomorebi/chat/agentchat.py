@@ -137,6 +137,10 @@ def instructions() -> str:
 
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
+# A control press is sent to the agent as `[ui] <name> {context}`, because that
+# is what it needs to act on. Nobody wants to read that in the transcript.
+UI_PRESS = re.compile(r"^\[ui\]\s+(?P<name>[^\s{]+)\s*(?P<json>\{.*\})?\s*$", re.S)
+
 PROTOCOL_START = "[[omikomorebi companion protocol]]"
 PROTOCOL_END = "[[/omikomorebi companion protocol]]"
 
@@ -156,14 +160,42 @@ def _with_protocol(text: str) -> str:
 
 
 def _display_user(text: str) -> str:
-    if PROTOCOL_END in text:
-        return text.split(PROTOCOL_END, 1)[1].strip()
     # Older inline contracts (and manual tests) carried the managed header
     # without the end marker; keep them out of the panel too.
     marker = "\n\nUser: "
-    if text.startswith("<!-- Managed by omikomorebi") and marker in text:
-        return text.split(marker, 1)[1].strip()
-    return text
+    if PROTOCOL_END in text:
+        text = text.split(PROTOCOL_END, 1)[1].strip()
+    elif text.startswith("<!-- Managed by omikomorebi") and marker in text:
+        text = text.split(marker, 1)[1].strip()
+    return _display_press(text)
+
+
+def _display_press(text: str) -> str:
+    """`[ui] pick {"choice": "ramen"}` → `picked ramen`.
+
+    The agent keeps the raw line (it is the action it must act on); the panel
+    shows what the user did. A form with several fields keeps the names, so the
+    line stays truthful.
+    """
+    match = UI_PRESS.match(text)
+    if match is None:
+        return text
+    name = match.group("name") or "control"
+    try:
+        context = json.loads(match.group("json") or "{}")
+    except ValueError:
+        context = {}
+    if not isinstance(context, dict):
+        context = {}
+    values = [v for v in context.values() if str(v).strip() != ""]
+    if len(values) == 1:
+        return "picked " + str(values[0])[:80]
+    if values:
+        pairs = ", ".join(
+            f"{key}: {str(value)[:40]}" for key, value in list(context.items())[:4]
+        )
+        return "pressed " + name + " (" + pairs + ")"
+    return "pressed " + name
 
 
 def _display_text(text: str) -> str:

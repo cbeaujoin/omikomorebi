@@ -49,8 +49,10 @@ the one array.
   button, or the label appears twice and the copy that is not a button does
   nothing when clicked.
 - Keep it small (a dozen components at most) and keep the prose in `detail`:
-  the text is what the user reads, the controls are a shortcut. Skip `ui`
-  entirely for a plain answer.
+  the text is what the user reads, the controls are a shortcut. Do not repeat
+  the options as a markdown list in `detail` when they are the buttons — one
+  introducing sentence is enough, and the panel already draws the answer above
+  the controls. Skip `ui` entirely for a plain answer.
 
 Example — pick one of three:
 

@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.3 — 2026-11-23
+
+The controls are under the answer, and a control press reads like an action.
+
+- **The text comes first, then the controls.** The surface used to be drawn
+  above the answer's bubble, so a card read "buttons, then the sentence that
+  introduces them". The bubble is at the top of the row now and the surface
+  sits under it, which is how the answer is written.
+- **A control press is not raw JSON in the transcript.** The agent still gets
+  `[ui] pick {"choice":"leftovers"}` — that is the action it must act on — but
+  the panel shows `picked leftovers` (or `pressed save (name: Omi, …)` when the
+  context has several fields). Both the OpenCode session and the headless
+  transcript go through the same shaping.
+- The agent is told not to repeat the options as a markdown list in `detail`
+  when they are the buttons: one introducing sentence is enough.
+
+Tests: 455.
+
 ## 0.28.2 — 2026-11-23
 
 - A control press is acknowledged: the chat's activity line shows
