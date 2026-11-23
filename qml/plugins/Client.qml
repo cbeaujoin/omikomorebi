@@ -73,6 +73,9 @@ Item {
   property bool piperInstalled: false
   // Kokoro is a worker plus downloaded assets; the reply says whether the
   // provisioner has run, which voices it recorded, and what is missing.
+  // voxtype's own whisper model: the hearing language can only work if that
+  // model is multilingual (a `.en` one is English-only).
+  property var voxtype: ({})
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
@@ -305,6 +308,7 @@ Item {
           if (reply.config) {
             root.settings = reply.config
             if (reply.config.ink) root.ink = String(reply.config.ink)
+            root.voxtype = reply.voxtype || ({})
             if (reply.config.avatar) root.avatar = String(reply.config.avatar)
           }
           if (reply.agents) root.agents = reply.agents

@@ -995,6 +995,7 @@ Item {
       avatar: root.avatar
       agents: client.agents
       voices: client.voices
+      voxtype: client.voxtype
       piperInstalled: client.piperInstalled
       kokoroVoices: client.kokoroVoices
       kokoroReady: client.kokoroReady

@@ -19,6 +19,7 @@ from . import avatars
 from . import config as configmod
 from . import skills
 from .desktop import clipboard
+from .voice import ear
 from .voice import speak
 from .voice import providers
 
@@ -82,6 +83,10 @@ def _config_reply(settings: dict, daemon=None) -> dict:
         "kokoro_ready": kokoro.installed(),
         "kokoro_health": kokoro.health(),
         "kokoro_voices": kokoro.voices(),
+        # The hearing picker's other half: voxtype's own whisper model. An
+        # English-only `.en` model cannot transcribe another language, and no
+        # `language` value changes that.
+        "voxtype": ear.voxtype_model(),
     }
     if daemon is not None:
         # The wake ear's state and models: also file reads (venv probe, the

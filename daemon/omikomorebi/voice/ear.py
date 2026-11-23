@@ -129,6 +129,97 @@ def _voxtype_config_path() -> str:
     return os.path.join(config_home, "voxtype", "config.toml")
 
 
+def _voxtype_models_dir() -> str:
+    data_home = os.environ.get("XDG_DATA_HOME", "").strip()
+    if not data_home:
+        data_home = os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(data_home, "voxtype", "models")
+
+
+def _voxtype_model_line(lines: list[str]) -> str:
+    """The `model = ...` value inside the user's [whisper] section, if any."""
+    in_whisper = False
+    for line in lines:
+        if line.strip().startswith("["):
+            in_whisper = line.strip().lower() == "[whisper]"
+            continue
+        if not in_whisper:
+            continue
+        match = re.match(r'^\s*model\s*=\s*"(?P<value>[^"]*)"', line)
+        if match:
+            return match.group("value").strip()
+    return ""
+
+
+def voxtype_model() -> dict:
+    """What voxtype is configured with, for the settings card.
+
+    `english_only` is the fact the language picker needs: a `.en` whisper model
+    cannot transcribe another language at all, whatever `language` says.
+    """
+    try:
+        with open(_voxtype_config_path(), "r", encoding="utf-8") as user:
+            lines = user.read().splitlines()
+    except OSError:
+        return {"model": "", "english_only": False}
+    model = _voxtype_model_line(lines)
+    name = model.rsplit("/", 1)[-1]
+    return {"model": model, "english_only": name.endswith(".en") or name.endswith(".en.bin")}
+
+
+_MULTILINGUAL_WARNED = False
+
+
+def _multilingual_model(model: str, language: str) -> str:
+    """The whisper model to use for `language`.
+
+    voxtype ships `base.en` by default: an English-only model, which no
+    `language` value can make transcribe French. When the setting asks for
+    another language, switch to the multilingual sibling (`base` for `base.en`)
+    if it is installed, and say so once when it is not.
+    """
+    global _MULTILINGUAL_WARNED
+    english = ("", "auto", "en", "en-us", "en-gb", "english")
+    value = str(model or "").strip()
+    if not value or language.strip().lower() in english:
+        return value
+    if os.path.isabs(value):
+        if not value.endswith(".en.bin"):
+            return value
+        candidate = value[: -len(".en.bin")] + ".bin"
+    else:
+        if not value.endswith(".en"):
+            return value
+        candidate = value[: -len(".en")]
+        candidate_path = os.path.join(_voxtype_models_dir(), "ggml-" + candidate + ".bin")
+        if not os.path.exists(candidate_path):
+            if not _MULTILINGUAL_WARNED:
+                _MULTILINGUAL_WARNED = True
+                print(
+                    "omikomorebi: voxtype's "
+                    + value
+                    + " model is English-only, so "
+                    + language
+                    + " will not transcribe correctly — install a multilingual "
+                    "model (`voxtype info models`; `base` is the same size)",
+                    flush=True,
+                )
+            return value
+        return candidate
+    if not os.path.exists(candidate):
+        if not _MULTILINGUAL_WARNED:
+            _MULTILINGUAL_WARNED = True
+            print(
+                "omikomorebi: "
+                + value
+                + " is an English-only whisper model; install its multilingual "
+                "sibling for " + language,
+                flush=True,
+            )
+        return value
+    return candidate
+
+
 def _voxtype_config(language: str) -> str:
     """The per-call voxtype config: the user's config with the [whisper]
     language forced to the one the user picked. `voxtype -c` replaces the
@@ -147,15 +238,28 @@ def _voxtype_config(language: str) -> str:
     def is_language(line: str) -> bool:
         return re.match(r"^\s*language\s*=", line) is not None
 
+    def is_model(line: str) -> bool:
+        return re.match(r"^\s*model\s*=", line) is not None
+
+    # An English-only `.en` model ignores `language`: use the multilingual
+    # sibling when it is there (see _multilingual_model).
+    model = _multilingual_model(_voxtype_model_line(lines), language)
+    rewrite_model = model != _voxtype_model_line(lines)
+
     out = []
     in_whisper = False
     replaced = False
+    model_replaced = False
     for line in lines:
         if line.strip().startswith("["):
             in_whisper = is_whisper(line)
         elif in_whisper and is_language(line) and not replaced:
             out.append('language = "%s"' % language)
             replaced = True
+            continue
+        elif in_whisper and rewrite_model and is_model(line) and not model_replaced:
+            out.append('model = "%s"' % model)
+            model_replaced = True
             continue
         out.append(line)
     if not replaced:

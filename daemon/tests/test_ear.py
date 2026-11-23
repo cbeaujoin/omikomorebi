@@ -315,3 +315,57 @@ def test_stream_does_not_report_a_quiet_but_live_microphone(monkeypatch, capsys)
     install_recorder(monkeypatch, [NOISE] * 400)
     ear.stream(lambda: True, lambda path: None, "src0")
     assert "the microphone is silent" not in capsys.readouterr().out
+
+
+def _voxtype_config_fixture(tmp_path, model="base.en"):
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "[whisper]\nmodel = \"%s\"\nlanguage = \"en\"\n" % model
+        + "[output]\nnotify = true\n"
+    )
+    models = tmp_path / "models"
+    models.mkdir()
+    return config, models
+
+
+def test_a_foreign_language_switches_an_english_only_model(monkeypatch, tmp_path):
+    config, models = _voxtype_config_fixture(tmp_path)
+    (models / "ggml-base.bin").write_text("")
+    monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
+    monkeypatch.setattr(ear, "_voxtype_models_dir", lambda: str(models))
+    override = ear._voxtype_config("fr")
+    text = open(override, encoding="utf-8").read()
+    os.unlink(override)
+    assert 'model = "base"' in text
+    assert 'language = "fr"' in text
+
+
+def test_an_english_only_model_without_its_sibling_is_kept_and_reported(
+    monkeypatch, tmp_path, capsys
+):
+    config, models = _voxtype_config_fixture(tmp_path)
+    monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
+    monkeypatch.setattr(ear, "_voxtype_models_dir", lambda: str(models))
+    monkeypatch.setattr(ear, "_MULTILINGUAL_WARNED", False)
+    override = ear._voxtype_config("fr")
+    text = open(override, encoding="utf-8").read()
+    os.unlink(override)
+    assert "base.en" in text          # the user's model is untouched
+    assert "language = \"fr\"" in text
+    assert "English-only" in capsys.readouterr().out
+
+
+def test_english_leaves_the_model_alone(monkeypatch, tmp_path):
+    config, models = _voxtype_config_fixture(tmp_path)
+    monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
+    monkeypatch.setattr(ear, "_voxtype_models_dir", lambda: str(models))
+    override = ear._voxtype_config("en")
+    text = open(override, encoding="utf-8").read()
+    os.unlink(override)
+    assert 'model = "base.en"' in text
+
+
+def test_voxtype_model_reports_english_only(monkeypatch, tmp_path):
+    config, models = _voxtype_config_fixture(tmp_path)
+    monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
+    assert ear.voxtype_model() == {"model": "base.en", "english_only": True}

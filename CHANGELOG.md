@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.12 — 2026-11-23
+
+A foreign hearing language now switches voxtype's model, or says why it cannot.
+
+- voxtype's default whisper model is **`base.en`, English-only**: no `language`
+  value makes it transcribe French, so picking a hearing language looked like a
+  no-op. When the setting asks for another language and the configured model is
+  a `.en` one, the per-call config now switches to its multilingual sibling
+  (`base` for `base.en`) **if that model is installed**; if it is not, the model
+  is left alone and the daemon logs once that `base.en` is English-only and
+  which model to install.
+- Settings → Voice → hearing language now says it too: when the language is not
+  English and voxtype reports an English-only model, a line under the picker
+  names the model and how to replace it. The daemon's config reply carries
+  `voxtype: {model, english_only}` (a file read, no spawn) for that.
+- README: the hearing-language row notes the multilingual-model requirement.
+
+Tests: 464 (+4: the switch, the missing sibling, English untouched, the
+report).
+
 ## 0.28.11 — 2026-11-23
 
 The reply language reaches the running session, and hearing language is not it.

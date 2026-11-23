@@ -28,6 +28,8 @@ Item {
   // {id: "<abs .onnx path>", text: "<stem>", current: bool}, current first.
   // The plugin installs nothing, so this is exactly what is on disk.
   property var voices: []
+  // voxtype's whisper model, from the daemon: {model, english_only}.
+  property var voxtype: ({})
   property bool piperInstalled: false
   // Kokoro is a worker + downloaded assets: the reply says whether the
   // provisioner has run, which voices it recorded, and what is missing.
@@ -1782,6 +1784,22 @@ Item {
             if (index < 0 || index >= opts.length) return
             root.patch(root.nested("listen.language", String(opts[index].id)))
           }
+        }
+        Text {
+          // An English-only whisper model ignores the language entirely: the
+          // picker would look like it works while voxtype keeps hearing the
+          // wrong language. Say which model is in the way.
+          width: parent.width
+          visible: root.voxtype.english_only === true
+                && String(root.cfg("listen.language", "")) !== ""
+                && String(root.cfg("listen.language", "")) !== "en"
+          wrapMode: Text.WordWrap
+          color: root.accent
+          font.pixelSize: 10
+          text: "voxtype is using " + String(root.voxtype.model || "an English-only model")
+                + ", which can only transcribe English. Install a multilingual "
+                + "model (`voxtype info models`; `base` replaces `base.en`) and "
+                + "this picker starts working."
         }
 
         Section { text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
