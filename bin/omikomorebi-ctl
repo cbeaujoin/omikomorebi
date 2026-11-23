@@ -118,8 +118,11 @@ def main(argv: list[str]) -> int:
             raise SystemExit("usage: omikomorebi-ctl ask <text>")
         return loopback(prompt) if is_loopback else show(call({"cmd": "ask", "text": prompt}))
     if cmd == "listen":
-        seconds = float(rest[0]) if rest else 4.0
-        reply = call({"cmd": "listen", "seconds": seconds})
+        # No argument: let the daemon use the configured capture length.
+        payload = {"cmd": "listen"}
+        if rest:
+            payload["seconds"] = float(rest[0])
+        reply = call(payload)
         if reply.get("heard"):
             print("heard: " + reply["heard"], file=sys.stderr)
         return show(reply)

@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.17 — 2026-11-23
+
+The hearing check shows the whole capture, honours 2/4/8 s, and the voxtype
+button is a cog.
+
+- The record control flashed for less than a second because the wake
+  supervisor ticks twice a second even with the ear off, and its `_disarm()`
+  called `Daemon.end_wake_turn()`, which set `idle` whenever the state
+  happened to be `listening`. It now only ends a turn the wake itself began
+  (`_always_busy`), so a manual listen keeps its state for the whole capture.
+- A `listen` without an explicit length used a hardcoded 4 s, so the 8 s choice
+  was ignored. `_listen` now passes 0 and `Daemon.listen` falls back to
+  `listen.seconds`; `omikomorebi-ctl listen` sends no length when no argument
+  is given. The chat's microphone button follows the same setting.
+- The voxtype settings button is a cog (the Nerd Font gear the Behavior
+  section already uses) instead of a microphone, so the row has one microphone
+  and one configuration wheel.
+
+Tests: 448.
+
 ## 0.27.16 — 2026-11-23
 
 The hearing check records; the animation player is one control.

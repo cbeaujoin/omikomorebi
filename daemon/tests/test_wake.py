@@ -576,6 +576,16 @@ def test_a_test_window_summarises_the_scores(daemon):
     assert pushed and '"samples": 4' in pushed[-1]
 
 
+def test_the_wake_tick_leaves_a_manual_listen_alone(daemon):
+    # The settings' hearing check, the chat's microphone and a ctl `listen` all
+    # put the daemon in `listening`. The wake supervisor ticks twice a second
+    # even while the ear is off; it used to end that state ~300 ms in, which
+    # made the record control flash instead of showing the whole capture.
+    daemon.set_state("listening")
+    daemon.wake.tick()
+    assert daemon.state == "listening"
+
+
 def test_a_test_window_stops_early(daemon):
     install_fake()
     enable()

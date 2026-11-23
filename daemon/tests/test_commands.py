@@ -478,6 +478,23 @@ def test_listen_refuses_while_the_ear_is_held(d):
     }
 
 
+def test_listen_without_a_length_uses_the_configured_one(d, monkeypatch):
+    # The card's hearing check sends no `seconds`: the 2/4/8 s chosen in the
+    # settings is the capture length, not a hardcoded four.
+    config.update({"listen": {"seconds": 8}})
+    seen = {}
+
+    from omikomorebi.voice import ear
+
+    def hear(seconds, language="", cancel=None):
+        seen["seconds"] = seconds
+        return ""
+
+    monkeypatch.setattr(ear, "hear", hear)
+    assert call(d, {"cmd": "listen"}) == {"ok": False, "error": "heard nothing"}
+    assert seen["seconds"] == 8
+
+
 def test_listen_can_be_stopped_mid_capture(d, monkeypatch):
     # The chat's mic button sends `cancel` while a capture runs: the recoder
     # stops early and the half-heard sentence never reaches the agent.

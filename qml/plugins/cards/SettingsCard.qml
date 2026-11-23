@@ -1685,7 +1685,8 @@ Item {
             onClicked: root.listeningNow ? root.cancelRequested() : root.testListen()
           }
 
-          // Same microphone as the bar's Dictate indicator (Nerd Font glyph).
+          // The voxtype app's own settings: a cog (Nerd Font), not a
+          // microphone, so it never reads as a second capture button.
           Rectangle {
             id: voxtypeBtn
             width: root.buttonHeight + 4
@@ -1697,7 +1698,7 @@ Item {
 
             Text {
               anchors.centerIn: parent
-              text: "󰍬"
+              text: "󰒓"
               font.family: Style.font.family
               font.pixelSize: Style.bar.iconFont
               color: root.foreground
@@ -1718,7 +1719,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "The record button opens the microphone for the chosen seconds, transcribes what it hears with voxtype and sends it to Omi as a turn. The microphone glyph beside it opens the voxtype app."
+          text: "The record button opens the microphone for the chosen seconds, transcribes what it hears with voxtype and sends it to Omi as a turn; the cog beside it opens the voxtype app."
         }
         Select {
           width: parent.width

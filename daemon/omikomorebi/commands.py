@@ -31,7 +31,16 @@ def _ask(daemon, message: dict) -> dict:
 
 
 def _listen(daemon, message: dict) -> dict:
-    return daemon.listen(float(message.get("seconds") or 4.0))
+    """A plain capture. With no `seconds`, the configured listen length wins.
+
+    The card's hearing check and the chat's microphone send no length: they
+    mean "the 2/4/8 s chosen in settings", not a hardcoded four seconds.
+    """
+    try:
+        seconds = float(message.get("seconds") or 0)
+    except (TypeError, ValueError):
+        seconds = 0.0
+    return daemon.listen(max(0.0, seconds))
 
 
 def _say(daemon, message: dict) -> dict:

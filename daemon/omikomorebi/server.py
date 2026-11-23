@@ -452,7 +452,17 @@ class Daemon:
         return True
 
     def end_wake_turn(self) -> None:
-        """No command after all (or the ear gave up): free the slot."""
+        """No command after all (or the ear gave up): free the slot.
+
+        Only a turn the wake itself began may be ended here. A manual listen
+        (the settings' hearing check, the chat's microphone, a ctl `listen`)
+        also puts the daemon in `listening`, and the wake supervisor ticks
+        twice a second even while the ear is off — so without this guard it
+        cleared that state about 300 ms in, and the record control on screen
+        flashed instead of showing the whole capture.
+        """
+        if not self._always_busy:
+            return
         self._always_busy = False
         if self.state == "listening":
             self.set_state("idle")
