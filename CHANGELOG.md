@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.12 — 2026-11-23
+
+Ghostmi is a hollow outline with an aura, and its face is ink.
+
+- The body is no longer a solid sheet: only the silhouette's 10-unit border is
+  drawn (a wall with an empty inside), derived from the same solid geometry,
+  so the stepped dome, the sides, the scalloped hem and the notch between the
+  lobes keep their shape.
+- A second contour, the `aura`, rings the wall one cell further out — the same
+  ring the thinking snake runs on — at 45 % opacity.
+- The face flips from a knockout to ink: `hole` pieces became `eye` ink, so
+  the `>_` prompt, the eyes, the heart, the question mark and the blush are
+  drawn solid inside the hollow instead of showing the desktop. Gaze roles,
+  and `capabilities.knockout` (which also decides whether the diamond mouth
+  and the settings cog are cutouts), follow.
+- The official breath and the 2.2 s squash spin are unchanged.
+
+Tests: 445.
+
 ## 0.27.11 — 2026-11-23
 
 The tentative ripple is gone; Ghostmi breathes like the mascot.

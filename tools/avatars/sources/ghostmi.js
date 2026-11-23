@@ -1,11 +1,11 @@
 // Ghostmi: an original terminal ghost for the omi-kit v1 format.
 //
-// The silhouette is drawn from Ghostmi's own 10-unit grid: a wide, solid
-// body with a rounded cowl, a three-lobed wavy sheet hem, and a face cut out
-// of the ink with the `hole` role (the renderer erases those rects with
-// destination-out). That is what makes it read as the Ghostty mascot at
-// 160-320 px: one solid ghost, not a line drawing, with the `>_` prompt face
-// the official mascot wears.
+// The silhouette is drawn from Ghostmi's own 10-unit grid as a hollow
+// outline: the body is one 10-unit wall around an empty inside, a second
+// contour (the aura) sits one cell further out, and the face is ink drawn
+// inside the hollow. That is what makes it read as the Ghostty mascot at
+// 160-320 px: a ghost inside its own contour, with the `>_` prompt face the
+// official mascot wears.
 //
 // This is clean-room geometry, not a copied asset: no Ghostty image, SVG,
 // ASCII frame, or animation data is included. The silhouette and the prompt
@@ -19,10 +19,10 @@
 const R = (x, y, w, h, role = "frame", extra = {}) =>
   Object.assign({ x, y, w, h, role }, extra);
 
-// A hole is a cutout in the solid body, not ink. The kit names the role, and
-// `Paint.js` is the one place that says what a hole means; the QML canvas
-// erases it and the preview sheet masks it out.
-const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
+// The face is ink, not a cutout: the body is hollow, so the prompt and the
+// eye reactions are drawn solid inside the outline. `hole` stays a reserved
+// role for a kit that wants a knockout face; this one does not.
+const INK = (x, y, w, h, extra = {}) => R(x, y, w, h, "eye", extra);
 
 // ---------------------------------------------------------------- geometry
 
@@ -30,9 +30,9 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // squash the whole sheet horizontally: a body animation scales every row about
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
-const BODY = [];
+const SOLID = [];
 function bodyRow(y, runs) {
-  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
+  for (const [x, w] of runs) SOLID.push([x, y, w]);
 }
 
 bodyRow(30, [[90, 120]]);
@@ -40,42 +40,97 @@ bodyRow(40, [[60, 180]]);
 bodyRow(50, [[40, 220]]);
 bodyRow(60, [[20, 260]]);
 for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
-// Hem: full at y=260, then three lobes that narrow toward the bottom. The
-// cusps between them are 20 units wide at the top and widen to 60 at the
-// bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-// The hem is the stepped scallop; the idle breath scales the whole sheet, so
-// the hem follows the body without any per-cell effect.
 bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
 bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
 bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
 bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
 bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
 
-const FRAME = BODY;
+// Nothing above is drawn directly: it is the solid set both contours are
+// computed from. Flatten it to 10-unit cells keyed "x,y".
+const CELL = 10;
+const solid = new Set();
+for (const [x, y, w] of SOLID)
+  for (let cx = x; cx < x + w; cx += CELL) solid.add(cx + "," + y);
+
+// Chebyshev dilation by one cell: every cell of a 3x3 block around each cell.
+function dilate(cells) {
+  const out = new Set();
+  for (const key of cells) {
+    const [x, y] = key.split(",").map(Number);
+    for (let dx = -CELL; dx <= CELL; dx += CELL)
+      for (let dy = -CELL; dy <= CELL; dy += CELL) out.add(x + dx + "," + (y + dy));
+  }
+  return out;
+}
+
+// A cell set as 10-unit rows, horizontally merged, top to bottom.
+function rowsOf(cells) {
+  const byRow = new Map();
+  for (const key of cells) {
+    const [x, y] = key.split(",").map(Number);
+    if (!byRow.has(y)) byRow.set(y, []);
+    byRow.get(y).push(x);
+  }
+  const out = [];
+  for (const y of [...byRow.keys()].sort((a, b) => a - b)) {
+    const xs = byRow.get(y).sort((a, b) => a - b);
+    let start = xs[0];
+    for (let i = 1; i <= xs.length; i++) {
+      if (i < xs.length && xs[i] === xs[i - 1] + CELL) continue;
+      out.push([start, y, xs[i - 1] + CELL - start]);
+      start = xs[i];
+    }
+  }
+  return out;
+}
+
+// The wall: every solid cell with an empty 4-neighbour. One 10-unit cell thick,
+// so it traces the stepped dome, the sides, the scalloped hem and the notch
+// between the lobes as a single outline, and the inside stays empty.
+const wall = new Set();
+for (const key of solid) {
+  const [x, y] = key.split(",").map(Number);
+  const open = [[0, -CELL], [0, CELL], [-CELL, 0], [CELL, 0]].some(
+    ([dx, dy]) => !solid.has(x + dx + "," + (y + dy)),
+  );
+  if (open) wall.add(key);
+}
+
+// The aura sits on the ring the thinking snake runs on: one cell of air
+// outside the wall, then one cell of dimmer ink. Faint on purpose, so the
+// ghost reads as drawn inside its own hollow.
+const near = dilate(solid);
+const aura = new Set([...dilate(near)].filter((key) => !near.has(key)));
+
+const FRAME = [
+  ...rowsOf(aura).map(([x, y, w]) => R(x, y, w, CELL, "aura", { opacity: 0.45 })),
+  ...rowsOf(wall).map(([x, y, w]) => R(x, y, w, CELL)),
+];
 
 // The official mascot's face: a chevron prompt and a flat underscore, cut out
 // of the body. The chevron is a 20-unit staircase, so it stays legible when
 // the bar squashes it during the spin; the underscore is 80 units wide.
 const PROMPT = [
-  H(90, 90, 20, 20, { anim: "eye" }),
-  H(105, 100, 20, 20, { anim: "eye" }),
-  H(120, 110, 20, 20, { anim: "eye" }),
-  H(105, 120, 20, 20, { anim: "eye" }),
-  H(90, 130, 20, 20, { anim: "eye" }),
-  H(160, 120, 80, 20, { anim: "eye" }),
+  INK(90, 90, 20, 20, { anim: "eye" }),
+  INK(105, 100, 20, 20, { anim: "eye" }),
+  INK(120, 110, 20, 20, { anim: "eye" }),
+  INK(105, 120, 20, 20, { anim: "eye" }),
+  INK(90, 130, 20, 20, { anim: "eye" }),
+  INK(160, 120, 80, 20, { anim: "eye" }),
 ];
 
 // A symmetric 40x60 oval hole, 10 units per row. Used for the big wide-eyed
 // reactions and the spin, where a symmetric face makes the turn read cleanly.
 function ovalEye(cx, cy) {
   return [
-    H(cx - 10, cy - 30, 20, 10, { anim: "eye" }),
-    H(cx - 15, cy - 20, 30, 10, { anim: "eye" }),
-    H(cx - 20, cy - 10, 40, 20, { anim: "eye" }),
-    H(cx - 15, cy + 10, 30, 10, { anim: "eye" }),
-    H(cx - 10, cy + 20, 20, 10, { anim: "eye" }),
+    INK(cx - 10, cy - 30, 20, 10, { anim: "eye" }),
+    INK(cx - 15, cy - 20, 30, 10, { anim: "eye" }),
+    INK(cx - 20, cy - 10, 40, 20, { anim: "eye" }),
+    INK(cx - 15, cy + 10, 30, 10, { anim: "eye" }),
+    INK(cx - 10, cy + 20, 20, 10, { anim: "eye" }),
   ];
 }
 
@@ -83,24 +138,24 @@ const OVAL_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)];
 
 // Happy eyes: two flat-topped arcs (^ ^), four 10-unit cells each.
 const HAPPY_EYES = [
-  H(85, 120, 10, 10), H(95, 110, 10, 10),
-  H(105, 110, 10, 10), H(115, 120, 10, 10),
-  H(175, 120, 10, 10), H(185, 110, 10, 10),
-  H(195, 110, 10, 10), H(205, 120, 10, 10),
+  INK(85, 120, 10, 10), INK(95, 110, 10, 10),
+  INK(105, 110, 10, 10), INK(115, 120, 10, 10),
+  INK(175, 120, 10, 10), INK(185, 110, 10, 10),
+  INK(195, 110, 10, 10), INK(205, 120, 10, 10),
 ];
 
 // Wide eyes: a 50-unit oval, taller than the neutral face.
 const WIDE_EYES = [
-  H(90, 70, 30, 10), H(85, 80, 40, 10), H(80, 90, 50, 30),
-  H(85, 120, 40, 10), H(90, 130, 30, 10),
-  H(180, 70, 30, 10), H(175, 80, 40, 10), H(170, 90, 50, 30),
-  H(175, 120, 40, 10), H(180, 130, 30, 10),
+  INK(90, 70, 30, 10), INK(85, 80, 40, 10), INK(80, 90, 50, 30),
+  INK(85, 120, 40, 10), INK(90, 130, 30, 10),
+  INK(180, 70, 30, 10), INK(175, 80, 40, 10), INK(170, 90, 50, 30),
+  INK(175, 120, 40, 10), INK(180, 130, 30, 10),
 ];
 
 // Shut eyes: two horizontal slots where the prompt face sits.
 const SHUT_EYES = [
-  H(85, 115, 40, 10),
-  H(175, 115, 40, 10),
+  INK(85, 115, 40, 10),
+  INK(175, 115, 40, 10),
 ];
 
 // Outside the body, so the waves are never hidden by the sides.
@@ -133,18 +188,18 @@ const WARNING = [
 
 // Blush is a pair of cutouts under the eyes, so it stays inside the ink.
 const BLUSH = [
-  H(70, 150, 20, 10, { anim: "breathe" }),
-  H(210, 150, 20, 10, { anim: "breathe" }),
+  INK(70, 150, 20, 10, { anim: "breathe" }),
+  INK(210, 150, 20, 10, { anim: "breathe" }),
 ];
 
 // A small heart, made of 10-unit cutouts. Two of these sit where the eyes are.
 function heart(x, y) {
   return [
-    H(x + 10, y, 10, 10),
-    H(x + 30, y, 10, 10),
-    H(x, y + 10, 50, 10),
-    H(x + 10, y + 20, 30, 10),
-    H(x + 20, y + 30, 10, 10),
+    INK(x + 10, y, 10, 10),
+    INK(x + 30, y, 10, 10),
+    INK(x, y + 10, 50, 10),
+    INK(x + 10, y + 20, 30, 10),
+    INK(x + 20, y + 30, 10, 10),
   ];
 }
 
@@ -153,40 +208,40 @@ const HEART_EYES = [...heart(85, 85), ...heart(165, 85)];
 // A question mark cut out of the whole face, like Omi's confused mode. The
 // hook is a crisp hole (the body bobs under it); only the dot pulses.
 const QUESTION = [
-  H(75, 95, 30, 30),
-  H(105, 65, 30, 30),
-  H(135, 65, 30, 30),
-  H(165, 65, 30, 30),
-  H(195, 95, 30, 30),
-  H(195, 125, 30, 30),
-  H(165, 155, 30, 30),
-  H(135, 155, 30, 30),
-  H(135, 185, 30, 30),
-  H(135, 245, 30, 30, { anim: "pulseop" }),
+  INK(75, 95, 30, 30),
+  INK(105, 65, 30, 30),
+  INK(135, 65, 30, 30),
+  INK(165, 65, 30, 30),
+  INK(195, 95, 30, 30),
+  INK(195, 125, 30, 30),
+  INK(165, 155, 30, 30),
+  INK(135, 155, 30, 30),
+  INK(135, 185, 30, 30),
+  INK(135, 245, 30, 30, { anim: "pulseop" }),
 ];
 
 const SAD_BROWS = [
-  H(85, 90, 10, 10), H(95, 85, 10, 10), H(105, 80, 10, 10),
-  H(185, 80, 10, 10), H(195, 85, 10, 10), H(205, 90, 10, 10),
+  INK(85, 90, 10, 10), INK(95, 85, 10, 10), INK(105, 80, 10, 10),
+  INK(185, 80, 10, 10), INK(195, 85, 10, 10), INK(205, 90, 10, 10),
 ];
 
 const SAD_EYES = [
-  H(95, 100, 20, 40, { anim: "eye" }),
-  H(185, 100, 20, 40, { anim: "eye" }),
+  INK(95, 100, 20, 40, { anim: "eye" }),
+  INK(185, 100, 20, 40, { anim: "eye" }),
 ];
 
 const SHY_EYES = [
-  H(90, 110, 30, 20, { anim: "shy" }),
-  H(180, 110, 30, 20, { anim: "shy" }),
+  INK(90, 110, 30, 20, { anim: "shy" }),
+  INK(180, 110, 30, 20, { anim: "shy" }),
 ];
 
 const WINK_EYES = [
   ...PROMPT.slice(0, 5),
-  H(175, 125, 40, 10, { anim: "winkeye" }),
+  INK(175, 125, 40, 10, { anim: "winkeye" }),
 ];
 
 // The typing face keeps the chevron and turns the underscore into a cursor.
-const CURSOR = H(170, 110, 10, 30, { anim: "cur" });
+const CURSOR = INK(170, 110, 10, 30, { anim: "cur" });
 
 const SPARKS = [
   R(-20, 260, 20, 20, "extra", { anim: "spark-l" }),
@@ -229,7 +284,9 @@ function mode(id, name, label, group, kind, pieces, extra = {}) {
     label,
     group,
     kind,
-    bounds: extra.bounds || [0, 0, 300, 340],
+    // Wide enough for the aura; the centre stays (150, 170) so the breath
+    // and the spin keep their origin.
+    bounds: extra.bounds || [0, -10, 300, 360],
     pieces: FRAME.concat(pieces),
   };
   if (extra.anim) out.anim = extra.anim;
@@ -331,8 +388,8 @@ const ANIMATIONS = {
   },
   // The Ghostty spin, in kit frames: a horizontal squash about the vertical
   // axis, with a tiny lift at the edge-on moment. `sx` scales every body row
-  // about the mode's centre, so the silhouette never opens a seam; the face
-  // holes squash with it and vanish at the edge.
+  // about the mode's centre, so the silhouette never opens a seam; the ink
+  // face squashes with it and vanishes at the edge.
   spin: {
     duration: 2.2, rest: 0.35, ease: [0.45, 0, 0.25, 1], body: true,
     keys: [
@@ -470,7 +527,7 @@ const KIT = {
   version: 1,
   grid: 20,
   view: [-70, -70, 440, 440],
-  roles: ["frame", "eye", "brow", "mouth", "tear", "extra", "hole"],
+  roles: ["frame", "aura", "eye", "brow", "mouth", "tear", "extra", "hole"],
   morph: {
     duration: 0.62,
     stagger: 0.22,
@@ -483,7 +540,7 @@ const KIT = {
     reach: [15, 10],
     duration: 0.35,
     ease: [0.3, 0, 0.2, 1],
-    roles: ["hole"],
+    roles: ["eye"],
     inside: [40, 60, 240, 120],
   },
   animations: ANIMATIONS,
@@ -526,8 +583,8 @@ const APP = {
     face_effects: true,
     talking_mouth: false,
     turn: true,
-    // A solid silhouette: `hole` pieces are erased from the ink, not filled.
-    knockout: true,
+    // A hollow silhouette: the face is ink inside the outline, not a cutout.
+    knockout: false,
   },
 };
 

@@ -67,6 +67,6 @@
     "face_effects": true,
     "talking_mouth": false,
     "turn": true,
-    "knockout": true
+    "knockout": false
   }
 }

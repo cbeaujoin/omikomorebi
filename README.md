@@ -70,11 +70,11 @@ What you get:
 
 ### Characters
 
-- **Ghostmi** — the default. An original terminal ghost drawn as one solid
-  10-unit sheet: a rounded cowl, a wide body, a three-lobed wavy hem, and the
-  `>_` prompt face cut out of the ink (the cutouts show the desktop, like the
-  mascot's black face). A diamond mouth under the face appears on hover, stays
-  while speaking or loving, and blinks. It breathes the way the mascot does — a slow,
+- **Ghostmi** — the default. An original terminal ghost drawn as a hollow
+  outline: a 10-unit wall traces a rounded cowl, a wide body and a
+  three-lobed wavy hem, a dimmer `aura` contour rings it one cell further out,
+  and the `>_` prompt face is ink drawn inside the hollow. A diamond mouth
+  under the face appears on hover, stays while speaking or loving, and blinks. It breathes the way the mascot does — a slow,
   centred squash-and-stretch of the whole sheet; it spins around its vertical
   axis now and then, and a click on the hem spins it once by hand. The silhouette and
   the prompt face are inspired by the Ghostty mascot; the rectangle geometry
@@ -517,9 +517,11 @@ whether the character may deform, is a solid knockout body, or turns.
 The QML player reads `kit.json`; the daemon reads both. A mode is a list of
 rectangles in one colour — the ink chosen in Look. A pack may also declare a
 `hole` role: those rectangles are erased from the ink (a knockout), which is
-how Ghostmi's solid body carries its `>_` face, its diamond mouth and the
-settings cog. The shared `Paint.js` names the role; the canvas erases it and
-the preview sheets mask it out.
+how Omi's solid body carries its `>_` face. Ghostmi 0.27.12 does the opposite —
+it draws no fill at all, only a `frame` contour plus an `aura` ring at lower
+opacity — so its face and drawn effects are ordinary ink. The shared
+`Paint.js` names the role; the canvas erases it and the preview sheets mask it
+out.
 
 **`placement` — the where.** `desktop/placement/` holds one module per place.
 Each exposes `candidates(...)` only: the spots, in the order the place means

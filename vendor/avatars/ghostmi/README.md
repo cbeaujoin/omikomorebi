@@ -3,10 +3,14 @@
 Ghostmi is the default character: an original terminal ghost for the
 `omi-kit` v1 format.
 
-- **Design:** one solid 10-unit sheet — a rounded cowl, a wide body, and a
-  three-lobed wavy hem. The face is cut out of the ink with the kit's `hole`
-  role: the `>_` prompt the Ghostty mascot wears, plus a small set of
-  expression cutouts. The silhouette and prompt face are inspired by that
+- **Design (0.27.12):** a hollow outline — the body is one 10-unit wall
+  around an empty inside (a rounded cowl, a wide body, a three-lobed wavy
+  hem), and a second dimmer contour, the `aura`, sits one cell further out,
+  on the same ring the thinking snake runs on. Both are derived from one
+  solid silhouette, so the stepped dome, the scalloped hem and the notch
+  between the lobes stay the same shape. The face is ink drawn *inside* the
+  hollow: the `>_` prompt the Ghostty mascot wears, plus a small set of
+  expression shapes. The silhouette and prompt face are inspired by that
   mascot; the geometry is original (see `THIRD_PARTY.md`).
 - **License:** MIT (see `LICENSE`). No third-party mascot assets, frame data,
   or code were copied; the Ghostty name and mascot remain their owners'.
@@ -18,8 +22,8 @@ Ghostmi is the default character: an original terminal ghost for the
   `success`, `laughing`, `love`, `wink`, `shy`, `confused`, `sad`, `excited`,
   `party`, `peek`, `spin`.
 - **Mouth:** QML-drawn for idle hover, and permanently in `speaking`, `love`
-  and `success`. On this knockout body it is a cutout, not an ink shape; it
-  always blinks (a subtle opacity dip).
+  and `success`. `capabilities.knockout` is `false`, so it is an ink diamond
+  inside the hollow (not a cutout); it always blinks (a subtle opacity dip).
 - **The official motion (0.27.11):** the idle loop is the mascot's slow
   breath, measured from its own animation frames: about 8 % shorter and a
   hair wider at the bottom of the cycle, centred, with a two-unit float. The
@@ -31,13 +35,13 @@ Ghostmi is the default character: an original terminal ghost for the
   mode (about every 24 s, outside sleep and while not grabbed), and a still
   click on the hem (`anchors.spin`) spins it once by hand. The animation rests
   0.35 s at each end, so a late timer lands in stillness.
-- **Gaze:** the `hole` face pieces are the gaze roles, so the cutouts follow
-  the pointer; the solid body stays put.
+- **Gaze:** the `eye` face pieces are the gaze roles, so the ink face follows
+  the pointer; the wall and the aura stay put.
 - **Thinking:** a ring of dots around the body with a gap above the head; one
   bright dot runs around. `thinking-dots` uses the same face.
 - **Working:** jumps and throws Omi-style sparks from the bottom corners.
-- **Confused:** a large question mark cut out of the inner face, centered both
-  ways, with no eyes or mouth; only the dot pulses.
+- **Confused:** a large question mark drawn inside the hollow face, centered
+  both ways, with no eyes or mouth; only the dot pulses.
 - **Typing:** the chevron stays; the underscore becomes a blinking cursor.
 - **Wink:** the chevron stays; the right bar squashes into the shut line and
   returns.
