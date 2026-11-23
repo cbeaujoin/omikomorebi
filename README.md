@@ -967,7 +967,11 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
 - **Listening does nothing** — voxtype must be installed and working; the
-  settings card's microphone button opens voxtype's own config.
+  settings card's microphone button opens voxtype's own config. If the daemon
+  holds the microphone but hears nothing, it logs `the microphone is silent`:
+  that is the device (a hardware mute switch, a raised boom, or the wrong
+  default source), not the plugin. `pactl list short sources` shows the active
+  one, and `listen.source` pins it when the default is wrong.
 - **A stale character after an update** — restart the daemon and the shell
   (`mise run install` from a checkout). If you edited a pack, regenerate the
   bundle with `mise run avatars` first.

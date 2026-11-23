@@ -322,6 +322,13 @@ def stream(
     min_speech = 17        # 510 ms shortest phrase
     max_frames = 500       # 15 s longest phrase
     check_every = 10       # poll should_run() every 300 ms
+    # A capture device can be open, uncorked and delivering pure silence — a
+    # hardware mute switch, a dead boom, the wrong source. Nothing in the
+    # plugin can tell a user why the ear is deaf, so say it once in the log.
+    silent_floor = 4.0
+    silent_frames = max(1, int(10000 / frame_ms))
+    silent = 0
+    silent_reported = False
     noise = 0.0
     voiced = False
     quiet = 0
@@ -339,6 +346,19 @@ def stream(
             if len(data) < frame_bytes:
                 data += b"\x00" * (frame_bytes - len(data))
             level = _rms(data)
+            if level < silent_floor:
+                silent += 1
+                if silent == silent_frames and not silent_reported:
+                    silent_reported = True
+                    print(
+                        "omikomorebi: the microphone is silent ("
+                        + (source or "default source")
+                        + ") — check its mute switch or the input device",
+                        flush=True,
+                    )
+            elif silent_reported:
+                silent_reported = False
+                print("omikomorebi: the microphone is back", flush=True)
             if not voiced:
                 noise = level if noise == 0.0 else noise * 0.98 + level * 0.02
                 threshold = max(threshold_floor, noise * 3.0)

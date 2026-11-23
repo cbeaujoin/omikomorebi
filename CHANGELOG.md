@@ -3,6 +3,22 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.10 — 2026-11-23
+
+Always listen says when the microphone is silent.
+
+- The always-listen loop now reports a dead input once: if the capture device
+  stays below 4.0 RMS for ten seconds, it logs `the microphone is silent
+  (<source>) — check its mute switch or the input device`, and `the microphone
+  is back` when audio returns. An open, uncorked capture stream that only
+  delivers zeros used to look exactly like a working ear that heard nothing.
+- Measured here: the daemon held the Plantronics source (live `pw-record`,
+  state idle, always on, no mutes) while the device delivered a peak of 45 in
+  3 s — digital silence. `ear.transcribe()` on a synthesized clip still
+  transcribes, so the pipeline is fine; the microphone is what is dead.
+
+Tests: 457.
+
 ## 0.28.9 — 2026-11-23
 
 The settings panel's close is the chat's drawn cross.

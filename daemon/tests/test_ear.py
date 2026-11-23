@@ -299,3 +299,19 @@ def test_transcribe_whisper_cli_fallback_has_no_language_by_default(
     assert ear.transcribe(str(wav)) == "hello"
     (command,) = run.calls
     assert "--language" not in command
+
+
+def test_stream_reports_a_silent_microphone_once(monkeypatch, capsys):
+    # An open, uncorked device that only ever delivers zeros is a hardware
+    # mute or a dead boom: one log line beats a silent mystery.
+    install_recorder(monkeypatch, [SILENCE] * 400 + [LOUD] * 40 + [SILENCE] * 40)
+    ear.stream(lambda: True, lambda path: None, "src9")
+    out = capsys.readouterr().out
+    assert out.count("the microphone is silent (src9)") == 1
+    assert "the microphone is back" in out
+
+
+def test_stream_does_not_report_a_quiet_but_live_microphone(monkeypatch, capsys):
+    install_recorder(monkeypatch, [NOISE] * 400)
+    ear.stream(lambda: True, lambda path: None, "src0")
+    assert "the microphone is silent" not in capsys.readouterr().out
