@@ -83,19 +83,37 @@ Item {
     }
     return ""
   }
-  property bool copied: false
-
-  function copyLast() {
-    if (root.lastAssistant === "") return
-    root.copyRequested(root.lastAssistant)
-    root.copied = true
-    copiedTimer.restart()
-  }
-
+  // Which message was just copied (for its own ✓), and the send guard.
+  property int copiedIndex: -1
   Timer {
     id: copiedTimer
     interval: 1500
-    onTriggered: root.copied = false
+    onTriggered: root.copiedIndex = -1
+  }
+
+  function copyMessage(index, text) {
+    if (String(text || "") === "") return
+    root.copyRequested(String(text))
+    root.copiedIndex = index
+    copiedTimer.restart()
+  }
+
+  // A turn is in flight from this panel. The daemon's `busy` arrives a poll
+  // later, so without this a quick double-click sends the question twice.
+  property bool sending: false
+  property int sendMark: 0
+  Timer {
+    id: sendGuard
+    interval: 30000
+    onTriggered: root.sending = false
+  }
+
+  function sendOnce(text) {
+    if (root.sending || root.busy) return
+    root.sending = true
+    root.sendMark = root.messages.length
+    sendGuard.restart()
+    root.send(text)
   }
   // The last control the user pressed, shown in the activity line for a
   // moment: an agent turn takes a second, and a silent click reads as broken.
@@ -123,16 +141,22 @@ Item {
 
   function submit() {
     const text = input.text.trim()
-    if (text === "") return
+    if (text === "" || root.sending || root.busy) return
     input.text = ""
-    root.send(text)
+    root.sendOnce(text)
   }
 
   function scrollToEnd() {
     if (root.messages.length > 0) list.positionViewAtEnd()
   }
 
-  onChatChanged: Qt.callLater(root.scrollToEnd)
+  onChatChanged: {
+    // Clear the guard only when the turn is over: a reply landed, or the
+    // daemon already reported it working and has stopped.
+    if (root.sending && !root.busy && root.messages.length > root.sendMark)
+      root.sending = false
+    Qt.callLater(root.scrollToEnd)
+  }
   onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
   onMessagesChanged: Qt.callLater(root.scrollToEnd)
 
@@ -401,6 +425,7 @@ Item {
         // which case the answer is the markdown body and nothing else.
         readonly property var ui: modelData && modelData.ui ? modelData.ui : []
         readonly property bool hasUi: root.a2ui && !row.mine && ui.length > 0
+        readonly property string copyText: modelData ? String(modelData.text || "") : ""
         // A pressed control is a message, so a card that a `[ui]` turn follows
         // has already been answered — also after the panel is reopened.
         readonly property bool uiUsed: {
@@ -463,6 +488,71 @@ Item {
             lineHeight: 1.15
           }
         }
+
+        HoverHandler { id: rowHover }
+
+        // Copy lives on the message it copies: one icon in the corner, shown
+        // while the row is hovered (or just after a copy, showing ✓).
+        Item {
+          id: copyHit
+          readonly property bool copied: root.copiedIndex === row.index
+          width: 18
+          height: 18
+          // Beside the bubble, not inside it: over the text it would cover
+          // the end of the first line on a long message.
+          x: row.mine ? bubble.x - width - 4 : bubble.x + bubble.width + 4
+          y: bubble.y + 4
+          visible: (rowHover.hovered || copyHit.copied) && row.copyText !== ""
+          opacity: 0.9
+
+          Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.72)
+            border.width: 1
+            border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.18)
+          }
+
+          Canvas {
+            id: copyGlyph
+            anchors.centerIn: parent
+            width: 12
+            height: 12
+            visible: !copyHit.copied
+            onPaint: {
+              var ctx = getContext("2d")
+              ctx.clearRect(0, 0, width, height)
+              ctx.strokeStyle = root.foreground
+              ctx.lineWidth = 1.1
+              // The back sheet first, then the front one filled with the panel
+              // colour so the corner reads as two pages, not a box.
+              ctx.strokeRect(4.2, 1.3, 6.2, 7.4)
+              ctx.fillStyle = root.background
+              ctx.fillRect(1.6, 3.6, 6.2, 7.4)
+              ctx.strokeRect(1.6, 3.6, 6.2, 7.4)
+            }
+            Connections {
+              target: root
+              function onForegroundChanged() { copyGlyph.requestPaint() }
+              function onBackgroundChanged() { copyGlyph.requestPaint() }
+            }
+          }
+
+          Text {
+            anchors.centerIn: parent
+            visible: copyHit.copied
+            text: "✓"
+            color: root.accent
+            font.pixelSize: 11
+            font.bold: true
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.copyMessage(row.index, row.copyText)
+          }
+        }
       }
 
       Text {
@@ -496,28 +586,22 @@ Item {
       spacing: 6
 
       TinyButton {
-        label: root.copied ? "copied" : "copy"
-        on: root.lastAssistant !== ""
+        label: "again"
+        on: root.lastUser !== "" && !root.busy && !root.sending
         ink: root.foreground
-        onClicked: root.copyLast()
+        onClicked: root.sendOnce(root.lastUser)
       }
       TinyButton {
-        label: "retry"
-        on: root.lastUser !== "" && !root.busy
+        label: "continue"
+        on: root.lastAssistant !== "" && !root.busy && !root.sending
         ink: root.foreground
-        onClicked: root.send(root.lastUser)
-      }
-      TinyButton {
-        label: "go on"
-        on: root.lastAssistant !== "" && !root.busy
-        ink: root.foreground
-        onClicked: root.send("Go on.")
+        onClicked: root.sendOnce("Go on.")
       }
       TinyButton {
         label: "simpler"
-        on: root.lastAssistant !== "" && !root.busy
+        on: root.lastAssistant !== "" && !root.busy && !root.sending
         ink: root.foreground
-        onClicked: root.send("Explain that more simply, in a few sentences.")
+        onClicked: root.sendOnce("Explain that more simply, in a few sentences.")
       }
     }
 

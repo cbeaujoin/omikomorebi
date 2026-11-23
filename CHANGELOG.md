@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.28.5 — 2026-11-23
+
+Chat actions and copying, in the place you would look for them.
+
+- **Copy is on each message.** The row-level `copy` button (which always copied
+  the last answer) is gone: every message — a bubble or a card — shows a small
+  copy icon in its top-right corner while hovered, and the icon turns into ✓
+  for a moment after the copy. The text copied is the message's own text, cards
+  included.
+- **`again` / `continue` / `simpler`** replace `retry` / `go on` / `simpler`,
+  and the three now send at most once: the panel guards the turn itself
+  (`sending`), because the daemon's `busy` arrives a poll later and a quick
+  double-click used to send the same question twice. Typing and pressing
+  Enter is guarded the same way. The guard clears when the answer lands.
+- The A2UI action row is no longer reachable while a turn is in flight.
+
+Tests: 455.
+
 ## 0.28.4 — 2026-11-23
 
 A card is a choice, not a panel of live buttons once it has been answered.
