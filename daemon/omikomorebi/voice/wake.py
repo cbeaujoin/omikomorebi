@@ -340,6 +340,20 @@ class Wake:
         self._last_test_push = 0.0
         return seconds
 
+    def stop_test(self) -> dict:
+        """Close the calibration window early; the next tick pushes the summary.
+
+        The card's play/stop control needs this: the window is otherwise a
+        fixed 30 s, and a stop button that only hid the summary would leave
+        the journal verbose for the rest of the run.
+        """
+        if not self._test_until:
+            return self.test_summary()
+        now = time.time()
+        self._test_until = now
+        self._verbose_until = min(self._verbose_until, now)
+        return self.test_summary()
+
     def test_summary(self) -> dict:
         """Samples, median, max and wakes for the current/last test window."""
         scores = sorted(self._test_scores)

@@ -997,6 +997,7 @@ Item {
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
+      daemonState: client.omiState
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice
@@ -1013,7 +1014,9 @@ Item {
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
       onWakeTestRequested: client.wakeTest()
+      onWakeTestStopRequested: client.wakeTestStop()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
+      onCancelRequested: client.cancel()
       onChatReset: client.chatReset()
       onPickAgent: client.pickAgent()
       onSkillsRequested: client.skillsGet()

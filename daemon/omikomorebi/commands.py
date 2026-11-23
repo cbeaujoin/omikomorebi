@@ -287,6 +287,8 @@ def _wake(daemon, message: dict) -> dict:
     elif action == "test":
         seconds = daemon.wake.begin_test()
         return {"ok": True, "test": seconds, "wake": daemon.wake.status()}
+    elif action == "stop":
+        return {"ok": True, "wake": daemon.wake.status(), "test": daemon.wake.stop_test()}
     elif action != "status":
         return {"ok": False, "error": f"unknown wake action {action!r}"}
     if action in ("on", "off"):

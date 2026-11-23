@@ -576,6 +576,29 @@ def test_a_test_window_summarises_the_scores(daemon):
     assert pushed and '"samples": 4' in pushed[-1]
 
 
+def test_a_test_window_stops_early(daemon):
+    install_fake()
+    enable()
+    daemon.wake.tick()
+    assert wait_for(lambda: daemon.wake.armed() is True)
+    daemon.set_state("idle")
+    daemon.wake.begin_test(30)
+    simulate(daemon, "score", model="ghostmi", score=0.42)
+    assert wait_for(lambda: daemon.wake.test_summary()["samples"] == 1)
+
+    summary = daemon.wake.stop_test()
+    assert summary["active"] is False
+    assert summary["seconds_left"] == 0
+    assert summary["samples"] == 1
+
+    # The next tick pushes the final line once and closes the window.
+    daemon.wake._last_test_push = 0
+    daemon.wake.tick()
+    pushed = [line for line in daemon.pushes if line.startswith("waketest ")]
+    assert pushed and '"active": false' in pushed[-1]
+    assert daemon.wake.test_summary()["active"] is False
+
+
 def test_concurrent_ticks_start_one_worker(daemon, monkeypatch):
     import threading
 

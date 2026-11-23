@@ -12,7 +12,7 @@
     omikomorebi-ctl skills [--json]         (the ~/.agents/skills links)
     omikomorebi-ctl tts [off|piper|kokoro|status|test]  (the voice provider)
     omikomorebi-ctl voice doctor            (engines, assets, workers)
-    omikomorebi-ctl wake [on|off|status|test]   (the hands-free wake word)
+    omikomorebi-ctl wake [on|off|status|test|stop]   (the hands-free wake word)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -208,8 +208,8 @@ def main(argv: list[str]) -> int:
         return show(call({"cmd": "tts", "provider": provider}))
     if cmd == "wake":
         action = (rest[0] if rest else "status").strip()
-        if action not in ("on", "off", "status", "test"):
-            raise SystemExit("usage: omikomorebi-ctl wake [on|off|status|test]")
+        if action not in ("on", "off", "status", "test", "stop"):
+            raise SystemExit("usage: omikomorebi-ctl wake [on|off|status|test|stop]")
         reply = call({"cmd": "wake", "action": action})
         if not reply.get("ok"):
             return show(reply)
@@ -224,6 +224,17 @@ def main(argv: list[str]) -> int:
                 summary = (info.get("wake") or {}).get("test") or {}
                 if not summary.get("active") and summary.get("samples"):
                     break
+            if summary:
+                print(
+                    f"test: {summary.get('samples', 0)} samples · median "
+                    f"{float(summary.get('median') or 0):.2f} · max "
+                    f"{float(summary.get('max') or 0):.2f} · "
+                    f"{summary.get('wakes', 0)} wake(s)"
+                )
+            return 0
+        if action == "stop":
+            # Close the window the card's stop square closes, from the CLI.
+            summary = reply.get("test") or {}
             if summary:
                 print(
                     f"test: {summary.get('samples', 0)} samples · median "

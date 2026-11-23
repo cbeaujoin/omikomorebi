@@ -209,7 +209,8 @@ read a real file (its documented interface).
 - Every model ships `meta.json` with `recommended_threshold`, the measured
   recall/FA curve and the target FA rate; the card shows the recommendation
   next to the slider.
-- `omikomorebi-ctl wake test` starts the worker in verbose mode for 30 s,
+- `omikomorebi-ctl wake test` starts the worker in verbose mode for 30 s
+  (`wake stop` ends the window early),
   printing `score` lines to the terminal and the journal; the user says the
   phrase five times and reads the separation. The card shows the same
   count with a "heard 4/5, median 0.78" summary.

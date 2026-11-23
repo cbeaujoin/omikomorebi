@@ -40,6 +40,13 @@ Item {
   property var wakeModels: []
   // `wake test`'s live summary: {active, seconds_left, samples, median, max, wakes}.
   property var wakeTest: ({})
+  // What the daemon is doing right now, so a test control can show the stop
+  // square while the thing it started is still running.
+  property string daemonState: ""
+  readonly property bool voicePlaying: root.daemonState === "speaking"
+  readonly property bool listeningNow:
+    root.daemonState === "listening" || root.daemonState === "transcribing"
+  readonly property bool wakeTesting: !!root.wakeTest && root.wakeTest.active === true
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -58,7 +65,9 @@ Item {
   signal sizeRequested(int px)
   signal testVoice()
   signal wakeTestRequested()
+  signal wakeTestStopRequested()
   signal testListen()
+  signal cancelRequested()
   signal chatReset()
   signal pickAgent()
   signal skillsRequested()
@@ -557,6 +566,59 @@ Item {
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
       onClicked: btn.clicked()
+    }
+  }
+
+  // A test action as one icon, the way a player does it: the classical play
+  // triangle at rest, a stop square while the thing it started is running.
+  // Drawn rather than glyphed, so the shape does not depend on the font that
+  // landed and stays crisp at the bar's pixel grid. The wake test, the voice
+  // sample and the hearing check all use it.
+  component PlayBtn: Rectangle {
+    id: play
+    property bool running: false
+    signal clicked()
+    height: root.buttonHeight
+    width: root.buttonHeight
+    radius: 6
+    opacity: enabled ? 1 : 0.38
+    color: play.running
+      ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+    border.width: 1
+    border.color: play.running
+      ? root.accent
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+
+    Canvas {
+      id: glyph
+      anchors.centerIn: parent
+      width: 14
+      height: 14
+      onPaint: {
+        var ctx = getContext("2d")
+        ctx.clearRect(0, 0, width, height)
+        ctx.fillStyle = play.running ? root.accent : root.foreground
+        if (play.running) {
+          ctx.fillRect(3, 3, 8, 8)
+        } else {
+          ctx.beginPath()
+          ctx.moveTo(4, 2)
+          ctx.lineTo(12, 7)
+          ctx.lineTo(4, 12)
+          ctx.closePath()
+          ctx.fill()
+        }
+      }
+      Connections {
+        target: play
+        function onRunningChanged() { glyph.requestPaint() }
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: play.clicked()
     }
   }
 
@@ -1548,7 +1610,10 @@ Item {
           Btn { label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
           Btn { label: "4 s"; active: Number(root.cfg("listen.seconds", 4)) === 4; onClicked: root.patch(root.nested("listen.seconds", 4)) }
           Btn { label: "8 s"; active: Number(root.cfg("listen.seconds", 4)) === 8; onClicked: root.patch(root.nested("listen.seconds", 8)) }
-          Btn { label: "listen now"; onClicked: root.testListen() }
+          PlayBtn {
+            running: root.listeningNow
+            onClicked: root.listeningNow ? root.cancelRequested() : root.testListen()
+          }
 
           // Same microphone as the bar's Dictate indicator (Nerd Font glyph).
           Rectangle {
@@ -1655,12 +1720,15 @@ Item {
                 root.patch(root.nested("wakeword.model", String(opts[index].id)))
               }
             }
-            // An action, not a mode: it streams the ear's live scores to the
-            // journal for 30 s (the summary appears under the sliders).
-            Btn {
+            // An action, not a mode: play streams the ear's live scores to the
+            // journal for 30 s (the summary appears under the sliders); the
+            // same control shows a stop square while the window is open.
+            PlayBtn {
               id: wakeTestBtn
-              label: "test"
-              onClicked: root.wakeTestRequested()
+              running: root.wakeTesting
+              onClicked: root.wakeTesting
+                ? root.wakeTestStopRequested()
+                : root.wakeTestRequested()
             }
           }
           Row {
@@ -1726,7 +1794,7 @@ Item {
               if (info.last_error)
                 return "Last error: " + info.last_error
               if (info.armed)
-                return "Armed: say the phrase. " + (info.wakes || 0) + " wake(s) so far. test logs the live scores to the journal for 30 s."
+                return "Armed: say the phrase. " + (info.wakes || 0) + " wake(s) so far. Play logs the live scores for 30 s."
               return "Starting the ear…"
             }
           }
@@ -1760,13 +1828,14 @@ Item {
             active: root.engineIsKokoro
             onClicked: root.patch(root.nested("tts", "kokoro"))
           }
-          // Testing a provider that is off (or absent) does nothing: grey it
-          // with the picker instead of leaving a dead button.
-          Btn {
-            label: "test"
+          // Playing a provider that is off (or absent) does nothing: grey it
+          // with the picker instead of leaving a dead button. While the sample
+          // plays, the control is a stop square that cancels it.
+          PlayBtn {
+            running: root.voicePlaying
             enabled: root.voiceOn
               && (root.engineIsKokoro ? root.kokoroReady : root.piperInstalled)
-            onClicked: root.testVoice()
+            onClicked: root.voicePlaying ? root.cancelRequested() : root.testVoice()
           }
         }
         Select {
@@ -1793,8 +1862,8 @@ Item {
           text: !root.voiceOn
             ? "Turn Voice on (piper) to pick the voice model."
             : (root.piperInstalled
-               ? "piper is local and CPU-only; the voice is an .onnx file in ~/.local/share/piper/voices. test speaks a sample through it."
-               : "piper is not installed: run `uv tool install piper-tts` (or install piper-tts from the AUR), then reopen this card. test is disabled until then.")
+               ? "piper is local and CPU-only; the voice is an .onnx file in ~/.local/share/piper/voices. Play speaks a sample through it."
+               : "piper is not installed: run `uv tool install piper-tts` (or install piper-tts from the AUR), then reopen this card. The button stays disabled until then.")
         }
 
         Section { text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
@@ -1845,7 +1914,7 @@ Item {
           text: !root.voiceOn
             ? "Turn Voice on (kokoro) to pick the voice."
             : (root.kokoroReady
-               ? "Kokoro runs in its own CPU worker (24 kHz); 0.8 is slower, 1.2 faster. test speaks a sample."
+               ? "Kokoro runs in its own CPU worker (24 kHz); 0.8 is slower, 1.2 faster. Play speaks a sample."
                : "Kokoro is not installed: run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
                  + (root.kokoroNote ? " (" + root.kokoroNote + ")" : ""))
         }

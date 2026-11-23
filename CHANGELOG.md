@@ -3,6 +3,25 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.15 — 2026-11-23
+
+The settings card's test buttons are a play/stop control.
+
+- The three test actions in Settings — the hearing check, the wake ear's 30 s
+  score log and the TTS sample — are one drawn control: a play triangle at
+  rest, a stop square while the thing it started is running. The shape is
+  drawn in a Canvas, so it does not depend on the font that landed.
+- Stop works: the voice sample and the hearing check send `cancel`; the wake
+  window gets a real early stop (`wake stop`, and `omikomorebi-ctl wake stop`),
+  which closes the summary and drops the ear out of verbose mode instead of
+  leaving it running for the rest of the 30 s.
+- `daemonState` is threaded from the client so the wait between a click and a
+  push already reads as running.
+- The Setup card keeps its worded `test` button; it is the first-run wizard,
+  not Settings.
+
+Tests: 446.
+
 ## 0.27.14 — 2026-11-23
 
 The turn is quick now.

@@ -151,7 +151,12 @@ Item {
     return true
   }
   function testVoice() { return send(JSON.stringify({cmd: "tts test"})) }
+  // The stop side of the settings card's play/stop controls: `cancel` ends
+  // whatever the daemon is saying or listening to, `wake stop` closes the
+  // calibration window early.
+  function cancel() { return send(JSON.stringify({cmd: "cancel"})) }
   function wakeTest() { return send(JSON.stringify({cmd: "wake", action: "test"})) }
+  function wakeTestStop() { return send(JSON.stringify({cmd: "wake", action: "stop"})) }
   function place(x, y) {
     return send(JSON.stringify({cmd: "place", x: Math.round(x), y: Math.round(y)}))
   }
