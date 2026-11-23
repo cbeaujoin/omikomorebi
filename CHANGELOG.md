@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.8 — 2026-11-23
+
+Experiment: the tentacle ripple on the whole body.
+
+- Every 10-unit cell of the sheet now carries the ripple: `tentacle-body`
+  (gentle) on the body, `tentacle` (strong) on the hem, each cell staggered.
+  The solid fill reads as a ribbed, breathing curtain with visible columns.
+- Revert to 0.27.7 for the hem-only version if this is not it.
+
+Tests: 445.
+
 ## 0.27.7 — 2026-11-23
 
 Back to 0.27.0, with the old hem ripple.

@@ -31,9 +31,10 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-// A hem row splits into 10-unit cells so each cell can carry its own
-// `tentacle` phase: the stepped hem shimmers cell by cell.
-function bodyRow(y, runs, anim = "") {
+// A row splits into 10-unit cells so each cell can carry its own `tentacle`
+// phase. The hem uses the stronger `tentacle`, the rest of the sheet the
+// gentler `tentacle-body`; `amp` sets the cell's mx/my.
+function bodyRow(y, runs, anim = "", amp = null) {
   if (!anim) {
     for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
     return;
@@ -46,32 +47,32 @@ function bodyRow(y, runs, anim = "") {
       BODY.push(R(cx, y, cw, 10, "frame", {
         anim,
         delay: (i % 8) * 0.12,
-        mx: i % 2 ? 4 : -4,
-        my: i % 3 ? 3 : -3,
+        mx: i % 2 ? amp[0] : -amp[0],
+        my: i % 3 ? amp[1] : -amp[1],
       }));
       cell++;
     }
   }
 }
 
-bodyRow(30, [[90, 120]]);
-bodyRow(40, [[60, 180]]);
-bodyRow(50, [[40, 220]]);
-bodyRow(60, [[20, 260]]);
-for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
+bodyRow(30, [[90, 120]], "tentacle-body", [2, 1]);
+bodyRow(40, [[60, 180]], "tentacle-body", [2, 1]);
+bodyRow(50, [[40, 220]], "tentacle-body", [2, 1]);
+bodyRow(60, [[20, 260]], "tentacle-body", [2, 1]);
+for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]], "tentacle-body", [2, 1]);
 // Hem: full at y=260, then three lobes that narrow toward the bottom. The
 // cusps between them are 20 units wide at the top and widen to 60 at the
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
-bodyRow(260, [[20, 260]]);
-bodyRow(270, [[20, 260]]);
+bodyRow(260, [[20, 260]], "tentacle-body", [2, 1]);
+bodyRow(270, [[20, 260]], "tentacle-body", [2, 1]);
 // The hem keeps its stepped scallop; each 10-unit cell carries the old
 // `tentacle` animation, so the edge ripples and fades like the pre-refactor
 // Ghostmi hem. At rest the silhouette is the sharp scallop.
-bodyRow(280, [[20, 80], [120, 60], [200, 80]], "tentacle");
-bodyRow(290, [[20, 80], [120, 60], [200, 80]], "tentacle");
-bodyRow(300, [[30, 70], [120, 60], [200, 70]], "tentacle");
-bodyRow(310, [[40, 50], [130, 40], [210, 50]], "tentacle");
-bodyRow(320, [[50, 30], [140, 20], [220, 30]], "tentacle");
+bodyRow(280, [[20, 80], [120, 60], [200, 80]], "tentacle", [4, 3]);
+bodyRow(290, [[20, 80], [120, 60], [200, 80]], "tentacle", [4, 3]);
+bodyRow(300, [[30, 70], [120, 60], [200, 70]], "tentacle", [4, 3]);
+bodyRow(310, [[40, 50], [130, 40], [210, 50]], "tentacle", [4, 3]);
+bodyRow(320, [[50, 30], [140, 20], [220, 30]], "tentacle", [4, 3]);
 
 const FRAME = BODY;
 
@@ -365,6 +366,18 @@ const ANIMATIONS = {
       [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.5 }],
       [0.5, { tx: 0, ty: 0, op: 1 }],
       [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.5 }],
+      [1, { tx: 0, ty: 0, op: 1 }],
+    ],
+  },
+  // The whole sheet's gentle ripple: the same tentacle timing, less travel
+  // and a lighter fade, so the body shimmers without turning transparent.
+  "tentacle-body": {
+    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
+    keys: [
+      [0, { tx: 0, ty: 0, op: 1 }],
+      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.82 }],
+      [0.5, { tx: 0, ty: 0, op: 1 }],
+      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.82 }],
       [1, { tx: 0, ty: 0, op: 1 }],
     ],
   },
