@@ -46,7 +46,10 @@ function bodyRow(y, runs, anim = "", amp = null) {
       const i = Math.round((cx - 20) / 10) + cell;
       BODY.push(R(cx, y, cw, 10, "frame", {
         anim,
-        delay: (i % 8) * 0.12,
+        // No per-cell delay: every cell starts its cycle together, so the
+        // silhouette ripples as one sheet. Adjacent cells still take opposite
+        // mx/my, which is what makes the edge read as a thin zigzag.
+        delay: 0,
         mx: i % 2 ? amp[0] : -amp[0],
         my: i % 3 ? amp[1] : -amp[1],
       }));
@@ -55,16 +58,16 @@ function bodyRow(y, runs, anim = "", amp = null) {
   }
 }
 
-bodyRow(30, [[90, 120]], "tentacle-body", [2, 1]);
-bodyRow(40, [[60, 180]], "tentacle-body", [2, 1]);
-bodyRow(50, [[40, 220]], "tentacle-body", [2, 1]);
-bodyRow(60, [[20, 260]], "tentacle-body", [2, 1]);
-for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]], "tentacle-body", [2, 1]);
+bodyRow(30, [[90, 120]], "tentacle", [4, 3]);
+bodyRow(40, [[60, 180]], "tentacle", [4, 3]);
+bodyRow(50, [[40, 220]], "tentacle", [4, 3]);
+bodyRow(60, [[20, 260]], "tentacle", [4, 3]);
+for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]], "tentacle", [4, 3]);
 // Hem: full at y=260, then three lobes that narrow toward the bottom. The
 // cusps between them are 20 units wide at the top and widen to 60 at the
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
-bodyRow(260, [[20, 260]], "tentacle-body", [2, 1]);
-bodyRow(270, [[20, 260]], "tentacle-body", [2, 1]);
+bodyRow(260, [[20, 260]], "tentacle", [4, 3]);
+bodyRow(270, [[20, 260]], "tentacle", [4, 3]);
 // The hem keeps its stepped scallop; each 10-unit cell carries the old
 // `tentacle` animation, so the edge ripples and fades like the pre-refactor
 // Ghostmi hem. At rest the silhouette is the sharp scallop.
@@ -363,21 +366,9 @@ const ANIMATIONS = {
     duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
     keys: [
       [0, { tx: 0, ty: 0, op: 1 }],
-      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.5 }],
+      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.65 }],
       [0.5, { tx: 0, ty: 0, op: 1 }],
-      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.5 }],
-      [1, { tx: 0, ty: 0, op: 1 }],
-    ],
-  },
-  // The whole sheet's gentle ripple: the same tentacle timing, less travel
-  // and a lighter fade, so the body shimmers without turning transparent.
-  "tentacle-body": {
-    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
-    keys: [
-      [0, { tx: 0, ty: 0, op: 1 }],
-      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.82 }],
-      [0.5, { tx: 0, ty: 0, op: 1 }],
-      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.82 }],
+      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.65 }],
       [1, { tx: 0, ty: 0, op: 1 }],
     ],
   },

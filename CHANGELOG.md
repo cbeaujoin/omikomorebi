@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.9 — 2026-11-23
+
+One ripple, not three bands.
+
+- The whole body now uses the same `tentacle` animation as the hem, with no
+  per-cell delay: every cell starts its cycle together, so head, body and feet
+  ripple in one phase. Adjacent cells still take opposite `mx`/`my`, which
+  keeps the edge a thin zigzag. The fade at the extremes is 0.65.
+
+Tests: 445.
+
 ## 0.27.8 — 2026-11-23
 
 Experiment: the tentacle ripple on the whole body.
