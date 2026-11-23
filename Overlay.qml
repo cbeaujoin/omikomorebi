@@ -998,6 +998,7 @@ Item {
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
       daemonState: client.omiState
+      playbackActive: omi.playActive
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice

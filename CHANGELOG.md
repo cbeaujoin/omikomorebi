@@ -3,6 +3,24 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.16 — 2026-11-23
+
+The hearing check records; the animation player is one control.
+
+- The hearing row's control is now a record dot, not a play triangle: the
+  action captures the microphone for the chosen seconds, transcribes it with
+  voxtype and sends it to Omi as a turn. While the mic is open it turns into a
+  red stop square with the same breathing ring the chat card's dictate button
+  wears, and the card now says what the button does (the microphone glyph
+  beside it opens the voxtype app, not the check).
+- `listeningNow` means the capture only: once voxtype is transcribing there is
+  nothing to stop, so the control is back to its resting shape.
+- Animations: the worded `play` / `stop` pair is one play/stop control, driven
+  by the avatar's `playActive`, so it shows the stop square exactly while the
+  selected mode is playing on the desktop.
+
+Tests: 446.
+
 ## 0.27.15 — 2026-11-23
 
 The settings card's test buttons are a play/stop control.

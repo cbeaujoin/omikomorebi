@@ -44,9 +44,13 @@ Item {
   // square while the thing it started is still running.
   property string daemonState: ""
   readonly property bool voicePlaying: root.daemonState === "speaking"
-  readonly property bool listeningNow:
-    root.daemonState === "listening" || root.daemonState === "transcribing"
+  // The microphone is only open during the capture itself: once voxtype is
+  // transcribing there is nothing left to stop, so the control goes back to
+  // its resting shape.
+  readonly property bool listeningNow: root.daemonState === "listening"
   readonly property bool wakeTesting: !!root.wakeTest && root.wakeTest.active === true
+  // True while the character on the desktop is playing a mode from this card.
+  property bool playbackActive: false
   property var skills: []
   property string skillsNotice: ""
   property bool skillsFailed: false
@@ -619,6 +623,72 @@ Item {
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
       onClicked: play.clicked()
+    }
+  }
+
+  // The hearing check is a capture, not a playback: a record dot that turns
+  // into a stop square while the microphone is open, in the same red the chat
+  // card uses for recording. The voxtype button next to it is a microphone
+  // glyph and opens the voxtype app, so the two never read as the same thing.
+  component RecBtn: Rectangle {
+    id: rec
+    property bool recording: false
+    signal clicked()
+    height: root.buttonHeight
+    width: root.buttonHeight
+    radius: 6
+    opacity: enabled ? 1 : 0.38
+    color: rec.recording
+      ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
+    border.width: 1
+    border.color: rec.recording
+      ? "#f7768e"
+      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
+    Behavior on color { ColorAnimation { duration: 120 } }
+    Behavior on border.color { ColorAnimation { duration: 120 } }
+
+    Canvas {
+      id: recGlyph
+      anchors.centerIn: parent
+      width: 14
+      height: 14
+      onPaint: {
+        var ctx = getContext("2d")
+        ctx.clearRect(0, 0, width, height)
+        ctx.fillStyle = rec.recording ? "#f7768e" : root.foreground
+        if (rec.recording) {
+          ctx.fillRect(3, 3, 8, 8)
+        } else {
+          ctx.beginPath()
+          ctx.arc(7, 7, 4.5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      Connections {
+        target: rec
+        function onRecordingChanged() { recGlyph.requestPaint() }
+      }
+    }
+    // The mic is open: the same breathing ring the chat card's dictate button
+    // wears, so a glance says which window is capturing.
+    Rectangle {
+      anchors.fill: parent
+      radius: rec.radius
+      color: "transparent"
+      border.width: 2
+      border.color: "#f7768e"
+      visible: rec.recording
+      SequentialAnimation on opacity {
+        running: rec.recording
+        loops: Animation.Infinite
+        NumberAnimation { from: 0.6; to: 0.0; duration: 900 }
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: rec.clicked()
     }
   }
 
@@ -1610,8 +1680,8 @@ Item {
           Btn { label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
           Btn { label: "4 s"; active: Number(root.cfg("listen.seconds", 4)) === 4; onClicked: root.patch(root.nested("listen.seconds", 4)) }
           Btn { label: "8 s"; active: Number(root.cfg("listen.seconds", 4)) === 8; onClicked: root.patch(root.nested("listen.seconds", 8)) }
-          PlayBtn {
-            running: root.listeningNow
+          RecBtn {
+            recording: root.listeningNow
             onClicked: root.listeningNow ? root.cancelRequested() : root.testListen()
           }
 
@@ -1642,6 +1712,13 @@ Item {
               onClicked: root.voxtypeConfig()
             }
           }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "The record button opens the microphone for the chosen seconds, transcribes what it hears with voxtype and sends it to Omi as a turn. The microphone glyph beside it opens the voxtype app."
         }
         Select {
           width: parent.width
@@ -2244,17 +2321,18 @@ Item {
           font.pixelSize: 10
           text: Animations.label(root.activeAvatar, root.previewMode)
         }
-        Row {
-          spacing: 6
-          Btn { label: "play"; onClicked: root.playAnimation(root.previewMode, 3) }
-          Btn { label: "stop"; onClicked: root.stopPlayback() }
+        PlayBtn {
+          running: root.playbackActive
+          onClicked: root.playbackActive
+            ? root.stopPlayback()
+            : root.playAnimation(root.previewMode, 3)
         }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Play runs the selected animation three times on the character, with a short gap between. Stop returns it to its current face. The character is one colour: the ink chosen in Look."
+          text: "The play button runs the selected animation three times on the character, with a short gap between; while it plays, the same button stops it and returns the character to its current face. The character is one colour: the ink chosen in Look."
         }
       }
 
