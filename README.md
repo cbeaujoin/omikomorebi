@@ -101,18 +101,20 @@ the stored style is kept for the next character.
   local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`) — or
   Kokoro-ONNX, a worker with a 326 MB model and 54 voices
   (`omikomorebi-wire voice setup`).
-- **Optional hands-free wake word:** openWakeWord in its own worker, off by
-  default; *Settings › Voice › Hands-free listening* picks *wake word* or
-  *always listen* (one at a time — they share the microphone), and
-  `omikomorebi-ctl wake on` / `wake test` arm it and show the live scores. The
-  setup downloads the built-in models (`alexa`, `hey_jarvis`, …).
-  A custom "Ghostmi" model can be trained locally with `mise run wakeword`
-  and installed with `omikomorebi-wire wakeword install <dir>`; its recall,
-  false-accept rate and threshold are in
-  `docs/wakeword-ghostmi-metrics.md`. A wake runs the same turn as a manual
-  listen: utterance → voxtype → agent → bubble and speech. Nothing captures
-  the mic while it is off, muted, or asleep, and the ear is paused while Omi
-  speaks.
+- **Optional hands-free wake word:** a wake worker, off by default; *Settings ›
+  Voice › Hands-free listening* picks *wake word* or *always listen* (one at a
+  time — they share the microphone), and `omikomorebi-ctl wake on` /
+  `wake test` arm it and show the live scores. The worker runs two engines and
+  detects which one a file needs: **openWakeWord** (the built-ins `alexa`,
+  `hey_jarvis`, … plus the project's first trainer, `mise run wakeword`) and
+  **LiveKit-WakeWord v2** streaming models (self-contained encoder, 80 ms
+  steps, ~7 MB). Any trained model is installed with
+  `omikomorebi-wire wakeword install <dir>`; the v2 engine and the training
+  harness are in `docs/wakeword-livekit.md`, the openWakeWord method and the
+  bespoke "Ghostmi" head in `docs/wakeword-ghostmi-metrics.md`. A wake runs
+  the same turn as a manual listen: utterance → voxtype → agent → bubble and
+  speech. Nothing captures the mic while it is off, muted, or asleep, and the
+  ear is paused while Omi speaks.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -804,6 +806,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   ├── wakeword-openwakeword.md         # design: wake word + custom model training
 │   ├── wakeword-ghostmi-metrics.md      # measured DET, threshold, runtime checks
 │   ├── wakeword-ghostmi-download.md     # plan: publishing the model as a pinned download
+│   ├── wakeword-livekit.md              # the v2 engine, its four models and training
 │   ├── tts-kokoro-onnx.md              # provider seam + Kokoro-ONNX (shipped)
 │   ├── voice-v2-implementation-plan.md # phases, tests, acceptance
 │   └── voice-v2-measurements.md        # measured latency, RSS, disk

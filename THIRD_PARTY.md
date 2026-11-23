@@ -58,6 +58,11 @@ wake engine's built-in models after the same check.
 - **openWakeWord** (Apache-2.0) — the wake-word engine, its bundled
   melspectrogram/embedding models, and **silero-vad** (MIT, snakers4) for the
   end of a command.
+- **LiveKit-WakeWord** (Apache-2.0, `livekit/livekit-wakeword`) — the second
+  wake engine. Its v2 streaming contract (`chunk` + state tensors, 80 ms
+  steps) is reimplemented in `tools/voice/wake_worker.py`; nothing of its
+  client or trainer is vendored. Its pretrained encoders are used only by the
+  out-of-repo training harness (`docs/wakeword-livekit.md`).
 - **Training data**, for the optional custom wake word only: the openWakeWord
   precomputed ACAV100M features (`davidscripka/openwakeword_features`,
   **CC-BY-NC-SA-4.0**), the MIT McDermott Lab impulse responses
@@ -66,3 +71,10 @@ wake engine's built-in models after the same check.
   has its own licence). The resulting Ghostmi model is a **local artefact**
   trained on that data: it is not committed here, and anyone who redistributes
   it inherits the non-commercial / share-alike terms of the ACAV100M features.
+- **Training data for the LiveKit-WakeWord v2 models** (also local artefacts,
+  never committed): LiveKit Inference TTS under the project's own LiveKit
+  Cloud account; piper and Kokoro-82M (Apache-2.0) voices; LFM3-Audio-2B
+  (LFM Open License v1.0); VoxCPM2 (Apache-2.0). The trainer's background
+  speech and room/noise pools are streamed or downloaded from their public
+  corpora (LibriSpeech, FLEURS, CommonVoice, MUSAN, DNS, MIT RIRs) and are
+  not redistributed.

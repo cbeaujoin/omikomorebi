@@ -3,7 +3,7 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## Unreleased
+## 0.27.0 — 2026-11-23
 
 Ghostmi is redrawn as the Ghostty mascot, and it really spins.
 
@@ -28,6 +28,22 @@ Ghostmi is redrawn as the Ghostty mascot, and it really spins.
   the mood's hold, so the idle rotation never cuts a half-spin.
 - Docs: README, the pack README and THIRD_PARTY describe the new look and the
   inspiration (original geometry; no Ghostty asset or frame is included).
+- **A second wake engine: LiveKit-WakeWord v2.** `tools/voice/wake_worker.py`
+  now routes by the model file: a self-contained ONNX with a `chunk` input
+  runs the v2 streaming contract (1,280-sample steps, state tensors, 25-frame
+  warm-up); everything else stays openWakeWord (the built-ins and the v1
+  head). One `predict()`/`reset()` seam, no new runtime dependency.
+- **Four v2 models installed** — `ghostmi`, `hey_ghostmi`, `omi`, `hey_omi`,
+  about 7 MB each, threshold 0.5. `hey_ghostmi` detects 81.5 % of the
+  held-out test clips at that threshold with no false accepts; the one-word
+  models are weaker (36.8 % / 43.8 % / 20.5 %) and voice-dependent, and the
+  docs say so plainly. Speech came from LiveKit Inference TTS for the first
+  phrase (the project's quota ran out there), then local piper, Kokoro-82M
+  phoneme voices, LFM3 and VoxCPM2 voice design; evaluation is on held-out
+  piper voices.
+- `docs/wakeword-livekit.md` records the engine contract, the four models and
+  their metrics, the gated test-source workaround and the out-of-repo harness
+  (`livekit-wakeword-build/`).
 
 Tests: 445.
 

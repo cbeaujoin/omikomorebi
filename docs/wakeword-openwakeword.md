@@ -2,7 +2,9 @@
 
 **Status: shipped (0.21.0–0.25.0; the training pipeline in 0.25.0).** Companion to
 `voice-pipeline-architecture.md` (the flow and the state machine) and
-`voice-v2-implementation-plan.md` (the build order).
+`voice-v2-implementation-plan.md` (the build order). The second engine,
+LiveKit-WakeWord v2, and its four models are in
+[`wakeword-livekit.md`](wakeword-livekit.md); the worker runs both.
 
 ## 1. What we run
 
