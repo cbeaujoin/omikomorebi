@@ -40,6 +40,10 @@ Item {
   // hover in idle, permanently in speaking, love and success, always blinking.
   readonly property bool talkingMouth:
     ((root.app && root.app.capabilities) || {}).talking_mouth !== false
+  // A knockout pack is a solid silhouette: `hole` pieces are erased from the
+  // ink (destination-out), not filled. Ghostmi's face is cut out this way.
+  readonly property bool knockout:
+    ((root.app && root.app.capabilities) || {}).knockout === true
   // Mute and Settings replace the face, but a gallery playback of a real
   // mode is allowed to show its mouth even while the card is open.
   readonly property bool hideMouth: Face.hideMouth({
@@ -65,7 +69,8 @@ Item {
     hoverMouth: root.hoverMouth,
     status: root.status,
     mood: root.mood,
-    shownMode: root.shownMode
+    shownMode: root.shownMode,
+    spin: root.spinning || root.shownMode === "spin"
   })
   property real mouthHover: root.showDiamondMouth ? 1 : 0
   Behavior on mouthHover {
@@ -85,9 +90,11 @@ Item {
     }
     PauseAnimation { duration: 1100 }
   }
-  // An occasional full turn for characters whose pack allows it.
+  // An occasional full spin for characters whose pack allows it. The turn is
+  // a kit mode (a horizontal squash around the vertical axis), not a 2-D
+  // rotation of the item: `spinOnce()` plays one turn and returns to the face.
   property bool turnEnabled: false
-  property real spin: 0
+  property bool spinning: false
 
   // The status → face vocabulary lives in Animations.js, with the rest
   // of the animation list. Speaking has no kit face; the talking mouth is an
@@ -291,7 +298,7 @@ Item {
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (var i = 0; i < rects.length; i++) {
       var r = rects[i];
-      if (r.role !== "eye" || r.x + r.w / 2 > 150) continue;
+      if ((r.role !== "eye" && r.role !== "hole") || r.x + r.w / 2 > 150) continue;
       x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
       y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
     }
@@ -326,7 +333,7 @@ Item {
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (var i = 0; i < rects.length; i++) {
       var r = rects[i];
-      if (r.role !== "eye" || r.x + r.w / 2 <= 150) continue;
+      if ((r.role !== "eye" && r.role !== "hole") || r.x + r.w / 2 <= 150) continue;
       x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
       y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
     }
@@ -348,12 +355,23 @@ Item {
     return px >= m[0] * s + ox && px <= m[2] * s + ox &&
            py >= m[1] * s + oy && py <= m[3] * s + oy;
   }
+
+  // The hem: a still click there spins the ghost once. It is an app anchor,
+  // so a pack without one has no spin target and the click stays a poke.
+  function spinHit(px, py) {
+    var a = root.app && root.app.anchors && root.app.anchors.spin;
+    if (!a || a.length !== 4) return false;
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var s = L.s, ox = L.ox, oy = L.oy;
+    return px >= a[0] * s + ox && px <= a[2] * s + ox &&
+           py >= a[1] * s + oy && py <= a[3] * s + oy;
+  }
   Behavior on stretchX { SpringAnimation { spring: root.stretchSpring; damping: root.stretchDamping; epsilon: 0.0005 } }
   Behavior on stretchY { SpringAnimation { spring: root.stretchSpring; damping: root.stretchDamping; epsilon: 0.0005 } }
 
   // Rolling: a little lean in the direction of travel, then upright again.
   property real tilt: 0
-  rotation: root.tilt + root.spin
+  rotation: root.tilt
   Behavior on tilt { SpringAnimation { spring: 2.4; damping: 0.24; epsilon: 0.1 } }
   Timer {
     id: tiltTimer
@@ -361,23 +379,48 @@ Item {
     onTriggered: root.tilt = 0
   }
 
-  // Ghostmi's occasional turn: one full spin, then upright again. Pack-gated
-  // (`capabilities.turn`) and off for the bar and the settings previews.
-  SequentialAnimation {
-    id: turnSpin
-    NumberAnimation {
-      target: root; property: "spin"; from: 0; to: 360
-      duration: 1200; easing.type: Easing.InOutCubic
+  // Ghostmi's occasional turn: one kit `spin` mode, then back to the face.
+  // The player morphs in (duration + stagger), then rests 0.35 s and runs the
+  // 2.2 s turn; the mode's hold is the rest plus the turn, so `hold + 0.84`
+  // lands exactly when the loop ends. Pack-gated (`capabilities.turn`) and
+  // off for the bar and the settings previews. A click on the hem (the app's
+  // `anchors.spin`) is the on-demand trigger; the daemon's idle rotation can
+  // show the same mode.
+  function spinOnce() {
+    if (!root.turnEnabled || !root.fullMotion || !root.bodyMotion) return false
+    if (root.spinning) return false
+    if (root.grabbed || !root.visible) return false
+    if (root.status !== "idle" || root.mood !== "" || root.playActive) return false
+    if (root.ambient !== "" || root.media === "music" || root.pulseListening)
+      return false
+    if (!internal.player || !internal.player.modes["spin"]) return false
+    root.spinning = true
+    root.applyMode("spin")
+    spinTimer.interval = (Animations.hold(root.avatar, "spin") + 0.84) * 1000
+    spinTimer.restart()
+    // `spinning` stops the turn timer for the duration; when it clears, the
+    // running binding starts a fresh interval, so a hand spin also delays the
+    // next autonomous one.
+    return true
+  }
+  Timer {
+    id: spinTimer
+    onTriggered: {
+      root.spinning = false
+      // A status, mood or panel that arrived mid-turn already owns the face.
+      if (root.status === "idle" && root.mood === "" && !root.playActive)
+        root.applyMode(root.currentMode())
     }
-    ScriptAction { script: { root.spin = 0 } }
   }
   Timer {
     id: turnTimer
-    interval: 15000
+    interval: 24000
     running: root.turnEnabled && root.fullMotion && !root.grabbed
-             && root.visible && root.status !== "sleeping"
+             && root.visible && root.status === "idle" && !root.spinning
+             && root.mood === "" && !root.playActive && root.ambient === ""
+             && root.media !== "music"
     repeat: true
-    onTriggered: turnSpin.restart()
+    onTriggered: root.spinOnce()
   }
 
   width: viewPixels
@@ -503,7 +546,8 @@ Item {
   readonly property bool playActive:
     playsLeft > 0 || playedMode !== "" || playResetting
   readonly property bool gearVisible:
-    (ambient === "settings" && !playActive) || playedMode === "settings"
+    ((ambient === "settings" && !playActive) || playedMode === "settings")
+    && root.shownMode !== "spin"
 
   // The mute face (a "<|x" mark in the right eye) is visible when
   // listening is muted and asleep is not: sleeping holds the listening mute
@@ -512,7 +556,8 @@ Item {
   // state, so it is not suppressed by an About playback; the playback of the
   // mute effect itself is the `playedMode` half.
   readonly property bool muteVisible:
-    (muted && status !== "sleeping") || playedMode === "mute"
+    ((muted && status !== "sleeping") || playedMode === "mute")
+    && root.shownMode !== "spin"
 
   // Hovering the mouth area reveals the mouth (a closed bar that pulses a
   // little), so the click target is discoverable before the click.
@@ -606,7 +651,17 @@ Item {
     lookAt(0, 0);
   }
 
+  // Any face that is not the spin ends a local turn; the spin timer would
+  // otherwise re-apply the current face on top of a state or mood that
+  // arrived mid-turn.
+  function cancelSpin() {
+    if (!root.spinning) return;
+    spinTimer.stop();
+    root.spinning = false;
+  }
+
   function applyMode(id) {
+    if (root.spinning && id !== "spin") root.cancelSpin();
     if (!internal.player || !internal.player.modes[id]) return;
     internal.player.set(id);
     root.shownMode = id;
@@ -742,15 +797,16 @@ Item {
         // Mute and Settings replace the face: no mouth underneath.
         if (root.hideMouth && r.role === "mouth") continue;
         // The gear takes the left eye's place; skip that eye's pieces so it
-        // does not peek out behind the wheel.
-        if (gear && r.role === "eye" &&
+        // does not peek out behind the wheel. A knockout face's eyes are
+        // holes, so both roles count as the face here.
+        if (gear && (r.role === "eye" || r.role === "hole") &&
             Math.abs(r.x + r.w / 2 - gear.cx) +
             Math.abs(r.y + r.h / 2 - gear.cy) < 45) continue;
         // The mute mark replaces the current face's right eye (and the brow
         // or tear sitting on it); the left eye keeps its own blink.
         if (eye) {
           var rcx = r.x + r.w / 2, rcy = r.y + r.h / 2;
-          if (r.role === "eye" && rcx > 150) continue;
+          if ((r.role === "eye" || r.role === "hole") && rcx > 150) continue;
           if ((r.role === "brow" || r.role === "tear") &&
               Math.abs(rcx - eye.cx) + Math.abs(rcy - eye.cy) < 55) continue;
         }
@@ -761,6 +817,10 @@ Item {
         var x0 = d[0], y0 = d[1], x1 = d[2], y1 = d[3];
         ctx.globalAlpha = Math.min(1, r.o);
         if (dissolve) {
+          // The body scatters into dots; the face is cut out of the same ink,
+          // so it dissolves with the body instead of carving clean holes in
+          // the scattered dots.
+          if (Paint.isHole(r.role)) continue;
           // Scatter the ink into a grid of dots; the jitter and the holes
           // close as the travel fades, so the face reassembles.
           var step = 6;
@@ -788,7 +848,15 @@ Item {
             x0 += shift;
             x1 += shift;
           }
-          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+          if (Paint.isHole(r.role)) {
+            // A cutout: erase what the body just filled. The face holes come
+            // after the frame rows, so this leaves the silhouette intact.
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+            ctx.globalCompositeOperation = "source-over";
+          } else {
+            ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+          }
         }
       }
       // Peek squashes the whole body; keep the head's top line visible even
@@ -872,6 +940,10 @@ Item {
         var gcy = py + (ga.cy * s + oy - py) * sy;
         var gr = 21 * s;
         var ang = (Date.now() % 6000) / 6000 * Math.PI * 2;
+        // On a solid silhouette the cog is a cutout, like the face; on a
+        // line-art pack it stays ink on the empty face.
+        ctx.globalCompositeOperation =
+          root.knockout ? "destination-out" : "source-over";
         ctx.save();
         ctx.translate(gcx, gcy);
         ctx.rotate(ang);
@@ -888,6 +960,7 @@ Item {
           ctx.restore();
         }
         ctx.restore();
+        ctx.globalCompositeOperation = "source-over";
       }
 
       // Our talking mouth, in kit units under the eyes: a bar that opens with
@@ -926,6 +999,9 @@ Item {
         var mouthAlpha = root.mouthHover * root.mouthBlink;
         if (root.idleDiamond) mouthAlpha *= (0.55 + 0.45 * root.breath);
         ctx.globalAlpha = Math.min(1, mouthAlpha);
+        // On a knockout body the diamond is a cutout, not another ink shape.
+        ctx.globalCompositeOperation =
+          root.knockout ? "destination-out" : "source-over";
         function mouthRect(x, y, w, h) {
           var x0 = Math.round(px + (x * s + ox - px) * sx);
           var x1 = Math.round(px + ((x + w) * s + ox - px) * sx);
@@ -937,6 +1013,7 @@ Item {
         mouthRect(ma[0], ma[1] + ch, cw, ch);
         mouthRect(ma[0] + 2 * cw, ma[1] + ch, cw, ch);
         mouthRect(ma[0] + cw, ma[1] + 2 * ch, cw, ch);
+        ctx.globalCompositeOperation = "source-over";
       }
       // The mute glyph says "not listening" on its own now; there is no
       // separate badge (the right eye is the glyph).

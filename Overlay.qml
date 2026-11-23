@@ -696,6 +696,7 @@ Item {
       property bool pressMouth: false
       property bool pressGear: false
       property bool pressMute: false
+      property bool pressSpin: false
       property bool pressBubble: false
       property bool superHeld: false
       property int resizeStart: 240
@@ -722,6 +723,7 @@ Item {
           pressMouth = omi.mouthHit(mouse.x - omi.x, mouse.y - omi.y)
           pressGear = omi.gearVisible && omi.gearHit(mouse.x - omi.x, mouse.y - omi.y)
           pressMute = omi.muteHit(mouse.x - omi.x, mouse.y - omi.y)
+          pressSpin = omi.spinHit(mouse.x - omi.x, mouse.y - omi.y)
           precise = (mouse.modifiers & Qt.ControlModifier) !== 0
         } else if (mouse.button === Qt.RightButton) {
           resizeStart = root.omiSize
@@ -784,6 +786,11 @@ Item {
               omi.mouthBreath()
               if (root.chatOpen) root.closeChat()
               else root.openChat()
+            } else if (pressSpin && omi.spinOnce()) {
+              // The hem is the on-demand spin: it turns once instead of
+              // poking. A drag from the same spot still moves the character;
+              // a spin that cannot start (a mood, sleep, a panel) falls
+              // through to the ordinary poke.
             } else {
               client.send("poke")
             }
@@ -822,6 +829,7 @@ Item {
         root.grabbed = false
         resizing = false
         pressBubble = false
+        pressSpin = false
         omi.grabRelease()
         button = Qt.NoButton
       }

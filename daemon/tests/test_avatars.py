@@ -40,7 +40,9 @@ def test_idle_moods_exist_and_never_reuse_a_state_face():
 
 
 def test_the_default_pack_has_the_expected_tiers():
+    # Ghostmi gained the `spin` mood at the default (balanced) level; the
+    # cumulative pool is 4 calm, 11 balanced, 13 lively.
     assert len(activity.rotation_pool("calm", "ghostmi")) == 4
-    assert len(activity.rotation_pool("balanced", "ghostmi")) == 10
-    assert len(activity.rotation_pool("lively", "ghostmi")) == 12
+    assert len(activity.rotation_pool("balanced", "ghostmi")) == 11
+    assert len(activity.rotation_pool("lively", "ghostmi")) == 13
     assert len(activity.rotation_pool("balanced", "omi")) == 13

@@ -19,6 +19,8 @@
 //   is currently showing, including the media face.
 // - Speaking, and the love/success reactions, keep it for their whole run,
 //   both from the pushed status/mood and from the mode the player is showing.
+// - A spin squashes the body horizontally; the mouth is drawn in item space,
+//   so it waits for the turn to land instead of floating at full width.
 // - Omi draws its own lip-sync bar, so the diamond never applies to it.
 
 function hideMouth(o) {
@@ -34,6 +36,7 @@ function hoverLook(o) {
 
 function showDiamond(o) {
   if (o.talkingMouth || hideMouth(o)) return false;
+  if (o.spin) return false;
   return hoverLook(o) ||
     o.status === "speaking" ||
     o.mood === "love" || o.mood === "success" ||

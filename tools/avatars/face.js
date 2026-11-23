@@ -30,6 +30,7 @@ function state(over) {
       status: "idle",
       mood: "",
       shownMode: "idle",
+      spin: false,
     },
     over
   );
@@ -68,6 +69,10 @@ const CASES = [
   ["wink reaction", state({ mood: "wink", shownMode: "wink" }), false],
   ["peek mood", state({ mood: "peek", shownMode: "peek" }), false],
   ["thinking", state({ status: "thinking", shownMode: "thinking" }), false],
+  // A spin is a horizontal squash; an item-space diamond would float off it.
+  ["spin with the pointer on it", state({ hovered: true, spin: true, shownMode: "spin" }), false],
+  ["spin from the idle rotation", state({ spin: true, shownMode: "spin" }), false],
+  ["love while spinning", state({ spin: true, mood: "love", shownMode: "love" }), false],
   // ... and back to idle.
   ["back in idle after speaking", state({ status: "idle", shownMode: "idle" }), false],
 
