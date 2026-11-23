@@ -3,6 +3,17 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.2 — 2026-11-23
+
+Back to the sharp hem.
+
+- The 0.27.1 blobby hem and its sway were not the right read: the three
+  lobes return to the stepped scallop and the idle breath keeps its plain
+  bob. Only the turn work stays — the periodic 2-D twirl and the on-demand
+  squash `spin` (click / picker), with the folding face.
+
+Tests: 445.
+
 ## 0.27.1 — 2026-11-23
 
 Ghostmi's hem is softer, and its two turns now have separate triggers.
