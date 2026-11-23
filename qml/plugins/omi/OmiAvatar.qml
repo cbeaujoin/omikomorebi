@@ -371,34 +371,21 @@ Item {
 
   // Rolling: a little lean in the direction of travel, then upright again.
   property real tilt: 0
-  // The occasional turn is the original 2-D twirl: one full rotation of the
-  // whole item in 1.2 s. The kit `spin` mode (the squash turn) stays
-  // available on demand (a click on the hem) and in the idle rotation, so a
-  // character has both a spin and a twirl.
-  property real twirl: 0
-  rotation: root.tilt + root.twirl
+  rotation: root.tilt
   Behavior on tilt { SpringAnimation { spring: 2.4; damping: 0.24; epsilon: 0.1 } }
-  SequentialAnimation {
-    id: turnTwirl
-    NumberAnimation {
-      target: root; property: "twirl"; from: 0; to: 360
-      duration: 1200; easing.type: Easing.InOutCubic
-    }
-    ScriptAction { script: { root.twirl = 0 } }
-  }
   Timer {
     id: tiltTimer
     interval: 240
     onTriggered: root.tilt = 0
   }
 
-  // The on-demand squash spin: one kit `spin` mode, then back to the face.
-  // The player morphs in (duration + stagger), then rests 0.18 s and runs the
-  // 1.4 s turn; the mode's hold is the rest plus the turn, so `hold + 0.84`
+  // Ghostmi's occasional turn: one kit `spin` mode, then back to the face.
+  // The player morphs in (duration + stagger), then rests 0.35 s and runs the
+  // 2.2 s turn; the mode's hold is the rest plus the turn, so `hold + 0.84`
   // lands exactly when the loop ends. Pack-gated (`capabilities.turn`) and
   // off for the bar and the settings previews. A click on the hem (the app's
-  // `anchors.spin`) is the trigger; the daemon's idle rotation can show the
-  // same mode. The periodic turn is the 2-D twirl above, not this.
+  // `anchors.spin`) is the on-demand trigger; the daemon's idle rotation can
+  // show the same mode.
   function spinOnce() {
     if (!root.turnEnabled || !root.fullMotion || !root.bodyMotion) return false
     if (root.spinning) return false
@@ -433,10 +420,7 @@ Item {
              && root.mood === "" && !root.playActive && root.ambient === ""
              && root.media !== "music"
     repeat: true
-    onTriggered: {
-      if (root.spinning) return
-      turnTwirl.restart()
-    }
+    onTriggered: root.spinOnce()
   }
 
   width: viewPixels

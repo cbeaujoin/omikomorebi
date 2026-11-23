@@ -3,55 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## 0.27.6 — 2026-11-23
+## 0.27.7 — 2026-11-23
 
-The rounded hem keeps its shape.
+Back to 0.27.0, with the old hem ripple.
 
-- 0.27.5's cell-wide tentacle broke the scallop: the rounded lobe body (rows
-  280-310) is solid and still again, and only the two tip rows carry the
-  `tentacle` animation. The tips still jitter and fade on staggered delays,
-  but the silhouette stays the rounded blob.
-
-Tests: 445.
-
-## 0.27.5 — 2026-11-23
-
-The rounded hem, now with the old tentacle ripple.
-
-- The three rounded lobes are back, and the bottom rows carry the original
-  `tentacle` animation again: each 10-unit cell jitters a few units on its
-  own delay and fades to half opacity at the extremes, so the tips ripple and
-  shimmer like the old Ghostmi hem. The upper rows stay solid, so the
-  silhouette is still the rounded scallop.
-- Unchanged: the periodic 2-D twirl and the on-demand squash spin.
-
-Tests: 445.
-
-## 0.27.2 — 2026-11-23
-
-Back to the sharp hem.
-
-- The 0.27.1 blobby hem and its sway were not the right read: the three
-  lobes return to the stepped scallop and the idle breath keeps its plain
-  bob. Only the turn work stays — the periodic 2-D twirl and the on-demand
-  squash `spin` (click / picker), with the folding face.
-
-Tests: 445.
-
-## 0.27.1 — 2026-11-23
-
-Ghostmi's hem is softer, and its two turns now have separate triggers.
-
-- **The hem is three rounded blobs, not three legs.** The lobes taper in
-  rounded steps, the middle one is shorter, and the bottom rows sway a couple
-  of units out of phase with the idle breath, so the sheet reads as cloth.
-- **Two turns, on different triggers.** The occasional turn is the original
-  **2-D twirl** again (one full rotation of the item in 1.2 s, about every
-  24 s). The kit `spin` mode is the on-demand squash: a click on the hem still
-  plays it, the animation picker can preview it, and it is now quicker
-  (1.4 s + 0.18 s rest) with the face folding away as the body goes edge-on
-  and a little vertical give at the squash. It left the idle mood pool, so
-  the squash only plays when asked for.
+- The tree is 0.27.0 again: the sharp scalloped hem, the original 2.2 s
+  squash spin (back in the balanced idle rotation), no 2-D twirl.
+- The one addition: every 10-unit cell of the hem carries the pre-refactor
+  `tentacle` animation — a few units of horizontal/vertical jitter with a
+  fade, on staggered delays — so the stepped edge shimmers like the old
+  Ghostmi hem. At rest the scallop is unchanged.
+- 0.27.1 through 0.27.6 (blobs, sway, twirl, lobe stretch, tip-only ripple)
+  are withdrawn.
 
 Tests: 445.
 

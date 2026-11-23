@@ -31,8 +31,8 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-// A hem row can split into 10-unit cells so each cell can carry its own
-// `tentacle` phase: the row shimmers cell by cell like the old Ghostmi hem.
+// A hem row splits into 10-unit cells so each cell can carry its own
+// `tentacle` phase: the stepped hem shimmers cell by cell.
 function bodyRow(y, runs, anim = "") {
   if (!anim) {
     for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
@@ -45,7 +45,7 @@ function bodyRow(y, runs, anim = "") {
       const i = Math.round((cx - 20) / 10) + cell;
       BODY.push(R(cx, y, cw, 10, "frame", {
         anim,
-        delay: (i % 5) * 0.12,
+        delay: (i % 8) * 0.12,
         mx: i % 2 ? 4 : -4,
         my: i % 3 ? 3 : -3,
       }));
@@ -64,15 +64,14 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-// The hem is three rounded blobs. The rounded body of each lobe (rows 280-310)
-// is solid and still; only the two tip rows carry the `tentacle` animation, so
-// the tips ripple and fade like the old hem without breaking the silhouette.
-bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
-bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
-bodyRow(300, [[27, 70], [126, 38], [190, 64]]);
-bodyRow(310, [[36, 52], [134, 26], [200, 48]]);
-bodyRow(320, [[48, 32], [142, 14], [212, 30]], "tentacle");
-bodyRow(330, [[62, 14], [150, 6], [226, 14]], "tentacle");
+// The hem keeps its stepped scallop; each 10-unit cell carries the old
+// `tentacle` animation, so the edge ripples and fades like the pre-refactor
+// Ghostmi hem. At rest the silhouette is the sharp scallop.
+bodyRow(280, [[20, 80], [120, 60], [200, 80]], "tentacle");
+bodyRow(290, [[20, 80], [120, 60], [200, 80]], "tentacle");
+bodyRow(300, [[30, 70], [120, 60], [200, 70]], "tentacle");
+bodyRow(310, [[40, 50], [130, 40], [210, 50]], "tentacle");
+bodyRow(320, [[50, 30], [140, 20], [220, 30]], "tentacle");
 
 const FRAME = BODY;
 
@@ -101,13 +100,6 @@ function ovalEye(cx, cy) {
 }
 
 const OVAL_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)];
-
-// The spin face: the same ovals, but their own animation folds them to a line
-// and slides them toward the leading edge as the sheet turns edge-on, so the
-// face reads as going around with the body instead of being squeezed flat.
-const SPIN_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)].map((piece) =>
-  Object.assign({}, piece, { anim: "spinface" })
-);
 
 // Happy eyes: two flat-topped arcs (^ ^), four 10-unit cells each.
 const HAPPY_EYES = [
@@ -318,7 +310,7 @@ const MODES = [
   // A symmetric face here: the second half of the coin turn is the front
   // coming back, and an asymmetric prompt would read as a rewind.
   mode("spin", "Spin", "Ghostmi spins", "Actions", "reaction",
-    [...SPIN_EYES], { anim: "spin", hold: 1.58 }),
+    [...OVAL_EYES], { anim: "spin", hold: 2.55 }),
 ];
 
 // --------------------------------------------------------------- animations
@@ -329,18 +321,6 @@ const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
     keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
-  },
-  // The old Ghostmi hem: each cell jitters out and back on its own phase,
-  // fading a little at the extremes. `mx`/`my` are the per-cell amplitudes.
-  tentacle: {
-    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
-    keys: [
-      [0, { tx: 0, ty: 0, op: 1 }],
-      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.5 }],
-      [0.5, { tx: 0, ty: 0, op: 1 }],
-      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.5 }],
-      [1, { tx: 0, ty: 0, op: 1 }],
-    ],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,
@@ -365,33 +345,27 @@ const ANIMATIONS = {
   // about the mode's centre, so the silhouette never opens a seam; the face
   // holes squash with it and vanish at the edge.
   spin: {
-    duration: 1.4, rest: 0.18, ease: [0.45, 0, 0.25, 1], body: true,
+    duration: 2.2, rest: 0.35, ease: [0.45, 0, 0.25, 1], body: true,
     keys: [
-      [0, { sx: 1, sy: 1, ty: 0 }],
-      [0.14, { sx: 0.8, sy: 1.02, ty: -2 }],
-      [0.3, { sx: 0.35, sy: 1.05, ty: -6 }],
-      [0.44, { sx: 0.06, sy: 1.02, ty: -8 }],
-      [0.5, { sx: 0, sy: 0.98, ty: -8 }],
-      [0.56, { sx: 0.06, sy: 1.02, ty: -8 }],
-      [0.7, { sx: 0.35, sy: 1.05, ty: -6 }],
-      [0.86, { sx: 0.8, sy: 1.02, ty: -2 }],
-      [1, { sx: 1, sy: 1, ty: 0 }],
+      [0, { sx: 1, ty: 0 }],
+      [0.18, { sx: 0.62, ty: -4 }],
+      [0.36, { sx: 0.16, ty: -8 }],
+      [0.5, { sx: 0, ty: -10 }],
+      [0.64, { sx: 0.16, ty: -8 }],
+      [0.82, { sx: 0.62, ty: -4 }],
+      [1, { sx: 1, ty: 0 }],
     ],
   },
-  // The spin face folds away before the body is edge-on and comes back with
-  // it; `tx: -6` follows the leading edge for the first half and the
-  // trailing edge on the way back (the sheet is symmetric, so a mirrored
-  // fold still reads correctly).
-  spinface: {
-    duration: 1.4, rest: 0.18, ease: [0.45, 0, 0.25, 1],
+  // The pre-refactor hem: each cell jitters out and back on its own delay and
+  // fades at the extremes. `mx`/`my` are the per-cell amplitudes.
+  tentacle: {
+    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
     keys: [
-      [0, { sx: 1, sy: 1, tx: 0 }],
-      [0.2, { sx: 0.9, sy: 0.9, tx: -3 }],
-      [0.44, { sx: 0.4, sy: 0.2, tx: -6 }],
-      [0.5, { sx: 0, sy: 0, tx: -6 }],
-      [0.56, { sx: 0.4, sy: 0.2, tx: -6 }],
-      [0.8, { sx: 0.9, sy: 0.9, tx: -3 }],
-      [1, { sx: 1, sy: 1, tx: 0 }],
+      [0, { tx: 0, ty: 0, op: 1 }],
+      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.5 }],
+      [0.5, { tx: 0, ty: 0, op: 1 }],
+      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.5 }],
+      [1, { tx: 0, ty: 0, op: 1 }],
     ],
   },
   "peek-look": {
@@ -558,7 +532,7 @@ const APP = {
   },
   idle_moods: {
     calm: ["thinking-dots", "wink", "peek", "shy"],
-    balanced: ["working", "success", "confused", "sad", "laughing", "love"],
+    balanced: ["working", "success", "confused", "sad", "laughing", "love", "spin"],
     lively: ["excited", "party"],
   },
   anchors: {
