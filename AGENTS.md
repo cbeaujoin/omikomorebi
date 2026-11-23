@@ -57,10 +57,11 @@ Editing the checkout does **not** change the running shell until
   and on every config change.
 - **The paint mapping and the mouth table are shared.** `qml/plugins/omi/Paint.js`
   is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
-  frame clamp); `qml/plugins/omi/Face.js` is the only place that decides whether
-  the diamond mouth shows; `qml/plugins/omi/Gaze.js` is the only pointer→gaze
-  mapping. Never inline a second copy in the QML or in a tool:
-  `tools/avatars/render.js`, `face.js` and `gaze.js` load these files.
+  frame clamp, the `hole` knockout role); `qml/plugins/omi/Face.js` is the only
+  place that decides whether the diamond mouth shows (including its wait for a
+  spin to land); `qml/plugins/omi/Gaze.js` is the only pointer→gaze mapping.
+  Never inline a second copy in the QML or in a tool: `tools/avatars/render.js`,
+  `face.js` and `gaze.js` load these files.
 - **Omi is upstream; Ghostmi is ours.** `vendor/avatars/omi/` is copied
   verbatim at the commit in `SOURCE.md`. The Omi design is **not** MIT. Ghostmi
   is an original MIT design; its source is
@@ -210,8 +211,9 @@ Editing the checkout does **not** change the running shell until
    `app.json`, and `LICENSE`; add it to `vendor/avatars/index.json`.
 3. `app.json` must carry `state_faces` (subset of `schema.STATES`),
    `idle_moods` (calm/balanced/lively, no state face, each mood once),
-   `anchors` (`eyeLeft`, `eyeRight`, `mouth`), and
-   `capabilities.motion_styles` (`full` or `position`).
+   `anchors` (`eyeLeft`, `eyeRight`, `mouth`, plus an optional `spin` box for
+   an on-demand turn), and `capabilities.motion_styles` (`full` or
+   `position`).
 4. Run `mise run avatars`, then `mise run check-avatars`. The check runs the
    official player over every mode, its loop and its morphs at every size the
    app draws, and validates the official Omi conformance.

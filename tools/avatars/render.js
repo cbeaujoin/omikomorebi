@@ -23,7 +23,7 @@ const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 const paintSource = fs
   .readFileSync(path.join(root, "qml/plugins/omi/Paint.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
-const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect };")();
+const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect, isHole };")();
 
 const SIZES = [
   { px: 22, thickFrame: true }, // the bar face, where 10 units are half a pixel
@@ -98,6 +98,33 @@ function mapped(frame, kit, size) {
     out.push({ r: r, d: d, w: d[2] - d[0], h: d[3] - d[1] });
   }
   return out;
+}
+
+// A `spin` mode is a turn around the vertical axis, not a melt: the horizontal
+// extent must collapse at the animation's midpoint while the height stays
+// (almost) the same. Checked on the kit frames, before Paint's one-pixel
+// clamp, so a vanished edge is a pass, not a missing frame.
+function checkSpin(kit, mode, id, problem) {
+  const anim = kit.animations[mode.anim];
+  if (!anim) return;
+  const player = new Omi(null, kit, { animate: false, bodyMotion: true });
+  const extent = (t) => {
+    const rects = player.modeRects(player.modes[mode.id], t);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const r of rects) {
+      x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
+      y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
+    }
+    return x0 === Infinity ? null : { w: x1 - x0, h: y1 - y0 };
+  };
+  const rest = extent(0);
+  const mid = (Number(anim.rest) || 0) + (Number(anim.duration) || 0) / 2;
+  const edge = extent(mid);
+  if (!rest || !edge) return;
+  if (edge.w > rest.w * 0.2)
+    problem(`${id}/${mode.id}: the turn only narrows to ${Math.round(edge.w)} of ${Math.round(rest.w)} units`);
+  if (edge.h < rest.h * 0.9)
+    problem(`${id}/${mode.id}: the turn melts vertically (${Math.round(edge.h)} of ${Math.round(rest.h)} units)`);
 }
 
 function checkPaint(fail) {
@@ -253,12 +280,14 @@ function check(fail, warn) {
         }
         if (frame.kind === "rest") {
           const have = roles(visible(frame.rects));
-          sawEye = sawEye || have.has("eye");
+          // A knockout face is drawn as holes in the body, not ink.
+          sawEye = sawEye || have.has("eye") || have.has("hole");
           sawExtra = sawExtra || have.has("extra");
         }
       }
       if (faces.has(mode.id) && !sawEye && !sawExtra)
         warning(`${id}/${mode.id}: a face with neither eyes nor a face effect`);
+      if (mode.id === "spin") checkSpin(kit, mode, id, problem);
     }
   }
 

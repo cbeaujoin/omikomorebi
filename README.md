@@ -70,12 +70,15 @@ What you get:
 
 ### Characters
 
-- **Ghostmi** — the default. An original terminal ghost, drawn in rectangles:
-  a thin 10-unit outline, a wide rounded head, a tall body, a shimmering
-  particle hem, asymmetric `> |` eyes in the upper half and a diamond mouth
-  just below center that appears on hover, stays while speaking or loving,
-  and blinks. It occasionally turns all the way around. Ghostmi is this
-  plugin's own work under the MIT license.
+- **Ghostmi** — the default. An original terminal ghost drawn as one solid
+  10-unit sheet: a rounded cowl, a wide body, a three-lobed wavy hem, and the
+  `>_` prompt face cut out of the ink (the cutouts show the desktop, like the
+  mascot's black face). A diamond mouth under the face appears on hover, stays
+  while speaking or loving, and blinks. It spins around its vertical axis now
+  and then, and a click on the hem spins it once by hand. The silhouette and
+  the prompt face are inspired by the Ghostty mascot; the rectangle geometry
+  and the spin are original (see [THIRD_PARTY.md](THIRD_PARTY.md)). Ghostmi is
+  this plugin's own work under the MIT license.
 - **Omi** — the official Omarchy mascot by Taha Hossein Nejad. The pack is the
   unmodified official `omi-kit` v1 data and player, vendored with attribution.
   The Omi design keeps its own license; the MIT license does not cover it.
@@ -165,9 +168,9 @@ to preview the wizard again, set `"onboarded": false` in
 
 The short version is printed at the bottom of Settings:
 
-> Hover the character to breathe. Click the mouth to toggle the chat. Right-click: menu.
-> Right-drag / wheel: resize. Middle-click: mute. Left-drag: move.
-> Ctrl+left-drag: precise move.
+> Hover the character to breathe. Click the mouth to toggle the chat; click the
+> hem to spin Ghostmi. Right-click: menu. Right-drag / wheel: resize.
+> Middle-click: mute. Left-drag: move. Ctrl+left-drag: precise move.
 
 ### On the character
 
@@ -176,6 +179,7 @@ The short version is printed at the bottom of Settings:
 | Hover | It breathes. |
 | Left-click | Pokes it; it winks. |
 | Click the mouth | Opens or closes the chat. |
+| Click the hem | Spins it once around its vertical axis (Ghostmi; a pack without a hem anchor falls through to the poke). |
 | Right-click | Opens the menu. |
 | Left-drag | Moves it; it keeps that spot until something asks it to follow. |
 | Ctrl+left-drag | Fine movement. |
@@ -504,10 +508,15 @@ Hyprland ──> hyprland.py ──> placement ──> roaming ──> transit
 **`animation_library` — the vocabulary.** Each pack has two files. `kit.json`
 is pure `omi-kit` v1 design data: `modes`, pieces, `animations`, `morph`,
 `gaze`. `app.json` is ours: `state_faces` maps daemon states to modes,
-`idle_moods` names each activity tier, `anchors` locates the eyes and mouth for
-the drawn effects, and `capabilities` says whether the character may deform.
+`idle_moods` names each activity tier, `anchors` locates the eyes, mouth and
+(optionally) the spin target for the drawn effects, and `capabilities` says
+whether the character may deform, is a solid knockout body, or turns.
 The QML player reads `kit.json`; the daemon reads both. A mode is a list of
-rectangles in one colour — the ink chosen in Look.
+rectangles in one colour — the ink chosen in Look. A pack may also declare a
+`hole` role: those rectangles are erased from the ink (a knockout), which is
+how Ghostmi's solid body carries its `>_` face, its diamond mouth and the
+settings cog. The shared `Paint.js` names the role; the canvas erases it and
+the preview sheets mask it out.
 
 **`placement` — the where.** `desktop/placement/` holds one module per place.
 Each exposes `candidates(...)` only: the spots, in the order the place means
@@ -927,8 +936,10 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 ## Credits
 
 - **Ghostmi**, the default character, is this project's original work, released
-  under the MIT license. It is a generic terminal ghost drawn from rectangles;
-  no third-party mascot assets, names, or frame data were used.
+  under the MIT license. Its solid silhouette and `>_` prompt face are original
+  rectangle geometry inspired by the Ghostty mascot (Ghostty is MIT; the mascot
+  is a Ghostty trademark). No third-party asset, frame data, or code is
+  included.
 - **Omi**, the Omarchy mascot, is designed by
   [Taha Hossein Nejad](https://github.com/tahayvr) — see the
   [Omi project page](https://taha.gg/projects/design/omi/). The official

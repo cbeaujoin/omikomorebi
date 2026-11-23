@@ -28,7 +28,8 @@
       "confused",
       "sad",
       "laughing",
-      "love"
+      "love",
+      "spin"
     ],
     "lively": [
       "excited",
@@ -37,12 +38,12 @@
   },
   "anchors": {
     "eyeLeft": [
-      120,
-      100
+      115,
+      120
     ],
     "eyeRight": [
-      180,
-      100
+      200,
+      130
     ],
     "mouth": [
       120,
@@ -53,12 +54,19 @@
     "muteOffset": [
       10,
       0
+    ],
+    "spin": [
+      60,
+      230,
+      240,
+      310
     ]
   },
   "capabilities": {
     "motion_styles": "full",
     "face_effects": true,
     "talking_mouth": false,
-    "turn": true
+    "turn": true,
+    "knockout": true
   }
 }

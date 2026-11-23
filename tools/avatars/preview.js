@@ -21,7 +21,7 @@ const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 const paintSource = fs
   .readFileSync(path.join(root, "qml/plugins/omi/Paint.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
-const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect };")();
+const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect, isHole };")();
 
 const INK = "#a6e3a1";
 const PAPER = "#11131a";
@@ -57,14 +57,39 @@ function drawCell(x, y, size, kit, rects, label, note) {
   const parts = [`<g transform="translate(${x},${y})">`];
   parts.push(`<rect width="${size}" height="${size}" rx="10" fill="${CARD}" stroke="${EDGE}"/>`);
   parts.push(`<g transform="translate(${pad},${pad})">`);
+  // Holes are cutouts in the solid body: collect them and mask the ink group,
+  // exactly as the QML canvas erases them with destination-out. This keeps
+  // the sheet an honest preview instead of filling the eyes with ink.
+  const ink = [];
+  const holes = [];
   for (const r of rects) {
     if (r.o <= 0.001 || r.w <= 0 || r.h <= 0) continue;
     const d = Paint.rect(r, l, {});
     if (!d) continue;
-    parts.push(
+    const cell =
       `<rect x="${d[0]}" y="${d[1]}" width="${d[2] - d[0]}" height="${d[3] - d[1]}" ` +
-      `fill="${INK}" opacity="${Math.min(1, r.o).toFixed(3)}"/>`
+      `fill="${INK}" opacity="${Math.min(1, r.o).toFixed(3)}"/>`;
+    if (Paint.isHole(r.role)) {
+      holes.push(
+        `<rect x="${d[0]}" y="${d[1]}" width="${d[2] - d[0]}" height="${d[3] - d[1]}" ` +
+        `fill="black" opacity="${Math.min(1, r.o).toFixed(3)}"/>`
+      );
+    } else {
+      ink.push(cell);
+    }
+  }
+  if (holes.length) {
+    const id = `hole-${x}-${y}`;
+    parts.push(
+      `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" ` +
+      `width="${inner}" height="${inner}">` +
+      `<rect width="${inner}" height="${inner}" fill="white"/>` +
+      holes.join("") +
+      `</mask></defs>`
     );
+    parts.push(`<g mask="url(#${id})">${ink.join("")}</g>`);
+  } else {
+    parts.push(ink.join(""));
   }
   parts.push("</g>");
   const labelY = size - 24;
@@ -104,7 +129,14 @@ function framesFor(kit, mode) {
   const player = new Omi(null, kit, { animate: false, bodyMotion: true });
   const playerMode = player.modes[mode.id];
   if (!playerMode) return [0];
-  const loop = player.loopSeconds(mode.id) || 1;
+  // A mode's body animation is its signature move (the bob, the hop, the
+  // spin); sample that loop, not the longest blink or wave, so a one-turn
+  // mode shows rest → turn → rest instead of two unrelated phases.
+  const body = kit.animations[playerMode.anim];
+  const bodyLoop = body
+    ? (Number(body.rest) || 0) + (Number(body.duration) || 0)
+    : 0;
+  const loop = bodyLoop > 0 ? bodyLoop : (player.loopSeconds(mode.id) || 1);
   return [0, 0.25, 0.5, 0.75, 1].map((part) => part * loop);
 }
 

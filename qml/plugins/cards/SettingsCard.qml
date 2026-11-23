@@ -2275,9 +2275,9 @@ Item {
       wrapMode: Text.WordWrap
       color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
       font.pixelSize: 10
-      text: "Hover the character to breathe. Click the mouth to toggle the chat. " +
-            "Right-click: menu. Right-drag / wheel: resize. Middle-click: mute. " +
-            "Left-drag: move. Ctrl+left-drag: precise move."
+      text: "Hover the character to breathe. Click the mouth to toggle the chat; " +
+            "click the hem to spin it. Right-click: menu. Right-drag / wheel: resize. " +
+            "Middle-click: mute. Left-drag: move. Ctrl+left-drag: precise move."
     }
   }
 

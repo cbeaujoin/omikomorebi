@@ -11,9 +11,17 @@ the Python daemon, the build tools, and everything in `tools/`.
 
 The default character in `vendor/avatars/ghostmi/` is an original design by
 cbeaujoin, released under the MIT license (see
-`vendor/avatars/ghostmi/LICENSE`). It is a generic terminal ghost drawn from
-axis-aligned rectangles; no third-party mascot assets, names, frame data, or
-trademarks were copied.
+`vendor/avatars/ghostmi/LICENSE`). It is drawn from axis-aligned rectangles on
+its own 10-unit grid.
+
+Its solid silhouette and `>_` prompt face are **inspired by the Ghostty
+mascot** ([ghostty.org](https://ghostty.org)); Ghostty's repository is MIT
+(copyright © 2024 Mitchell Hashimoto, Ghostty contributors), and the mascot is
+a Ghostty trademark. No Ghostty image, SVG, ASCII frame, animation data, or
+code is included: the body, hem, face, expressions and the vertical-axis spin
+are original geometry written for this project. The spin's timing was informed
+by watching the public mascot animation, not by copying its frames. Ghostty is
+not affiliated with this plugin.
 
 ## Omi and the omi-kit
 

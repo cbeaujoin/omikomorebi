@@ -1,10 +1,17 @@
 // Ghostmi: an original terminal ghost for the omi-kit v1 format.
 //
-// Clean-room design: no Ghostty assets, names, or frame data. The silhouette
-// (rounded cowl, tall body, wavy hem) is a generic ghost; the face is
-// Ghostmi's own asymmetric `> |`, a `+` mouth, and a question mark when it is
-// confused. Everything is made of axis-aligned rectangles on the kit's
-// 20-unit grid.
+// The silhouette is drawn from Ghostmi's own 10-unit grid: a wide, solid
+// body with a rounded cowl, a three-lobed wavy sheet hem, and a face cut out
+// of the ink with the `hole` role (the renderer erases those rects with
+// destination-out). That is what makes it read as the Ghostty mascot at
+// 160-320 px: one solid ghost, not a line drawing, with the `>_` prompt face
+// the official mascot wears.
+//
+// This is clean-room geometry, not a copied asset: no Ghostty image, SVG,
+// ASCII frame, or animation data is included. The silhouette and the prompt
+// face are inspired by the official mascot (Ghostty is MIT; its mascot is a
+// trademark); the spin below is an original orthographic squash around the
+// vertical axis, timed for this companion.
 //
 // This file is a source, not the shipped kit. `tools/avatars/build.js` writes
 // vendor/avatars/ghostmi/kit.json, app.json, and conformance.json from it.
@@ -12,72 +19,86 @@
 const R = (x, y, w, h, role = "frame", extra = {}) =>
   Object.assign({ x, y, w, h, role }, extra);
 
+// A hole is a cutout in the solid body, not ink. The kit names the role, and
+// `Paint.js` is the one place that says what a hole means; the QML canvas
+// erases it and the preview sheet masks it out.
+const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
+
 // ---------------------------------------------------------------- geometry
 
-// A four-step dome, tall sides, and a dense 10-unit hem. The hem is the
-// "tentacles": every cell carries the tentacle animation and jitters on its
-// own delay, so the bottom always shimmers like the matrix-particle transit.
-const DOME = [
-  // A hollow 10-unit outline with a wide, rounded-rectangle head: a flat top
-  // and four 10-unit corner steps, not a pointed bevel.
-  R(80, 10, 140, 10),
-  R(70, 20, 10, 10), R(220, 20, 10, 10),
-  R(60, 30, 10, 10), R(230, 30, 10, 10),
-  R(50, 40, 10, 10), R(240, 40, 10, 10),
-  R(40, 50, 10, 10), R(250, 50, 10, 10),
-];
-
-const SIDES = [
-  R(40, 60, 10, 220),
-  R(250, 60, 10, 220),
-];
-
-const HEM = [];
-for (let i = 0; i < 22; i++) {
-  const x = 40 + i * 10;
-  HEM.push(R(x, 280, 10, 10, "frame", {
-    anim: "tentacle",
-    delay: (i % 8) * 0.12,
-    mx: i % 2 ? 6 : -6,
-    my: i % 3 ? 4 : -4,
-  }));
-  const h = [20, 30, 20, 40][i % 4];
-  HEM.push(R(x, 290, 10, h, "frame", {
-    anim: "tentacle",
-    delay: ((i + 3) % 8) * 0.12,
-    mx: i % 2 ? -6 : 6,
-    my: i % 3 ? 5 : -5,
-  }));
+// The body is one solid silhouette, one row per 10-unit strip, so the spin can
+// squash the whole sheet horizontally: a body animation scales every row about
+// the mode's centre, and the rows never open vertical gaps (they stay on their
+// own y). The dome is four steps; the hem is three lobes around two cusps.
+const BODY = [];
+function bodyRow(y, runs) {
+  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
 }
 
-const FRAME = [...DOME, ...SIDES, ...HEM];
+bodyRow(30, [[90, 120]]);
+bodyRow(40, [[60, 180]]);
+bodyRow(50, [[40, 220]]);
+bodyRow(60, [[20, 260]]);
+for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
+// Hem: full at y=260, then three lobes that narrow toward the bottom. The
+// cusps between them are 20 units wide at the top and widen to 60 at the
+// bottom, so the edge reads as a scalloped sheet rather than three legs.
+bodyRow(260, [[20, 260]]);
+bodyRow(270, [[20, 260]]);
+bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
+bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
+bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
 
-// The default face: an asymmetric terminal prompt. `>` is three cells,
-// `|` is one bar. The eyes sit well below the cowl, so they never touch it.
-const EYES = [
-  R(100, 70, 20, 20, "eye", { anim: "eye" }),
-  R(120, 90, 20, 20, "eye", { anim: "eye" }),
-  R(100, 110, 20, 20, "eye", { anim: "eye" }),
-  R(170, 70, 20, 60, "eye", { anim: "eye" }),
+const FRAME = BODY;
+
+// The official mascot's face: a chevron prompt and a flat underscore, cut out
+// of the body. The chevron is a 20-unit staircase, so it stays legible when
+// the bar squashes it during the spin; the underscore is 80 units wide.
+const PROMPT = [
+  H(90, 90, 20, 20, { anim: "eye" }),
+  H(105, 100, 20, 20, { anim: "eye" }),
+  H(120, 110, 20, 20, { anim: "eye" }),
+  H(105, 120, 20, 20, { anim: "eye" }),
+  H(90, 130, 20, 20, { anim: "eye" }),
+  H(160, 120, 80, 20, { anim: "eye" }),
 ];
 
+// A symmetric 40x60 oval hole, 10 units per row. Used for the big wide-eyed
+// reactions and the spin, where a symmetric face makes the turn read cleanly.
+function ovalEye(cx, cy) {
+  return [
+    H(cx - 10, cy - 30, 20, 10, { anim: "eye" }),
+    H(cx - 15, cy - 20, 30, 10, { anim: "eye" }),
+    H(cx - 20, cy - 10, 40, 20, { anim: "eye" }),
+    H(cx - 15, cy + 10, 30, 10, { anim: "eye" }),
+    H(cx - 10, cy + 20, 20, 10, { anim: "eye" }),
+  ];
+}
+
+const OVAL_EYES = [...ovalEye(105, 120), ...ovalEye(195, 120)];
+
+// Happy eyes: two flat-topped arcs (^ ^), four 10-unit cells each.
 const HAPPY_EYES = [
-  R(80, 100, 20, 20, "eye", { anim: "eye" }),
-  R(100, 80, 20, 20, "eye", { anim: "eye" }),
-  R(120, 100, 20, 20, "eye", { anim: "eye" }),
-  R(160, 100, 20, 20, "eye", { anim: "eye" }),
-  R(180, 80, 20, 20, "eye", { anim: "eye" }),
-  R(200, 100, 20, 20, "eye", { anim: "eye" }),
+  H(85, 120, 10, 10), H(95, 110, 10, 10),
+  H(105, 110, 10, 10), H(115, 120, 10, 10),
+  H(175, 120, 10, 10), H(185, 110, 10, 10),
+  H(195, 110, 10, 10), H(205, 120, 10, 10),
 ];
 
+// Wide eyes: a 50-unit oval, taller than the neutral face.
 const WIDE_EYES = [
-  R(90, 80, 40, 40, "eye", { anim: "twinkle" }),
-  R(170, 80, 40, 40, "eye", { anim: "twinkle" }),
+  H(90, 70, 30, 10), H(85, 80, 40, 10), H(80, 90, 50, 30),
+  H(85, 120, 40, 10), H(90, 130, 30, 10),
+  H(180, 70, 30, 10), H(175, 80, 40, 10), H(170, 90, 50, 30),
+  H(175, 120, 40, 10), H(180, 130, 30, 10),
 ];
 
+// Shut eyes: two horizontal slots where the prompt face sits.
 const SHUT_EYES = [
-  R(90, 110, 40, 10, "eye", { anim: "breathe" }),
-  R(170, 110, 40, 10, "eye", { anim: "breathe" }),
+  H(85, 115, 40, 10),
+  H(175, 115, 40, 10),
 ];
 
 // Outside the body, so the waves are never hidden by the sides.
@@ -100,67 +121,70 @@ function Z(x, y, s, delay = 0) {
   ];
 }
 
-const ZS = [...Z(280, 40, 20), ...Z(300, 10, 20, 0.45)];
+const ZS = [...Z(300, 40, 20), ...Z(320, 10, 20, 0.45)];
 
 // The warning placard sits outside the right side, like a pinned note.
 const WARNING = [
-  R(290, 100, 20, 60, "extra", { anim: "placard" }),
-  R(290, 180, 20, 20, "extra", { anim: "dot" }),
+  R(300, 100, 20, 60, "extra", { anim: "placard" }),
+  R(300, 180, 20, 20, "extra", { anim: "dot" }),
 ];
 
+// Blush is a pair of cutouts under the eyes, so it stays inside the ink.
 const BLUSH = [
-  R(80, 140, 20, 20, "extra", { anim: "breathe" }),
-  R(200, 140, 20, 20, "extra", { anim: "breathe" }),
+  H(70, 150, 20, 10, { anim: "breathe" }),
+  H(210, 150, 20, 10, { anim: "breathe" }),
 ];
 
-// A small heart, made of 10-unit cells. Two of these sit where the eyes are.
+// A small heart, made of 10-unit cutouts. Two of these sit where the eyes are.
 function heart(x, y) {
   return [
-    R(x + 10, y, 10, 10, "eye"),
-    R(x + 30, y, 10, 10, "eye"),
-    R(x, y + 10, 50, 10, "eye"),
-    R(x + 10, y + 20, 30, 10, "eye"),
-    R(x + 20, y + 30, 10, 10, "eye"),
+    H(x + 10, y, 10, 10),
+    H(x + 30, y, 10, 10),
+    H(x, y + 10, 50, 10),
+    H(x + 10, y + 20, 30, 10),
+    H(x + 20, y + 30, 10, 10),
   ];
 }
 
 const HEART_EYES = [...heart(85, 85), ...heart(165, 85)];
 
-// A question mark in place of the whole face, like Omi's confused mode.
+// A question mark cut out of the whole face, like Omi's confused mode. The
+// hook is a crisp hole (the body bobs under it); only the dot pulses.
 const QUESTION = [
-  // Omi's confused question mark, scaled 1.5x around (150,150) and moved to
-  // Ghostmi's face centre (150,170). 30-unit cells.
-  R(75, 95, 30, 30, "extra", { anim: "trace", delay: 0 }),
-  R(105, 65, 30, 30, "extra", { anim: "trace", delay: 0.15 }),
-  R(135, 65, 30, 30, "extra", { anim: "trace", delay: 0.3 }),
-  R(165, 65, 30, 30, "extra", { anim: "trace", delay: 0.45 }),
-  R(195, 95, 30, 30, "extra", { anim: "trace", delay: 0.6 }),
-  R(195, 125, 30, 30, "extra", { anim: "trace", delay: 0.75 }),
-  R(165, 155, 30, 30, "extra", { anim: "trace", delay: 0.9 }),
-  R(135, 155, 30, 30, "extra", { anim: "trace", delay: 1.05 }),
-  R(135, 185, 30, 30, "extra", { anim: "trace", delay: 1.2 }),
-  R(135, 245, 30, 30, "extra", { anim: "pulseop" }),
+  H(75, 95, 30, 30),
+  H(105, 65, 30, 30),
+  H(135, 65, 30, 30),
+  H(165, 65, 30, 30),
+  H(195, 95, 30, 30),
+  H(195, 125, 30, 30),
+  H(165, 155, 30, 30),
+  H(135, 155, 30, 30),
+  H(135, 185, 30, 30),
+  H(135, 245, 30, 30, { anim: "pulseop" }),
 ];
 
 const SAD_BROWS = [
-  R(80, 70, 40, 10, "brow"),
-  R(180, 70, 40, 10, "brow"),
+  H(85, 90, 10, 10), H(95, 85, 10, 10), H(105, 80, 10, 10),
+  H(185, 80, 10, 10), H(195, 85, 10, 10), H(205, 90, 10, 10),
 ];
 
 const SAD_EYES = [
-  R(100, 90, 20, 40, "eye", { anim: "eye" }),
-  R(180, 90, 20, 40, "eye", { anim: "eye" }),
+  H(95, 100, 20, 40, { anim: "eye" }),
+  H(185, 100, 20, 40, { anim: "eye" }),
 ];
 
 const SHY_EYES = [
-  R(100, 80, 20, 40, "eye", { anim: "shy" }),
-  R(180, 80, 20, 40, "eye", { anim: "shy" }),
+  H(90, 110, 30, 20, { anim: "shy" }),
+  H(180, 110, 30, 20, { anim: "shy" }),
 ];
 
 const WINK_EYES = [
-  EYES[0], EYES[1], EYES[2],
-  Object.assign({}, EYES[3], { anim: "winkeye" }),
+  ...PROMPT.slice(0, 5),
+  H(175, 125, 40, 10, { anim: "winkeye" }),
 ];
+
+// The typing face keeps the chevron and turns the underscore into a cursor.
+const CURSOR = H(170, 110, 10, 30, { anim: "cur" });
 
 const SPARKS = [
   R(-20, 260, 20, 20, "extra", { anim: "spark-l" }),
@@ -172,8 +196,8 @@ const SPARKS = [
 const CONFETTI = [
   R(40, 20, 10, 10, "extra", { anim: "dot", delay: 0.1 }),
   R(250, 10, 10, 10, "extra", { anim: "dot", delay: 0.3 }),
-  R(20, 250, 10, 10, "extra", { anim: "dot", delay: 0.5 }),
-  R(270, 260, 10, 10, "extra", { anim: "dot", delay: 0.7 }),
+  R(0, 250, 10, 10, "extra", { anim: "dot", delay: 0.5 }),
+  R(300, 260, 10, 10, "extra", { anim: "dot", delay: 0.7 }),
   R(60, 0, 10, 10, "extra", { anim: "dot", delay: 0.9 }),
   R(230, 0, 10, 10, "extra", { anim: "dot", delay: 1.1 }),
 ];
@@ -189,12 +213,10 @@ function snakeCell(x, y) {
   }));
   snakeIndex++;
 }
-// Dots, not a dashed line: 10-unit cells every 40 units. The top row sits
-// 10 units above the cowl so there is a visible gap.
 for (let x = 60; x <= 220; x += 40) snakeCell(x, -10);
-for (let y = 30; y <= 310; y += 40) snakeCell(280, y);
+for (let y = 30; y <= 310; y += 40) snakeCell(300, y);
 for (let x = 220; x >= 60; x -= 40) snakeCell(x, 340);
-for (let y = 310; y >= 30; y -= 40) snakeCell(10, y);
+for (let y = 310; y >= 30; y -= 40) snakeCell(0, y);
 
 // ------------------------------------------------------------------- modes
 
@@ -214,28 +236,25 @@ function mode(id, name, label, group, kind, pieces, extra = {}) {
 }
 
 const MODES = [
-  mode("logo", "Logo", "Ghostmi", "Core", "state", []),
+  mode("logo", "Logo", "Ghostmi", "Core", "state", [...PROMPT]),
   mode("idle", "Idle", "Ghostmi", "Core", "state",
-    [...EYES], { anim: "m-bob" }),
+    [...PROMPT], { anim: "m-bob" }),
   mode("thinking", "Thinking", "Ghostmi is thinking", "Thinking", "state",
-    [...EYES, ...SNAKE], { bounds: [-20, -20, 340, 380] }),
+    [...PROMPT, ...SNAKE], { bounds: [-20, -20, 340, 380] }),
   mode("thinking-dots", "Thinking, dots", "Ghostmi is thinking", "Thinking",
-    "state", [...EYES, ...SNAKE], { bounds: [-20, -20, 340, 380] }),
+    "state", [...PROMPT, ...SNAKE], { bounds: [-20, -20, 340, 380] }),
   mode("working", "Working", "Ghostmi is working", "Thinking", "state",
-    [...EYES, ...SPARKS], { bounds: [-40, -40, 380, 380], anim: "m-jump" }),
+    [...PROMPT, ...SPARKS], { bounds: [-40, -40, 380, 380], anim: "m-jump" }),
   mode("listening", "Listening", "Ghostmi is listening", "System states",
-    "state", [...EYES, ...WAVES], { bounds: [-40, 0, 380, 340] }),
+    "state", [...PROMPT, ...WAVES], { bounds: [-40, 0, 380, 340] }),
   mode("typing", "Typing", "Ghostmi is typing", "System states", "state",
-    [
-      EYES[0], EYES[1], EYES[2],
-      R(170, 70, 20, 60, "eye", { anim: "cur" }),
-    ]),
+    [...PROMPT.slice(0, 5), CURSOR]),
   mode("speaking", "Speaking", "Ghostmi is speaking", "System states", "state",
-    [...EYES], { anim: "m-bob" }),
+    [...PROMPT], { anim: "m-bob" }),
   mode("sleeping", "Sleeping", "Ghostmi is asleep", "System states", "state",
-    [...SHUT_EYES, ...ZS], { bounds: [0, -20, 340, 380], anim: "m-bob" }),
+    [...SHUT_EYES, ...ZS], { bounds: [0, -20, 340, 380], anim: "m-slow" }),
   mode("warning", "Warning", "Ghostmi has a warning", "System states", "state",
-    [...EYES, ...WARNING], { bounds: [0, 0, 340, 340], anim: "m-bob" }),
+    [...PROMPT, ...WARNING], { bounds: [0, 0, 340, 340], anim: "m-bob" }),
   mode("success", "Success", "Ghostmi succeeded", "Actions", "reaction",
     [...HAPPY_EYES], {
       bounds: [0, -40, 300, 380], anim: "m-happy", hold: 1.2,
@@ -259,7 +278,17 @@ const MODES = [
       bounds: [-40, -40, 380, 380], anim: "m-happy", hold: 2.4,
     }),
   mode("peek", "Peek", "Ghostmi is peeking in", "Actions", "reaction",
-    [...EYES], { anim: "peek", hold: 2.0 }),
+    [...PROMPT], { anim: "peek", hold: 2.0 }),
+  // One turn around the vertical axis: the whole sheet squashes to an edge
+  // and opens again. The animation rests for 0.35 s first, so a late timer
+  // lands in stillness rather than the start of a second turn; the hold is
+  // the pause plus the turn (0.35 + 2.2), and the QML player morphs for
+  // 0.84 s before the loops start, so the mood reverts exactly on the landing
+  // pose. See OmiAvatar.spinOnce() and the idle rotation.
+  // A symmetric face here: the second half of the coin turn is the front
+  // coming back, and an asymmetric prompt would read as a rewind.
+  mode("spin", "Spin", "Ghostmi spins", "Actions", "reaction",
+    [...OVAL_EYES], { anim: "spin", hold: 2.55 }),
 ];
 
 // --------------------------------------------------------------- animations
@@ -287,6 +316,22 @@ const ANIMATIONS = {
     keys: [
       [0, { ty: 0 }], [0.2, { ty: -40 }], [0.4, { ty: 0 }],
       [0.5, { ty: -15 }], [0.6, { ty: 0 }], [1, { ty: 0 }],
+    ],
+  },
+  // The Ghostty spin, in kit frames: a horizontal squash about the vertical
+  // axis, with a tiny lift at the edge-on moment. `sx` scales every body row
+  // about the mode's centre, so the silhouette never opens a seam; the face
+  // holes squash with it and vanish at the edge.
+  spin: {
+    duration: 2.2, rest: 0.35, ease: [0.45, 0, 0.25, 1], body: true,
+    keys: [
+      [0, { sx: 1, ty: 0 }],
+      [0.18, { sx: 0.62, ty: -4 }],
+      [0.36, { sx: 0.16, ty: -8 }],
+      [0.5, { sx: 0, ty: -10 }],
+      [0.64, { sx: 0.16, ty: -8 }],
+      [0.82, { sx: 0.62, ty: -4 }],
+      [1, { sx: 1, ty: 0 }],
     ],
   },
   "peek-look": {
@@ -336,23 +381,9 @@ const ANIMATIONS = {
     duration: 0.6, ease: EASE,
     keys: [[0, { sy: 1 }], [0.5, { sy: 1.5 }], [1, { sy: 1 }]],
   },
-  tentacle: {
-    duration: 2.2, rest: 0.25, ease: EASE, vars: ["mx", "my"],
-    keys: [
-      [0, { tx: 0, ty: 0, op: 1 }],
-      [0.25, { tx: ["mx", 1], ty: ["my", 1], op: 0.45 }],
-      [0.5, { tx: 0, ty: 0, op: 1 }],
-      [0.75, { tx: ["mx", -1], ty: ["my", -1], op: 0.45 }],
-      [1, { tx: 0, ty: 0, op: 1 }],
-    ],
-  },
   snake: {
     duration: 2.4, ease: EASE,
     keys: [[0, { op: 0.15 }], [0.5, { op: 1 }], [1, { op: 0.15 }]],
-  },
-  trace: {
-    duration: 1.8, ease: [0, 0, 1, 1],
-    keys: [[0, { op: 0.2 }], [0.5, { op: 1 }], [1, { op: 0.2 }]],
   },
   pulseop: {
     duration: 1.2, ease: EASE,
@@ -386,7 +417,7 @@ const ANIMATIONS = {
     ],
   },
   peek: {
-    // Duck from the top while the hem stays put: the bottom tentacles remain
+    // Duck from the top while the hem stays put: the bottom lobes remain
     // visible and the eyes/head settle into the lower third. Hold the duck
     // longer before returning.
     duration: 2.6, ease: EASE, body: true,
@@ -428,21 +459,21 @@ const KIT = {
   version: 1,
   grid: 20,
   view: [-70, -70, 440, 440],
-  roles: ["frame", "eye", "brow", "mouth", "tear", "extra"],
+  roles: ["frame", "eye", "brow", "mouth", "tear", "extra", "hole"],
   morph: {
     duration: 0.62,
     stagger: 0.22,
     ease: [0.65, 0, 0.35, 1],
-    center: [150, 140],
+    center: [150, 150],
     splitReach: 140,
     rolePenalty: 100,
   },
   gaze: {
-    reach: [30, 30],
+    reach: [15, 10],
     duration: 0.35,
     ease: [0.3, 0, 0.2, 1],
-    roles: ["eye"],
-    inside: [60, 20, 180, 220],
+    roles: ["hole"],
+    inside: [40, 60, 240, 120],
   },
   animations: ANIMATIONS,
   modes: MODES,
@@ -467,20 +498,25 @@ const APP = {
   },
   idle_moods: {
     calm: ["thinking-dots", "wink", "peek", "shy"],
-    balanced: ["working", "success", "confused", "sad", "laughing", "love"],
+    balanced: ["working", "success", "confused", "sad", "laughing", "love", "spin"],
     lively: ["excited", "party"],
   },
   anchors: {
-    eyeLeft: [120, 100],
-    eyeRight: [180, 100],
+    eyeLeft: [115, 120],
+    eyeRight: [200, 130],
     mouth: [120, 150, 180, 210],
     muteOffset: [10, 0],
+    // The clickable hem: a still click there spins the ghost once. It sits
+    // below the mouth and above the bottom lobes, on the solid body.
+    spin: [60, 230, 240, 310],
   },
   capabilities: {
     motion_styles: "full",
     face_effects: true,
     talking_mouth: false,
     turn: true,
+    // A solid silhouette: `hole` pieces are erased from the ink, not filled.
+    knockout: true,
   },
 };
 

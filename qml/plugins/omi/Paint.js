@@ -35,6 +35,13 @@ function layout(width, height, view, grid) {
   };
 }
 
+// A `hole` is not ink: it is a cutout in a solid silhouette. The canvas erases
+// it (destination-out), and the preview sheet masks it out. The role name is
+// the contract, so this stays the one place that knows it.
+function isHole(role) {
+  return role === "hole";
+}
+
 // One kit rect as device pixels: [x0, y0, x1, y1], or null when it collapses
 // to nothing. `o` carries the paint-time squash (`sx`, `sy`) and the bar's
 // frame growth (`grow`, in kit units). Frame pieces are clamped to one pixel
@@ -64,5 +71,6 @@ function rect(r, l, o) {
 if (typeof module !== "undefined") module.exports = {
   cellSize: cellSize,
   layout: layout,
-  rect: rect
+  rect: rect,
+  isHole: isHole
 };

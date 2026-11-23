@@ -3,6 +3,34 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## Unreleased
+
+Ghostmi is redrawn as the Ghostty mascot, and it really spins.
+
+- **A solid sheet, not an outline.** The body is one silhouette — rounded cowl,
+  wide body, three-lobed wavy hem — and the face is cut out of the ink with the
+  kit's new `hole` role. The canvas erases those rects, so the `>_` prompt
+  face, the expressions, the diamond mouth and the settings cog read as
+  cutouts (the same trick the mascot uses). `Paint.js` names the role; the
+  preview sheets mask it, so what you inspect is what the canvas draws.
+- **Every face redrawn on the new body:** idle/logo, thinking, working,
+  listening, typing, speaking, sleeping, warning, success, laughing, love,
+  wink, shy, confused, sad, excited, party, peek, and the new `spin`. The
+  mouth anchor, the eye anchors, the state vocabulary and the motion
+  capabilities are unchanged; gaze moves the cutouts, so the eyes still follow
+  the pointer.
+- **A real spin.** `spin` is a kit mode whose body animation squashes the
+  whole sheet horizontally to an edge and opens it again (one turn around the
+  vertical axis), not a 2-D rotation of the item. It is in the balanced idle
+  pool, so it appears on its own, and it is the pack's occasional `turn` as
+  well. A still click on the hem (`anchors.spin`) spins it once by hand; a
+  pack without the anchor keeps the ordinary poke. The turn ends exactly on
+  the mood's hold, so the idle rotation never cuts a half-spin.
+- Docs: README, the pack README and THIRD_PARTY describe the new look and the
+  inspiration (original geometry; no Ghostty asset or frame is included).
+
+Tests: 445.
+
 ## 0.26.0 — 2026-11-23
 
 The chat stops getting in the way of hands-free, and its microphone behaves
