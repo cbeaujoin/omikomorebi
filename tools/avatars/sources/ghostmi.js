@@ -31,13 +31,8 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-// `delays` (optional) gives each run its own phase, so the hem rows sway
-// against each other instead of moving as one bar.
-function bodyRow(y, runs, anim = "", delays = null) {
-  runs.forEach(([x, w], i) => {
-    const extra = anim ? { anim, delay: delays === null ? 0 : delays[i] } : {};
-    BODY.push(R(x, y, w, 10, "frame", extra));
-  });
+function bodyRow(y, runs) {
+  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
 }
 
 bodyRow(30, [[90, 120]]);
@@ -50,17 +45,11 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-// Hem: three rounded blobs rather than three stepped legs. Each row narrows
-// faster than the last, the middle lobe is shorter, and the tips are 6-10
-// units wide, so the edge reads as a wavy sheet. The bottom rows carry the
-// `hem` animation, which sways them a few units out of phase: the sheet
-// wobbles as it breathes instead of standing on stiff feet.
-bodyRow(280, [[20, 88], [118, 52], [180, 82]]);
-bodyRow(290, [[22, 82], [120, 46], [184, 76]]);
-bodyRow(300, [[27, 70], [126, 38], [190, 64]], "hem", [0.0, 0.12, 0.24]);
-bodyRow(310, [[36, 52], [134, 26], [200, 48]], "hem", [0.18, 0.30, 0.42]);
-bodyRow(320, [[48, 32], [142, 14], [212, 30]], "hem", [0.36, 0.48, 0.60]);
-bodyRow(330, [[62, 14], [150, 6], [226, 14]], "hem", [0.54, 0.66, 0.78]);
+bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
+bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
+bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
+bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
 
 const FRAME = BODY;
 
@@ -316,18 +305,7 @@ const EASE = [0.42, 0, 0.58, 1];
 const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
-    keys: [
-      [0, { ty: 0, sx: 1 }], [0.5, { ty: -10, sx: 1.012 }],
-      [1, { ty: 0, sx: 1 }],
-    ],
-  },
-  // The hem sways out of phase, a few units, so the sheet looks soft.
-  hem: {
-    duration: 5.0, ease: [0.42, 0, 0.58, 1],
-    keys: [
-      [0, { tx: 0 }], [0.25, { tx: 2 }], [0.5, { tx: 0 }],
-      [0.75, { tx: -2 }], [1, { tx: 0 }],
-    ],
+    keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,
