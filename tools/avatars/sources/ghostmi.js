@@ -31,8 +31,15 @@ const H = (x, y, w, h, extra = {}) => R(x, y, w, h, "hole", extra);
 // the mode's centre, and the rows never open vertical gaps (they stay on their
 // own y). The dome is four steps; the hem is three lobes around two cusps.
 const BODY = [];
-function bodyRow(y, runs) {
-  for (const [x, w] of runs) BODY.push(R(x, y, w, 10));
+// `lobeDelay` (optional) gives each run its own phase, so the three hem lobes
+// bump in sequence instead of as one bar.
+function bodyRow(y, runs, anim = "", lobeDelay = null) {
+  runs.forEach(([x, w], i) => {
+    const extra = anim
+      ? { anim, delay: lobeDelay === null ? 0 : lobeDelay[i] }
+      : {};
+    BODY.push(R(x, y, w, 10, "frame", extra));
+  });
 }
 
 bodyRow(30, [[90, 120]]);
@@ -45,11 +52,15 @@ for (let y = 70; y <= 250; y += 10) bodyRow(y, [[20, 260]]);
 // bottom, so the edge reads as a scalloped sheet rather than three legs.
 bodyRow(260, [[20, 260]]);
 bodyRow(270, [[20, 260]]);
-bodyRow(280, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(290, [[20, 80], [120, 60], [200, 80]]);
-bodyRow(300, [[30, 70], [120, 60], [200, 70]]);
-bodyRow(310, [[40, 50], [130, 40], [210, 50]]);
-bodyRow(320, [[50, 30], [140, 20], [220, 30]]);
+// The hem cycles: each lobe stretches and bulges downward on its own phase
+// (the `lobe` animation only scales up, so neighbouring rows always overlap
+// and the silhouette never opens a seam). The stepped lobes stay exactly as
+// they are at rest.
+bodyRow(280, [[20, 80], [120, 60], [200, 80]], "lobe", [0.0, 0.42, 0.84]);
+bodyRow(290, [[20, 80], [120, 60], [200, 80]], "lobe", [0.15, 0.57, 0.99]);
+bodyRow(300, [[30, 70], [120, 60], [200, 70]], "lobe", [0.3, 0.72, 1.14]);
+bodyRow(310, [[40, 50], [130, 40], [210, 50]], "lobe", [0.45, 0.87, 1.29]);
+bodyRow(320, [[50, 30], [140, 20], [220, 30]], "lobe", [0.6, 1.02, 1.44]);
 
 const FRAME = BODY;
 
@@ -306,6 +317,18 @@ const ANIMATIONS = {
   "m-bob": {
     duration: 2.8, ease: EASE, body: true,
     keys: [[0, { ty: 0 }], [0.5, { ty: -10 }], [1, { ty: 0 }]],
+  },
+  // One soft bump per breath: the row stretches and widens a little, then
+  // settles. Only `sy >= 1` and `sx >= 1`, so the hem rows grow into each
+  // other and never leave a gap; per-lobe delays make the three lobes ripple.
+  lobe: {
+    duration: 2.8, ease: [0.42, 0, 0.58, 1],
+    keys: [
+      [0, { sx: 1, sy: 1 }],
+      [0.35, { sx: 1.08, sy: 1.5 }],
+      [0.7, { sx: 1, sy: 1 }],
+      [1, { sx: 1, sy: 1.02 }],
+    ],
   },
   "m-slow": {
     duration: 5, ease: EASE, body: true,

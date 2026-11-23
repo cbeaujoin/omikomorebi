@@ -3,6 +3,18 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.27.3 — 2026-11-23
+
+The hem breathes.
+
+- Each of Ghostmi's three hem lobes now stretches and bulges downward on its
+  own phase (2.8 s, synced with the idle breath), then settles — the feet
+  compress and bump the way the mascot's animation does. The rows only scale
+  up, so neighbouring rows always overlap and the stepped silhouette never
+  opens a seam; at rest the hem is exactly the sharp scallop.
+
+Tests: 445.
+
 ## 0.27.2 — 2026-11-23
 
 Back to the sharp hem.
