@@ -1824,24 +1824,33 @@ Item {
         }
 
         Section { text: "Hands-free listening"; objectName: "sec-listening"; width: parent.width }
-        Row {
+        // Four modes, two per line: at this card's width the four labels do
+        // not fit on one line, and half-width buttons stay comfortably tappable.
+        Grid {
+          id: listeningModes
+          width: parent.width
+          columns: 2
           spacing: 6
           Btn {
+            width: (listeningModes.width - listeningModes.spacing) / 2
             label: "off"
             active: !root.wakeOn && !root.alwaysOn && !root.pttOn
             onClicked: root.setListening("off")
           }
           Btn {
+            width: (listeningModes.width - listeningModes.spacing) / 2
             label: "wake word"
             active: root.wakeOn
             onClicked: root.setListening("wake")
           }
           Btn {
+            width: (listeningModes.width - listeningModes.spacing) / 2
             label: "always listen"
             active: root.alwaysOn
             onClicked: root.setListening("always")
           }
           Btn {
+            width: (listeningModes.width - listeningModes.spacing) / 2
             label: "push to talk"
             active: root.pttOn
             onClicked: root.setListening("ptt")

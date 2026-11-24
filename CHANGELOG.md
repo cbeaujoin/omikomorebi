@@ -3,6 +3,14 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.29.2 — 2026-11-24
+
+Hands-free modes are two buttons per line.
+
+- The four choices (off / wake word / always listen / push to talk) no longer
+  crowd one row: a two-column grid gives each half the card's width, so the
+  labels fit without shrinking the targets.
+
 ## 0.29.1 — 2026-11-24
 
 The push-to-talk key is a setting, shown while the mode is selected.
