@@ -79,6 +79,9 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  // The push-to-talk key's live state ({enabled, key, bound}), only while the
+  // mode is on; the key is the one actually configured on this machine.
+  property var ptt: ({})
   // The wake ear's state and the models it can offer, from the same reply.
   property var wake: ({})
   property var wakeModels: []
@@ -320,6 +323,7 @@ Item {
             root.kokoroReady = reply.kokoro_ready === true
           if (reply.kokoro_health)
             root.kokoroNote = String(reply.kokoro_health.detail || "")
+          root.ptt = reply.ptt || ({})
           if (reply.wake) root.wake = reply.wake
           if (reply.wake_models) root.wakeModels = reply.wake_models
           // Mute state arrives only as `mute ...` pushes (the effective

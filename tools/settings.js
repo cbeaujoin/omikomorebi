@@ -73,6 +73,7 @@ function checkSettings(fail) {
     ["transit", "sec-transit"],
     ["follow window", "sec-follow"],
     ["wake word", "sec-listening"],
+    ["push to talk key", "sec-ptt-key"],
     ["always listen", "sec-listening"],
     ["kokoro", "sec-kokoro"],
   ];

@@ -88,6 +88,7 @@ DEFAULTS = {
         "source": "",
         "always": False,
         "ptt": False,
+        "ptt_key": "F8",  # Hyprland key syntax, e.g. F8 or ALT + F8
     },
     "muted": {"listen": False, "voice": False},
     # Whether the agent's reply is voiced when a TTS provider is on and the

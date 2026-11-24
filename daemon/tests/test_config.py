@@ -31,6 +31,7 @@ def test_defaults_when_no_file(sandbox):
         "source": "",
         "always": False,
         "ptt": False,
+        "ptt_key": "F8",
     }
     assert settings["muted"] == {"listen": False, "voice": False}
     # The display layers, named as in the spec.

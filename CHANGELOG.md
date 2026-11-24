@@ -3,6 +3,27 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.29.1 — 2026-11-24
+
+The push-to-talk key is a setting, shown while the mode is selected.
+
+- Settings → Voice → **Push-to-talk key** is a field in Hyprland's key syntax
+  (`F8`, `ALT + F8`, `SUPER + space`) and only appears while push to talk is
+  the chosen hands-free mode. Clearing it returns to the default F8. The
+  daemon applies a change immediately: the old binding is unbound before the
+  new one goes in, and a hold whose release the rebind swallowed ends instead
+  of recording to the cap.
+- The daemon's config reply carries the key's live state while the mode is on
+  (`ptt: {enabled, key, bound}`), so the card can say when another binding
+  already owns the chosen key — Omi leaves that binding alone and reports it
+  instead of stealing it.
+- `listen.ptt_key` defaults to `"F8"`; `hotkey` now takes the key as a
+  parameter, and the mode's description, README, `docs/voxtype.md` and the ctl
+  help name the configured key instead of assuming F8.
+
+Tests: 485 (+2: the key setting rebinds old→new, and padding/empty returns to
+the default).
+
 ## 0.29.0 — 2026-11-24
 
 Push to talk: hold F8, talk to Omi, let go to send.

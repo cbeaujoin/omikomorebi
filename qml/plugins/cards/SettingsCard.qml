@@ -30,6 +30,8 @@ Item {
   property var voices: []
   // voxtype's whisper model, from the daemon: {model, english_only}.
   property var voxtype: ({})
+  // The push-to-talk key's live state: {enabled, key, bound}.
+  property var ptt: ({})
   property bool piperInstalled: false
   // Kokoro is a worker + downloaded assets: the reply says whether the
   // provisioner has run, which voices it recorded, and what is missing.
@@ -336,6 +338,11 @@ Item {
     { code: "ja", name: "日本語" },
     { code: "ko", name: "한국어" }
   ]
+
+  function pttKey() {
+    var key = String(root.cfg("listen.ptt_key", "F8")).trim()
+    return key === "" ? "F8" : key
+  }
 
   function hearingLanguages() {
     var out = [{ id: "", text: "Auto (voxtype's default)" }]
@@ -1849,11 +1856,53 @@ Item {
             if (root.wakeOn)
               return "The microphone is opened only to hear the phrase; a detected phrase runs the normal voxtype transcription. While the ear cannot run (no model, a worker restarting) Always listen covers for it."
             if (root.pttOn)
-              return "Hold F8 to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. F8 is bound in Hyprland while this mode is on."
+              return "Hold " + root.pttKey() + " to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. The key is bound in Hyprland only while this mode is on."
             if (root.alwaysOn)
               return "The microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
             return "Off: the microphone is closed while the character is idle. All three hands-free modes listen to the same microphone, so picking one replaces the other."
           }
+        }
+        Section {
+          text: "Push-to-talk key"
+          objectName: "sec-ptt-key"
+          width: parent.width
+          visible: root.pttOn
+        }
+        Field {
+          width: parent.width
+          visible: root.pttOn
+          text: root.pttKey()
+          placeholderText: "F8"
+          onEditingFinished: {
+            var key = text.replace(/\s+/g, " ").trim()
+            if (key === "") {
+              // Clearing the field returns to the default rather than leaving
+              // the mode with no key at all.
+              text = root.pttKey()
+              return
+            }
+            text = key
+            if (key !== String(root.cfg("listen.ptt_key", "F8")))
+              root.patch(root.nested("listen.ptt_key", key))
+          }
+        }
+        Text {
+          width: parent.width
+          visible: root.pttOn
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Hyprland key syntax: F8, ALT + F8, SUPER + space. F9 and Right Alt stay the system's dictation keys."
+        }
+        Text {
+          width: parent.width
+          visible: root.pttOn && root.ptt.enabled === true
+                && root.ptt.bound === false
+          wrapMode: Text.WordWrap
+          color: root.accent
+          font.pixelSize: 10
+          text: "Another binding already owns " + String(root.ptt.key || root.pttKey())
+                + ", so Omi left it alone. Pick a free key."
         }
         Column {
           width: parent.width

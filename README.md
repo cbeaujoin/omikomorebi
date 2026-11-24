@@ -344,7 +344,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — what voxtype transcribes, not what Omi answers in; a non-English language needs a multilingual whisper model, since voxtype's `base.en` default is English-only); **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds F8 and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro, a play/stop button for the sample, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — what voxtype transcribes, not what Omi answers in; a non-English language needs a multilingual whisper model, since voxtype's `base.en` default is English-only); **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key (F8 by default, set just below the mode) and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro, a play/stop button for the sample, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), **draw controls** (native A2UI surfaces under an answer, or text only), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character, and a play/stop control replays or stops it (stop returns the current face). |
@@ -353,9 +353,9 @@ header's search box filters an index of every setting heading and jumps to it.
 Always listen keeps a 16 kHz capture with a local RMS VAD (about 0.6 % of a
 core for the daemon, plus the recorder, ~9 MB) and runs the normal voxtype
 transcription only for complete phrases. Push to talk opens the microphone only
-for the duration of the key hold: Hyprland gets a runtime F8 press/release
-binding (F9 and Right Alt stay voxtype's), voxtype still transcribes, and the
-key is unbound as soon as the mode is off. Nothing is written into
+for the duration of the key hold: Hyprland gets a runtime press/release binding
+on the chosen key (F8 by default; F9 and Right Alt stay voxtype's), voxtype
+still transcribes, and the key is unbound as soon as the mode is off. Nothing is written into
 `~/.config/hypr`; a compositor reload drops the binding and the daemon
 reinstalls it on its next check.
 
@@ -455,7 +455,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | --- | --- |
 | `ask "…"` | One turn through the character's agent session. |
 | `listen [seconds]` | Records and transcribes through voxtype, then asks. |
-| `ptt [start\|stop\|status]` | Held-key capture: key-down records, key-up transcribes and asks (F8 while the mode is on). |
+| `ptt [start\|stop\|status]` | Held-key capture: key-down records, key-up transcribes and asks (the configured key, F8 by default, while the mode is on). |
 | `say "…"` | Shows a bubble without asking the agent. |
 | `status` | State, bubble, voice, size, mutes, position, media, motion. |
 | `config` / `config set <key> <value>` | Reads or changes a top-level setting. |

@@ -187,6 +187,37 @@ def test_a_turn_belongs_to_its_owner(daemon):
     assert daemon._always_busy is False
 
 
+def test_the_key_setting_names_the_bound_key(daemon, monkeypatch):
+    config.update({"listen": {"ptt": True, "ptt_key": "ALT + F8"}})
+    calls = []
+    monkeypatch.setattr(
+        hotkey, "install", lambda key: calls.append(("install", key)) or True
+    )
+    monkeypatch.setattr(hotkey, "remove", lambda key: calls.append(("remove", key)))
+
+    daemon.ptt.tick(force=True)
+    assert calls == [("install", "ALT + F8")]
+    assert daemon.ptt.status()["key"] == "ALT + F8"
+
+    # Changing the setting takes the old binding out before the new one goes in.
+    config.update({"listen": {"ptt_key": "SUPER + space"}})
+    daemon.ptt.tick(force=True)
+    assert calls[-2:] == [("remove", "ALT + F8"), ("install", "SUPER + space")]
+
+
+def test_an_empty_or_padded_key_falls_back_to_the_default(daemon, monkeypatch):
+    config.update({"listen": {"ptt": True, "ptt_key": "  F8  "}})
+    calls = []
+    monkeypatch.setattr(hotkey, "install", lambda key: calls.append(key) or True)
+    monkeypatch.setattr(hotkey, "remove", lambda key: None)
+    daemon.ptt.tick(force=True)
+    assert calls == ["F8"]
+
+    config.update({"listen": {"ptt_key": "   "}})
+    daemon.ptt.tick(force=True)
+    assert calls[-1] == "F8"  # still the default, and no rebind churn
+
+
 def test_the_ctl_verb_drives_the_capture(daemon):
     config.update({"listen": {"ptt": True}})
     assert call(daemon, {"cmd": "ptt", "action": "status"})["ptt"] == {
@@ -207,33 +238,35 @@ def test_the_ctl_verb_drives_the_capture(daemon):
 
 def test_tick_installs_only_when_the_mode_is_on(daemon, monkeypatch):
     calls = []
-    monkeypatch.setattr(hotkey, "install", lambda: calls.append("install") or True)
-    monkeypatch.setattr(hotkey, "remove", lambda: calls.append("remove"))
+    monkeypatch.setattr(
+        hotkey, "install", lambda key: calls.append(("install", key)) or True
+    )
+    monkeypatch.setattr(hotkey, "remove", lambda key: calls.append(("remove", key)))
 
     daemon.ptt.tick(force=True)
     assert calls == []  # off from the start: never touch Hyprland
 
     config.update({"listen": {"ptt": True}})
     daemon.ptt.tick(force=True)
-    assert calls == ["install"]
+    assert calls == [("install", "F8")]
 
     config.update({"listen": {"ptt": False}})
     daemon.ptt.tick(force=True)
-    assert calls == ["install", "remove"]
+    assert calls == [("install", "F8"), ("remove", "F8")]
 
 
 def test_shutdown_takes_back_a_key_it_installed(daemon, monkeypatch):
     config.update({"listen": {"ptt": True}})
     calls = []
-    monkeypatch.setattr(hotkey, "install", lambda: True)
-    monkeypatch.setattr(hotkey, "remove", lambda: calls.append("remove"))
+    monkeypatch.setattr(hotkey, "install", lambda key: True)
+    monkeypatch.setattr(hotkey, "remove", lambda key: calls.append(key))
     daemon.ptt.tick(force=True)
     daemon.ptt.shutdown()
-    assert calls == ["remove"]
+    assert calls == ["F8"]
 
 
 def test_the_key_is_bound_for_press_and_release():
-    text = hotkey.script("/opt/my plugin/omikomorebi-ctl")
+    text = hotkey.script("/opt/my plugin/omikomorebi-ctl", "F8")
     assert hotkey.PRESS_DESC in text and hotkey.RELEASE_DESC in text
     assert "release=true" in text and "non_consuming=true" in text
     assert "'/opt/my plugin/omikomorebi-ctl' ptt start" in text
@@ -252,13 +285,14 @@ def test_our_half_is_recognised_and_a_foreign_bind_is_left_alone(monkeypatch):
         {"key": "F8", "description": hotkey.RELEASE_DESC},
     ]
     monkeypatch.setattr(hotkey, "_binds", lambda: ours)
-    assert hotkey.installed() is True
-    assert hotkey.occupied() is False
+    assert hotkey.installed("F8") is True
+    assert hotkey.occupied("F8") is False
+    assert hotkey.occupied("F9") is False
 
     foreign = [{"key": "F8", "description": "Someone else's key"}]
     monkeypatch.setattr(hotkey, "_binds", lambda: foreign)
-    assert hotkey.installed() is False
-    assert hotkey.occupied() is True
+    assert hotkey.installed("F8") is False
+    assert hotkey.occupied("F8") is True
 
 
 def test_remove_unbinds_a_half_left_behind(monkeypatch):
@@ -267,16 +301,16 @@ def test_remove_unbinds_a_half_left_behind(monkeypatch):
     monkeypatch.setattr(
         hotkey, "_binds", lambda: [{"key": "F8", "description": hotkey.PRESS_DESC}]
     )
-    hotkey.remove()
+    hotkey.remove("F8")
     assert evaluated == ['hl.unbind("F8")']
 
 
 def test_a_stopped_daemon_removes_its_binding(tmp_path, monkeypatch):
     instance = Daemon(sock=tmp_path / "stop.sock", state=None)
     calls = []
-    monkeypatch.setattr(hotkey, "install", lambda: True)
-    monkeypatch.setattr(hotkey, "remove", lambda: calls.append("remove"))
+    monkeypatch.setattr(hotkey, "install", lambda key: True)
+    monkeypatch.setattr(hotkey, "remove", lambda key: calls.append(key))
     config.update({"listen": {"ptt": True}})
     instance.ptt.tick(force=True)
     instance.stop()
-    assert calls == ["remove"]
+    assert calls == ["F8"]

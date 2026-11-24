@@ -37,9 +37,17 @@ class PushToTalk:
         # Whether the key may be in Hyprland because we put it there. A daemon
         # started with push-to-talk off must not shell out to hyprctl at all.
         self._applied = False
+        # The key we last installed, so a settings change can unbind the old
+        # one before binding the new one.
+        self._key = ""
 
     def enabled(self) -> bool:
         return bool((config.config().get("listen") or {}).get("ptt"))
+
+    def key(self) -> str:
+        """The configured key, with the default for an empty setting."""
+        listen = config.config().get("listen") or {}
+        return hotkey.clean(listen.get("ptt_key")) or hotkey.DEFAULT_KEY
 
     def active(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
@@ -135,39 +143,52 @@ class PushToTalk:
         if not force and now - self._last_check < CHECK_EVERY_S:
             return
         self._last_check = now
-        if self.enabled():
-            self._applied = True
-            if not hotkey.install():
-                if not self._warned:
-                    print(
-                        f"omikomorebi: {hotkey.KEY} is taken or Hyprland is absent "
-                        "— push to talk has no key",
-                        flush=True,
-                    )
-                    self._warned = True
-            else:
-                self._warned = False
-        elif self._applied:
-            # Only ever unbind a key we may have installed: with the mode off
-            # from the start, the daemon never touches Hyprland.
-            # A hold whose release the unbind just swallowed must not record
-            # until the 30 s cap.
+        key = self.key()
+        if not self.enabled():
+            if self._applied:
+                # Only ever unbind a key we may have installed: with the mode
+                # off from the start, the daemon never touches Hyprland.
+                # A hold whose release the unbind just swallowed must not
+                # record until the 30 s cap.
+                self._stop.set()
+                hotkey.remove(self._key or key)
+                self._applied = False
+            self._warned = False
+            return
+        if self._key and self._key != key:
+            # The user changed the key under a possible hold: its release will
+            # never arrive, so end the capture before moving the binding.
             self._stop.set()
-            hotkey.remove()
+            hotkey.remove(self._key)
             self._applied = False
+            self._warned = False
+        self._key = key
+        self._applied = True
+        if not hotkey.install(key):
+            if not self._warned:
+                print(
+                    f"omikomorebi: {key} is taken or Hyprland is absent "
+                    "— push to talk has no key",
+                    flush=True,
+                )
+                self._warned = True
+        else:
             self._warned = False
 
     def shutdown(self) -> None:
         """Stop the capture and take our key back out of Hyprland."""
         self._stop.set()
         if self._applied:
-            hotkey.remove()
+            hotkey.remove(self._key or self.key())
             self._applied = False
 
     def status(self) -> dict:
+        enabled = self.enabled()
+        key = self.key()
         return {
-            "enabled": self.enabled(),
+            "enabled": enabled,
             "recording": self.active(),
-            "key": hotkey.KEY,
-            "bound": hotkey.installed(),
+            "key": key,
+            # Binds are only ours to claim while the mode is on.
+            "bound": hotkey.installed(key) if enabled else False,
         }

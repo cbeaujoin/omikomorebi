@@ -105,6 +105,10 @@ def _config_reply(settings: dict, daemon=None) -> dict:
         # assets manifest, the wakewords folder), never a worker spawn.
         reply["wake"] = daemon.wake.status()
         reply["wake_models"] = daemon.wake.models()
+        # The key's live state, only while the mode is on: the card cannot
+        # tell "bound" from "another binding owns this key" otherwise.
+        if daemon.ptt.enabled():
+            reply["ptt"] = daemon.ptt.status()
     return reply
 
 

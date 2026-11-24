@@ -98,9 +98,9 @@ clear `RuntimeError` — the caller reports it, it is not swallowed.
   model (see Transcription), but the user's own model is untouched. The
   settings card's voxtype button just launches the machine's own voxtype
   config app.
-- **Push to talk** is Omi's own key (F8), not voxtype's: the plugin installs a
-  runtime Hyprland press/release binding, records through `ear.py`, and
-  sends the phrase as a chat turn. voxtype's own dictation keys and config
+- **Push to talk** is Omi's own key (F8 by default, chosen in Settings), not
+  voxtype's: the plugin installs a runtime Hyprland press/release binding,
+  records through `ear.py`, and sends the phrase as a chat turn. voxtype's own dictation keys and config
   are never bound, written, or started by it.
 - Its background-job path (`--background`) exists so the transcription never
   blocks; we do not use it — the daemon's worker threads already keep the
