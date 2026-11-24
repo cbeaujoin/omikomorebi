@@ -3,6 +3,41 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.29.0 — 2026-11-24
+
+Push to talk: hold F8, talk to Omi, let go to send.
+
+- **A fourth hands-free mode** beside off / wake word / always listen. Hold
+  **F8** and Omi records through his own ear (the same voxtype transcription as
+  `listen`); release and the phrase becomes a chat turn. Only one of the three
+  modes is active at a time, chosen in Settings → Voice.
+- **Omi's key, not voxtype's.** The key is installed at runtime with
+  `hyprctl eval` (a press bind plus Omarchy's transparent, non-consuming
+  release bind) and unbound when the mode is off or the daemon stops. Nothing
+  is written into `~/.config/hypr`; voxtype's own dictation keys and config
+  are untouched. A foreign binding on F8 wins: PTT then reports no key instead
+  of stealing it. A compositor reload that drops the runtime binding is healed
+  within 30 s.
+- **One turn at a time, and it now belongs to an owner.** PTT refuses while
+  the wake ear is armed, another capture holds the shared slot, or Omi is
+  thinking/speaking; the chat's cancel button drops the phrase instead of
+  sending it. Silence/noise transcripts leave no turn behind. The shared slot
+  records *who* holds it: the wake loop disarms twice a second while its ear is
+  off, and its cleanup used to end whatever capture held the slot — which made
+  a held F8 flip back to idle within half a second. Only the owner can release
+  it now.
+- `omikomorebi-ctl ptt [start|stop|status]` drives the capture; `status` also
+  says whether the key is bound.
+- Settings → Voice names the mode and its key; the README, module table and
+  `docs/voxtype.md` describe it.
+- The agent contract now asks for controls when an answer offers options
+  (choices, ideas, proposals) instead of a markdown list, while a plain answer
+  still skips `ui`.
+
+Tests: 483 (+19: the capture round trip, noise, cancel, every refusal, the
+wake tick that must not end it, turn ownership, the ctl verb,
+install/remove/shutdown, the Lua shape, the ctl path, and half/foreign binds).
+
 ## 0.28.12 — 2026-11-23
 
 A foreign hearing language now switches voxtype's model, or says why it cannot.

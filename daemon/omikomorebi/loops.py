@@ -157,7 +157,12 @@ def on_phrase(daemon, path: str) -> None:
         except OSError:
             pass
         return
-    daemon._always_busy = True
+    if not daemon.hold_turn("always"):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return
     language = str((config.config().get("listen") or {}).get("language") or "")
 
     def run() -> None:
@@ -179,9 +184,22 @@ def on_phrase(daemon, path: str) -> None:
             ):
                 daemon.ask(text)
         finally:
-            daemon._always_busy = False
+            daemon.release_turn("always")
 
     threading.Thread(target=run, name="always-transcribe", daemon=True).start()
+
+
+# ----------------------------------------------------------------- push to talk
+
+
+def ptt_loop(daemon) -> None:
+    """Keep the PTT key in step with the mode, even after a compositor reload."""
+    while not daemon.stop_event.is_set():
+        try:
+            daemon.ptt.tick()
+        except Exception as error:  # noqa: BLE001 - a key must not kill the daemon
+            print(f"omikomorebi: push-to-talk key failed ({error})", flush=True)
+        daemon.stop_event.wait(2.0)
 
 
 # ---------------------------------------------------------------------- wake

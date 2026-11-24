@@ -423,13 +423,14 @@ Item {
   // Wake wins while it is on: the daemon arms one capture loop, so a config
   // that still says `listen.always` reads as "wake word" here, not as two
   // lit modes.
+  readonly property bool pttOn: root.cfg("listen.ptt", false) === true && !root.wakeOn
   readonly property bool alwaysOn: root.cfg("listen.always", false) === true
-                                   && !root.wakeOn
+                                   && !root.wakeOn && !root.pttOn
 
-  // The two hands-free modes share the microphone, so they are one choice.
+  // The three hands-free modes share the microphone, so they are one choice.
   function setListening(mode) {
     root.patch({
-      "listen": { "always": mode === "always" },
+      "listen": { "always": mode === "always", "ptt": mode === "ptt" },
       "wakeword": { "enabled": mode === "wake" }
     })
   }
@@ -1820,7 +1821,7 @@ Item {
           spacing: 6
           Btn {
             label: "off"
-            active: !root.wakeOn && !root.alwaysOn
+            active: !root.wakeOn && !root.alwaysOn && !root.pttOn
             onClicked: root.setListening("off")
           }
           Btn {
@@ -1833,6 +1834,11 @@ Item {
             active: root.alwaysOn
             onClicked: root.setListening("always")
           }
+          Btn {
+            label: "push to talk"
+            active: root.pttOn
+            onClicked: root.setListening("ptt")
+          }
         }
         Text {
           width: parent.width
@@ -1842,9 +1848,11 @@ Item {
           text: {
             if (root.wakeOn)
               return "The microphone is opened only to hear the phrase; a detected phrase runs the normal voxtype transcription. While the ear cannot run (no model, a worker restarting) Always listen covers for it."
+            if (root.pttOn)
+              return "Hold F8 to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. F8 is bound in Hyprland while this mode is on."
             if (root.alwaysOn)
               return "The microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
-            return "Off: the microphone is closed while the character is idle. Both hands-free modes listen to the same microphone, so picking one replaces the other."
+            return "Off: the microphone is closed while the character is idle. All three hands-free modes listen to the same microphone, so picking one replaces the other."
           }
         }
         Column {

@@ -79,7 +79,16 @@ DEFAULTS = {
     # file written before the wizard existed counts as onboarded.
     "onboarded": False,
     "start_hidden": False,  # show Omi when the shell starts; true = hide
-    "listen": {"seconds": 4.0, "language": "", "source": "", "always": False},
+    # `ptt` is the fourth hands-free mode: hold F8, record through Omi's ear,
+    # release to ask. It shares the microphone with `always` and `wakeword`,
+    # so the settings card treats the three as one choice.
+    "listen": {
+        "seconds": 4.0,
+        "language": "",
+        "source": "",
+        "always": False,
+        "ptt": False,
+    },
     "muted": {"listen": False, "voice": False},
     # Whether the agent's reply is voiced when a TTS provider is on and the
     # voice is not muted. The bubble always shows the reply.

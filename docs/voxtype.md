@@ -93,13 +93,15 @@ clear `RuntimeError` — the caller reports it, it is not swallowed.
 - Any STT model choice, language bias, or hotword config. Those are voxtype's
   settings; `voxtype-ctl` owns them. The only thing we pin is the `language`
   the user picked for Omi, and only for the duration of our own `transcribe`
-  call (the per-call `-c` file above) — we never write the user's config, and
-  we never change their model. One caveat to surface, not fix here: the
-  built-in default model `base.en` is English-only, so a non-English
-  `language` is only as good as the model the user chose; multilingual
-  hearing wants a multilingual model in the user's own voxtype config. The
+  call (the per-call `-c` file above) — we never write the user's config. The
+  per-call copy may point at the multilingual sibling of an installed `.en`
+  model (see Transcription), but the user's own model is untouched. The
   settings card's voxtype button just launches the machine's own voxtype
   config app.
+- **Push to talk** is Omi's own key (F8), not voxtype's: the plugin installs a
+  runtime Hyprland press/release binding, records through `ear.py`, and
+  sends the phrase as a chat turn. voxtype's own dictation keys and config
+  are never bound, written, or started by it.
 - Its background-job path (`--background`) exists so the transcription never
   blocks; we do not use it — the daemon's worker threads already keep the
   socket responsive.

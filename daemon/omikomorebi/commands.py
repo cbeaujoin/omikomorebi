@@ -44,6 +44,18 @@ def _listen(daemon, message: dict) -> dict:
     return daemon.listen(max(0.0, seconds))
 
 
+def _ptt(daemon, message: dict) -> dict:
+    """The held-key mode: start is key-down, stop is key-up."""
+    action = str(message.get("action") or "status")
+    if action == "start":
+        return daemon.ptt.start()
+    if action == "stop":
+        return daemon.ptt.stop()
+    if action == "status":
+        return {"ok": True, "ptt": daemon.ptt.status()}
+    return {"ok": False, "error": f"unknown ptt action {action!r}"}
+
+
 def _say(daemon, message: dict) -> dict:
     text = str(message.get("text") or "")[:schema.MAX_BUBBLE]
     daemon.set_bubble(text)
@@ -419,6 +431,7 @@ def _ping(daemon, message: dict) -> dict:
 _VERBS = {
     "ask": _ask,
     "listen": _listen,
+    "ptt": _ptt,
     "say": _say,
     "config": _config,
     "config set": _config_set,

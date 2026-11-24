@@ -43,7 +43,7 @@ var entries = [
   { section: "voice", anchor: "sec-reply-language", label: "Reply language",
     keywords: "reply language answer speak french english translation" },
   { section: "voice", anchor: "sec-listening", label: "Hands-free listening",
-    keywords: "always listen microphone continuous wake word hands free ghostmi alexa openwakeword armed threshold silence model ear" },
+    keywords: "always listen microphone continuous wake word hands free ghostmi alexa openwakeword armed threshold silence model ear push to talk ptt hold key hotkey F8" },
   { section: "voice", anchor: "sec-voice", label: "Voice output",
     keywords: "voice output tts speak out loud piper model onnx kokoro engine" },
   { section: "voice", anchor: "sec-kokoro", label: "Kokoro voice and speed",

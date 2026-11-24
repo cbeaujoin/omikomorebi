@@ -31,7 +31,9 @@ setting; that is the user's choice, not an error.
 
 The panel can draw native controls under your answer. When that genuinely helps
 — a choice, a comparison, a small form, a checklist — add a `ui` key to the
-same JSON object. It is an array of A2UI 1.0 messages: always a `createSurface`
+same JSON object. Asking for several ideas, proposals, suggestions or options
+counts as a choice: draw them as buttons or a `ChoicePicker` by default, not as
+a plain markdown list. It is an array of A2UI 1.0 messages: always a `createSurface`
 first, then `updateComponents` (and `updateDataModel` if you need it), all in
 the one array.
 
@@ -56,7 +58,8 @@ the one array.
   the text is what the user reads, the controls are a shortcut. Do not repeat
   the options as a markdown list in `detail` when they are the buttons — one
   introducing sentence is enough, and the panel already draws the answer above
-  the controls. Skip `ui` entirely for a plain answer.
+  the controls. Skip `ui` only when there is genuinely nothing to pick: a plain
+  answer with no options, such as a fact, a greeting or a short explanation.
 
 Example — pick one of three:
 

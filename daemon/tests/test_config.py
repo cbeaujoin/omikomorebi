@@ -30,6 +30,7 @@ def test_defaults_when_no_file(sandbox):
         "language": "",
         "source": "",
         "always": False,
+        "ptt": False,
     }
     assert settings["muted"] == {"listen": False, "voice": False}
     # The display layers, named as in the spec.

@@ -13,6 +13,7 @@
     omikomorebi-ctl tts [off|piper|kokoro|status|test]  (the voice provider)
     omikomorebi-ctl voice doctor            (engines, assets, workers)
     omikomorebi-ctl wake [on|off|status|test|stop]   (the hands-free wake word)
+    omikomorebi-ctl ptt [start|stop|status]   (hold-to-talk key, key-up sends)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
@@ -89,6 +90,12 @@ def show(reply: dict) -> int:
         muted = reply["muted"]
         print("muted — listening: " + ("on" if muted.get("listen") else "off") +
               ", voice: " + ("on" if muted.get("voice") else "off"))
+    elif "recording" in reply:
+        print("recording: " + ("yes" if reply["recording"] else "no"))
+    elif "ptt" in reply:
+        info = reply["ptt"]
+        print("push to talk: " + ("on" if info.get("enabled") else "off")
+              + ", key " + str(info.get("key")))
     elif "size" in reply:
         print("size: " + str(reply["size"]))
     elif "x" in reply and "y" in reply:
@@ -271,6 +278,11 @@ def main(argv: list[str]) -> int:
         if available:
             print("  models: " + ", ".join(available))
         return 0
+    if cmd == "ptt":
+        action = (rest[0] if rest else "status").strip()
+        if action not in ("start", "stop", "status"):
+            raise SystemExit("usage: omikomorebi-ctl ptt [start|stop|status]")
+        return show(call({"cmd": "ptt", "action": action}))
     if cmd == "voice":
         action = (rest[0] if rest else "doctor").strip()
         if action != "doctor":

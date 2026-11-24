@@ -36,7 +36,7 @@ from .chat import agentchat, policy
 from .chat.brain import Brain
 from .desktop import activity, hyprland, placement, roaming
 from .state import write
-from .voice import ear, speak
+from .voice import ear, ptt, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
 from .voice.providers import kokoro
 from .voice.wake import Wake
@@ -105,6 +105,12 @@ class Daemon:
         self.media = "none"
         self.vanish = False
         self._always_busy = False
+        # Who owns a capture/ask turn ("wake", "always", "ptt"). The wake ear
+        # disarms on every tick while it is off, and its cleanup must not end
+        # a turn another owner is holding.
+        self._turn_owner: str | None = None
+        self._turn_lock = threading.Lock()
+        self.ptt = ptt.PushToTalk(self)
         # Mutes: the config's `muted` booleans are the baseline (the user's
         # standing intent); holders add on top — sleep closes the ears and
         # the mouth, media holds whatever its settings ask for. Release
@@ -134,12 +140,15 @@ class Daemon:
         # freshly enabled one must be in place before the first chat turn).
         self._apply_policy(config.config())
         self._apply_skills(config.config())
+        if hyprland.available():
+            self.ptt.tick(force=True)
         # The mood rotation is not tied to Hyprland: it runs even when there
         # is no desktop to read. The desktop clock only needs a compositor.
         self._spawn(lambda: loops.activity_loop(self), "activity")
         if hyprland.available():
             self._spawn(lambda: loops.gaze_loop(self), "gaze")
             self._spawn(lambda: loops.desktop_loop(self), "desktop")
+            self._spawn(lambda: loops.ptt_loop(self), "ptt-key")
         self._spawn(lambda: loops.media_loop(self), "media")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
         self._spawn(lambda: loops.wake_loop(self), "wake")
@@ -172,6 +181,9 @@ class Daemon:
                     pass
             kokoro.shutdown()
             self.wake.shutdown()
+            # The key is Hyprland's, not a config file: a stopped daemon must
+            # not leave F8 running ctl commands into a dead socket.
+            self.ptt.shutdown()
             if self.state_path:
                 try:
                     write(self.state_path, "offline")
@@ -314,6 +326,8 @@ class Daemon:
         self.push("motionon " + ("1" if settings.get("motion_on", True) else "0"))
         self.push("always " + ("1" if (settings.get("listen") or {}).get("always") else "0"))
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
+        # The key lives in Hyprland, not in a user config: apply the new mode now.
+        self.ptt.tick(force=True)
         # A provider switch away from Kokoro reaps its worker: the engine's
         # RAM belongs to the engine that is actually selected.
         if str(settings.get("tts") or "off") != kokoro.id:
@@ -439,31 +453,47 @@ class Daemon:
             and not self.ear_panel_open()
         )
 
+    def hold_turn(self, owner: str) -> bool:
+        """Take the one-capture/one-ask slot, or say it is taken."""
+        with self._turn_lock:
+            if self._always_busy:
+                return False
+            self._turn_owner = owner
+            self._always_busy = True
+            return True
+
+    def release_turn(self, owner: str) -> None:
+        """Release the slot only if this owner still holds it."""
+        with self._turn_lock:
+            if self._turn_owner != owner:
+                return
+            self._turn_owner = None
+            self._always_busy = False
+
     def begin_wake_turn(self) -> bool:
         """The ear heard its name: show it, and hold the turn slot."""
-        if self._always_busy:
-            return False
         if not self.wake_allowed():
             return False
         if self.state not in ("idle", "error", "listening"):
             return False
-        self._always_busy = True
+        if not self.hold_turn("wake"):
+            return False
         self.set_state("listening")
         return True
 
     def end_wake_turn(self) -> None:
-        """No command after all (or the ear gave up): free the slot.
+        """No command after all (or the ear gave up): free the wake's slot.
 
         Only a turn the wake itself began may be ended here. A manual listen
-        (the settings' hearing check, the chat's microphone, a ctl `listen`)
-        also puts the daemon in `listening`, and the wake supervisor ticks
-        twice a second even while the ear is off — so without this guard it
-        cleared that state about 300 ms in, and the record control on screen
-        flashed instead of showing the whole capture.
+        or a push-to-talk capture also puts the daemon in `listening`, and the
+        wake supervisor ticks twice a second even while its ear is off — so
+        without the ownership check it cleared that state within half a
+        second, and the record control on screen flashed instead of showing
+        the whole capture.
         """
-        if not self._always_busy:
+        if self._turn_owner != "wake":
             return
-        self._always_busy = False
+        self.release_turn("wake")
         if self.state == "listening":
             self.set_state("idle")
 
@@ -524,7 +554,7 @@ class Daemon:
                 return {"ok": True, "heard": ""}
             return self.ask(text)
         finally:
-            self._always_busy = False
+            self.release_turn("wake")
 
     def movement_allowed(self) -> bool:
         """Idle, no bubble, no panel: the roaming policy's gate."""
