@@ -265,6 +265,41 @@ def test_shutdown_takes_back_a_key_it_installed(daemon, monkeypatch):
     assert calls == ["F8"]
 
 
+def test_key_and_modifiers_split_the_way_hyprland_matches_them():
+    assert hotkey.split_key("F8") == ("F8", 0)
+    assert hotkey.split_key("ALT + F8") == ("F8", 8)
+    assert hotkey.split_key("SUPER + SHIFT + mouse:275") == ("mouse:275", 65)
+    assert hotkey.split_key("mouse:272") == ("mouse:272", 0)
+    assert hotkey.split_key("  ") == ("", 0)
+    assert hotkey.is_mouse("ALT + mouse:272") is True
+    assert hotkey.is_mouse("F8") is False
+
+
+def test_a_mouse_press_does_not_swallow_the_click():
+    # A keyboard key may be consumed (F8 has nothing else to do); a mouse
+    # button must reach the window under the pointer, or a bare mouse:272
+    # would break every left click on the desktop.
+    assert hotkey.script("/bin/ctl", "F8").count("non_consuming=true") == 1
+    assert hotkey.script("/bin/ctl", "mouse:275").count("non_consuming=true") == 2
+
+
+def test_a_foreign_bind_with_other_modifiers_leaves_the_key_alone(monkeypatch):
+    foreign = [{"key": "mouse:272", "modmask": "64", "description": "Move window"}]
+    monkeypatch.setattr(hotkey, "_binds", lambda: foreign)
+    assert hotkey.occupied("SUPER + mouse:272") is True
+    assert hotkey.occupied("mouse:272") is False
+
+
+def test_our_halves_count_only_for_the_same_modifiers(monkeypatch):
+    ours = [
+        {"key": "F8", "modmask": "8", "description": hotkey.PRESS_DESC},
+        {"key": "F8", "modmask": "8", "description": hotkey.RELEASE_DESC},
+    ]
+    monkeypatch.setattr(hotkey, "_binds", lambda: ours)
+    assert hotkey.installed("ALT + F8") is True
+    assert hotkey.installed("F8") is False
+
+
 def test_the_key_is_bound_for_press_and_release():
     text = hotkey.script("/opt/my plugin/omikomorebi-ctl", "F8")
     assert hotkey.PRESS_DESC in text and hotkey.RELEASE_DESC in text

@@ -45,7 +45,7 @@ var entries = [
   { section: "voice", anchor: "sec-listening", label: "Hands-free listening",
     keywords: "always listen microphone continuous wake word hands free ghostmi alexa openwakeword armed threshold silence model ear push to talk ptt hold hotkey" },
   { section: "voice", anchor: "sec-ptt-key", label: "Push-to-talk key",
-    keywords: "push to talk ptt key hotkey shortcut bind hold shortcut F8 ALT SUPER chord rebind" },
+    keywords: "push to talk ptt key hotkey shortcut bind hold F8 ALT SUPER chord rebind mouse button side click capture" },
   { section: "voice", anchor: "sec-voice", label: "Voice output",
     keywords: "voice output tts speak out loud piper model onnx kokoro engine" },
   { section: "voice", anchor: "sec-kokoro", label: "Kokoro voice and speed",

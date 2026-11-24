@@ -166,6 +166,7 @@ Item {
   property string version: ""
   property string author: ""
   function show(name) {
+    root.cancelKeyCapture()
     root.section = String(name || "look")
     root.query = ""
     searchField.text = ""
@@ -174,9 +175,11 @@ Item {
   }
 
   onSectionChanged: {
+    root.cancelKeyCapture()
     if (root.section === "behavior") root.refreshService()
     if (root.section === "agent") root.refreshSkills()
   }
+  onPttOnChanged: if (!root.pttOn) root.cancelKeyCapture()
   onSkillsChanged: root.skillsBusy = false
 
   function refreshSkills() {
@@ -342,6 +345,157 @@ Item {
   function pttKey() {
     var key = String(root.cfg("listen.ptt_key", "F8")).trim()
     return key === "" ? "F8" : key
+  }
+
+  // The push-to-talk key is captured, not typed: while `capturingKey` is on,
+  // the card dims and the next real chord — a key or a mouse button — is
+  // written back in Hyprland's syntax. Modifier-only presses just wait for
+  // the rest of the chord.
+  property bool capturingKey: false
+
+  function beginKeyCapture() {
+    root.capturingKey = true
+    keyField.forceActiveFocus()
+  }
+
+  function endKeyCapture() {
+    root.capturingKey = false
+  }
+
+  function setPttKey(chord) {
+    if (chord !== String(root.cfg("listen.ptt_key", "F8")))
+      root.patch(root.nested("listen.ptt_key", chord))
+  }
+
+  // The chord as it reads on screen: a raw "mouse:275" means nothing to a
+  // person, and the field shows the setting the daemon actually bound.
+  function pttKeyLabel() {
+    var pieces = String(root.pttKey()).split(/\s*\+\s*/)
+    var last = pieces[pieces.length - 1]
+    var names = {
+      "mouse:272": "left click",
+      "mouse:273": "right click",
+      "mouse:274": "middle click",
+      "mouse:275": "side button",
+      "mouse:276": "extra button",
+      "mouse:277": "forward button",
+      "mouse:278": "back button"
+    }
+    var name = names[last.toLowerCase()]
+    if (name) pieces[pieces.length - 1] = name
+    else if (last.toLowerCase().indexOf("mouse:") === 0)
+      pieces[pieces.length - 1] = "mouse button " + last.slice(6)
+    return pieces.join(" + ")
+  }
+
+  // A Qt key event as an xkb keysym name Hyprland understands. Printable
+  // characters keep their keysym ("a", "1"); punctuation gets the name xkb
+  // uses ("plus", "slash"); the special keys are spelled out.
+  function keyCaptureName(event) {
+    switch (event.key) {
+      case Qt.Key_Escape: return "Escape"
+      case Qt.Key_Tab: return "Tab"
+      case Qt.Key_Backtab: return "ISO_Left_Tab"
+      case Qt.Key_Backspace: return "BackSpace"
+      case Qt.Key_Return:
+      case Qt.Key_Enter: return "Return"
+      case Qt.Key_Insert: return "Insert"
+      case Qt.Key_Delete: return "Delete"
+      case Qt.Key_Home: return "Home"
+      case Qt.Key_End: return "End"
+      case Qt.Key_PageUp: return "Prior"
+      case Qt.Key_PageDown: return "Next"
+      case Qt.Key_Left: return "left"
+      case Qt.Key_Right: return "right"
+      case Qt.Key_Up: return "up"
+      case Qt.Key_Down: return "down"
+      case Qt.Key_Print: return "Print"
+      case Qt.Key_Menu: return "Menu"
+      case Qt.Key_CapsLock: return "Caps_Lock"
+      case Qt.Key_NumLock: return "Num_Lock"
+      case Qt.Key_ScrollLock: return "Scroll_Lock"
+      case Qt.Key_Pause: return "Pause"
+      case Qt.Key_VolumeUp: return "XF86AudioRaiseVolume"
+      case Qt.Key_VolumeDown: return "XF86AudioLowerVolume"
+      case Qt.Key_VolumeMute: return "XF86AudioMute"
+      case Qt.Key_MediaPlay: return "XF86AudioPlay"
+      case Qt.Key_MediaPause: return "XF86AudioPause"
+      case Qt.Key_MediaStop: return "XF86AudioStop"
+      case Qt.Key_MediaNext: return "XF86AudioNext"
+      case Qt.Key_MediaPrevious: return "XF86AudioPrev"
+      case Qt.Key_MonBrightnessUp: return "XF86MonBrightnessUp"
+      case Qt.Key_MonBrightnessDown: return "XF86MonBrightnessDown"
+    }
+    if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35)
+      return "F" + (event.key - Qt.Key_F1 + 1)
+    // A modifier alone changes the chord; wait for the real key.
+    if (event.key === Qt.Key_Shift || event.key === Qt.Key_Control
+        || event.key === Qt.Key_Alt || event.key === Qt.Key_Meta
+        || event.key === Qt.Key_AltGr || event.key === Qt.Key_Super_L
+        || event.key === Qt.Key_Super_R || event.key === Qt.Key_Hyper_L)
+      return ""
+    var text = String(event.text || "")
+    if (text.length === 1) {
+      var ch = text.toLowerCase()
+      var names = {
+        " ": "space", "-": "minus", "=": "equal", "+": "plus",
+        "/": "slash", ",": "comma", ".": "period", ";": "semicolon",
+        "'": "apostrophe", "[": "bracketleft", "]": "bracketright",
+        "\\": "backslash", "`": "grave", "~": "asciitilde",
+        "!": "exclam", "@": "at", "#": "numbersign", "$": "dollar",
+        "%": "percent", "^": "asciicircum", "&": "ampersand",
+        "*": "asterisk", "(": "parenleft", ")": "parenright",
+        "_": "underscore", "{": "braceleft", "}": "braceright",
+        "|": "bar", ":": "colon", "\"": "quotedbl",
+        "<": "less", ">": "greater", "?": "question"
+      }
+      return names[ch] || ch
+    }
+    return ""
+  }
+
+  function chordModifiers(modifiers) {
+    var mods = []
+    if (modifiers & Qt.MetaModifier) mods.push("SUPER")
+    if (modifiers & Qt.ControlModifier) mods.push("CTRL")
+    if (modifiers & Qt.AltModifier) mods.push("ALT")
+    if (modifiers & Qt.ShiftModifier) mods.push("SHIFT")
+    return mods
+  }
+
+  function keyCaptureChord(event) {
+    var name = root.keyCaptureName(event)
+    if (name === "") return ""
+    var mods = root.chordModifiers(event.modifiers)
+    mods.push(name)
+    return mods.join(" + ")
+  }
+
+  // A mouse button as Hyprland spells it. Qt (on Wayland) hands out its own
+  // button flags, and QtWayland maps evdev 0x113 upward straight onto
+  // BackButton (8), ForwardButton (16), TaskButton (32)… so 272+n follows.
+  function mouseCaptureName(button) {
+    var qt = Number(button)
+    if (qt === 1) return "mouse:272"   // Qt.LeftButton
+    if (qt === 2) return "mouse:273"   // Qt.RightButton
+    if (qt === 4) return "mouse:274"   // Qt.MiddleButton
+    if (qt >= 8 && qt <= 0x04000000 && (qt & (qt - 1)) === 0) {
+      var step = Math.round(Math.log2(qt)) - 3
+      if (step >= 0 && step <= 17) return "mouse:" + (275 + step)
+    }
+    return ""
+  }
+
+  function mouseCaptureChord(button, modifiers) {
+    var name = root.mouseCaptureName(button)
+    if (name === "") return ""
+    var mods = root.chordModifiers(modifiers)
+    mods.push(name)
+    return mods.join(" + ")
+  }
+
+  function cancelKeyCapture() {
+    if (root.capturingKey) root.endKeyCapture()
   }
 
   function hearingLanguages() {
@@ -1865,7 +2019,7 @@ Item {
             if (root.wakeOn)
               return "The microphone is opened only to hear the phrase; a detected phrase runs the normal voxtype transcription. While the ear cannot run (no model, a worker restarting) Always listen covers for it."
             if (root.pttOn)
-              return "Hold " + root.pttKey() + " to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. The key is bound in Hyprland only while this mode is on."
+              return "Hold " + root.pttKeyLabel() + " to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. The key is bound in Hyprland only while this mode is on."
             if (root.alwaysOn)
               return "The microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
             return "Off: the microphone is closed while the character is idle. All three hands-free modes listen to the same microphone, so picking one replaces the other."
@@ -1877,22 +2031,54 @@ Item {
           width: parent.width
           visible: root.pttOn
         }
-        Field {
+        Row {
           width: parent.width
           visible: root.pttOn
-          text: root.pttKey()
-          placeholderText: "F8"
-          onEditingFinished: {
-            var key = text.replace(/\s+/g, " ").trim()
-            if (key === "") {
-              // Clearing the field returns to the default rather than leaving
-              // the mode with no key at all.
-              text = root.pttKey()
-              return
+          spacing: 6
+
+          Field {
+            id: keyField
+            width: parent.width - captureBtn.width - parent.spacing
+            readOnly: true
+            // Bound, never assigned: the daemon may canonicalise what it binds
+            // (or refuse a taken one), and the field must show that truth.
+            text: root.pttKeyLabel()
+            placeholderText: "F8"
+            // The field is read-only: a click starts listening for the chord
+            // instead of inviting the Hyprland syntax to be typed by hand.
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              enabled: !root.capturingKey
+              onClicked: root.beginKeyCapture()
             }
-            text = key
-            if (key !== String(root.cfg("listen.ptt_key", "F8")))
-              root.patch(root.nested("listen.ptt_key", key))
+            Keys.onPressed: function (event) {
+              if (!root.capturingKey) return
+              // Escape backs out without closing the settings panel: the key
+              // handler accepts it before the shell sees it.
+              if (event.key === Qt.Key_Escape) {
+                root.endKeyCapture()
+                event.accepted = true
+                return
+              }
+              if (event.isAutoRepeat) {
+                event.accepted = true
+                return
+              }
+              var chord = root.keyCaptureChord(event)
+              if (chord !== "") {
+                root.capturingKey = false
+                root.setPttKey(chord)
+              }
+              // Modifiers alone are part of the chord: swallow them all so a
+              // stray SUPER press cannot reach a compositor binding.
+              event.accepted = true
+            }
+          }
+          Btn {
+            id: captureBtn
+            label: "record"
+            onClicked: root.beginKeyCapture()
           }
         }
         Text {
@@ -1901,7 +2087,7 @@ Item {
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Hyprland key syntax: F8, ALT + F8, SUPER + space. F9 and Right Alt stay the system's dictation keys."
+          text: "Press “record”, then press the key or mouse button you want to hold (F8, ALT + F8, side button). F9 and Right Alt stay the system's dictation keys."
         }
         Text {
           width: parent.width
@@ -1910,7 +2096,7 @@ Item {
           wrapMode: Text.WordWrap
           color: root.accent
           font.pixelSize: 10
-          text: "Another binding already owns " + String(root.ptt.key || root.pttKey())
+          text: "Another binding already owns " + String(root.ptt.key || root.pttKeyLabel())
                 + ", so Omi left it alone. Pick a free key."
         }
         Column {
@@ -2618,5 +2804,69 @@ Item {
       root.patch(root.nested("ink", hex))
     }
     onCancelled: root.pickerOpen = false
+  }
+
+  // While a chord is captured the card dims and every press belongs to the
+  // capture — that is the only way a mouse button can be recorded, since a
+  // button's press would otherwise land on whatever control is under it. The
+  // dimming hides the "record" row, so it carries its own cancel link;
+  // Escape does the same. The keyboard still goes to keyField, which keeps
+  // the focus: a mouse press does not move focus in Qt Quick.
+  Rectangle {
+    id: keyCaptureVeil
+    anchors.fill: parent
+    z: 200
+    visible: root.capturingKey
+    color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.93)
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.AllButtons
+      cursorShape: Qt.CrossCursor
+      onPressed: function (mouse) {
+        var chord = root.mouseCaptureChord(mouse.button, mouse.modifiers)
+        if (chord === "") return
+        root.capturingKey = false
+        root.setPttKey(chord)
+      }
+    }
+
+    Column {
+      anchors.centerIn: parent
+      width: parent.width - 80
+      spacing: 6
+
+      Text {
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "Press the key or mouse button to hold"
+      }
+      Text {
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
+        font.pixelSize: 10
+        text: "Hold a modifier too if the chord needs one. A click on a side button is the easiest mouse choice."
+      }
+    }
+
+    Text {
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: 48
+      text: "cancel"
+      color: root.accent
+      font.pixelSize: 11
+      MouseArea {
+        anchors.fill: parent
+        anchors.margins: -8
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.endKeyCapture()
+      }
+    }
   }
 }

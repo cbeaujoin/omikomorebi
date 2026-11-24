@@ -3,6 +3,32 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.30.0 — 2026-11-24
+
+The push-to-talk chord is captured by pressing it, mouse buttons included.
+
+- Settings → Voice → **Push-to-talk key** is no longer a text field: press
+  **record**, then the key or mouse button itself. The card dims to a capture
+  veil; the chord is written in Hyprland's syntax for you. Modifier-only
+  presses wait for the rest of the chord, Escape (or the veil's **cancel**)
+  backs out, and leaving the section, switching the mode off or reopening the
+  card ends a capture that was left running.
+- Mouse buttons are first-class: **left, right, middle, side, extra, forward
+  and back** become `mouse:272`…`mouse:278` (Qt's button flags map straight
+  onto the evdev codes on Wayland). The field shows them as words — “ALT +
+  side button” — while the config keeps Hyprland's name.
+- A mouse button's **press** bind is non-consuming, so a click still reaches
+  the window under the pointer (a bare `mouse:272` that swallowed every left
+  click would break the desktop); a keyboard key keeps its consuming press.
+- `hotkey` now matches a bind on its key *and* modifier mask, the way
+  Hyprland does: Omarchy's `SUPER + mouse:272` window drag does not own a bare
+  `mouse:272`, and a foreign `SUPER + F8` does not reserve F8 itself.
+- The field is bound to the config rather than assigned, so it shows what the
+  daemon actually bound — including a refusal — instead of the guess.
+
+Tests: 489 (+4: key/mask split, the mouse press's non-consuming opts, a
+foreign bind under other modifiers, and our halves under a mask).
+
 ## 0.29.2 — 2026-11-24
 
 Hands-free modes are two buttons per line.

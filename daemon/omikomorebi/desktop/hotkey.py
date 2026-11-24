@@ -34,6 +34,40 @@ def clean(key) -> str:
     return " ".join(str(key or "").split())[:64]
 
 
+# Hyprland matches a bind on its key *and* its modifier mask (reported
+# separately as ``key``/``modmask``), so "F8" and a foreign "SUPER + F8" are
+# different binds — as are the desktop's SUPER+drag on mouse:272 and our bare
+# mouse:272. These are Hyprland's mask bits.
+_MODIFIERS = {
+    "SHIFT": 1,
+    "CAPS": 2,
+    "CTRL": 4,
+    "CONTROL": 4,
+    "ALT": 8,
+    "MOD1": 8,
+    "MOD2": 16,
+    "MOD3": 32,
+    "SUPER": 64,
+    "MOD4": 64,
+    "MOD5": 128,
+}
+
+
+def split_key(key) -> tuple[str, int]:
+    """Split "ALT + F8" into ("F8", 8); "mouse:272" into ("mouse:272", 0)."""
+    pieces = [piece.strip() for piece in clean(key).split("+") if piece.strip()]
+    if not pieces:
+        return "", 0
+    mask = 0
+    for piece in pieces[:-1]:
+        mask |= _MODIFIERS.get(piece.upper(), 0)
+    return pieces[-1], mask
+
+
+def is_mouse(key) -> bool:
+    return split_key(key)[0].lower().startswith("mouse:")
+
+
 def _eval(code: str) -> bool:
     try:
         result = subprocess.run(
@@ -78,17 +112,26 @@ def ctl_path() -> str:
 
 
 def script(ctl: str, key: str) -> str:
-    """The Lua installed in Hyprland; both halves run one ctl command."""
+    """The Lua installed in Hyprland; both halves run one ctl command.
+
+    A mouse button owns other work: a consuming ``mouse:272`` press would keep
+    every left click from reaching the window under the pointer, so the press
+    half of a button bind is non-consuming too (a keyboard key is not: F8 has
+    nothing else to do).
+    """
     start = json.dumps(f"{shlex.quote(ctl)} ptt start")
     stop = json.dumps(f"{shlex.quote(ctl)} ptt stop")
     press = json.dumps(PRESS_DESC)
     release = json.dumps(RELEASE_DESC)
     bound = json.dumps(clean(key))
+    press_opts = "{desc=" + press + "}"
+    if is_mouse(key):
+        press_opts = "{desc=" + press + ", non_consuming=true}"
     return (
         "omikomorebi_ptt_held = false; "
         f"hl.unbind({bound}); "
         f"hl.bind({bound}, function() omikomorebi_ptt_held = true; "
-        f"hl.exec_cmd({start}) end, {{desc={press}}}); "
+        f"hl.exec_cmd({start}) end, {press_opts}); "
         f"hl.bind({bound}, function() if omikomorebi_ptt_held then "
         f"omikomorebi_ptt_held = false; hl.exec_cmd({stop}) end end, "
         "{desc=" + release + ", release=true, transparent=true, "
@@ -101,8 +144,19 @@ def _ours(block: dict[str, str]) -> bool:
 
 
 def _on_key(block: dict[str, str], key: str) -> bool:
-    # Hyprland may canonicalise the spelling ("f8" → "F8"), so compare loosely.
-    return block.get("key", "").lower() == clean(key).lower()
+    """The same key *and* the same modifiers.
+
+    Hyprland may canonicalise the spelling ("f8" → "F8"), so compare loosely.
+    The modifier mask matters: Omarchy binds SUPER+mouse:272 to window
+    dragging, which must not stop a bare mouse:272 from being ours.
+    """
+    name, mask = split_key(key)
+    if block.get("key", "").lower() != name.lower():
+        return False
+    try:
+        return int(block.get("modmask", "0")) == mask
+    except ValueError:
+        return False
 
 
 def installed(key: str) -> bool:
