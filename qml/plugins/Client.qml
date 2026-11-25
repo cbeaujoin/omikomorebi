@@ -76,6 +76,10 @@ Item {
   // voxtype's own whisper model: the hearing language can only work if that
   // model is multilingual (a `.en` one is English-only).
   property var voxtype: ({})
+  // Whether voxtype's binary exists: the cards offer Omarchy's dictation
+  // installer while it is missing, and the language picker says why it
+  // cannot transcribe a non-English phrase yet.
+  property bool voxtypeInstalled: false
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
@@ -312,6 +316,8 @@ Item {
             root.settings = reply.config
             if (reply.config.ink) root.ink = String(reply.config.ink)
             root.voxtype = reply.voxtype || ({})
+            if (reply.voxtype_installed !== undefined)
+              root.voxtypeInstalled = reply.voxtype_installed === true
             if (reply.config.avatar) root.avatar = String(reply.config.avatar)
           }
           if (reply.agents) root.agents = reply.agents

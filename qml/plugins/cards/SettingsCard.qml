@@ -33,6 +33,7 @@ Item {
   // The push-to-talk key's live state: {enabled, key, bound}.
   property var ptt: ({})
   property bool piperInstalled: false
+  property bool voxtypeInstalled: false
   // Kokoro is a worker + downloaded assets: the reply says whether the
   // provisioner has run, which voices it recorded, and what is missing.
   property var kokoroVoices: []
@@ -62,7 +63,6 @@ Item {
   // The live box size from the overlay: the wheel and the right-drag change it
   // outside this card, and the slider follows until the user grabs it.
   property int liveSize: 240
-  property int pendingSize: 240
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
@@ -83,6 +83,8 @@ Item {
   signal skillsUnlinkRequested(string id)
   signal skillsInstallRequested()
   signal voxtypeConfig()
+  signal installVoxtype()
+  signal installPiper()
   signal demoMotion()
   signal playAnimation(string id, int times)
   signal stopPlayback()
@@ -227,33 +229,30 @@ Item {
     onTriggered: root.scrollToAnchor(root.pendingAnchor)
   }
 
-  // One command per drag frame is wasteful; 30 ms still feels live.
-  Timer {
-    id: sizeTimer
-    interval: 30
-    onTriggered: root.sizeRequested(root.pendingSize)
+  function findAnchor(item, anchor) {
+    if (!item) return null
+    if (item.objectName === anchor) return item
+    var kids = item.children || []
+    for (var i = 0; i < kids.length; i++) {
+      var hit = root.findAnchor(kids[i], anchor)
+      if (hit) return hit
+    }
+    return null
   }
-
-  function requestSize(value) {
-    root.pendingSize = Math.round(value)
-    sizeTimer.restart()
-  }
-
-  onLiveSizeChanged: if (!sizeSlider.pressed) sizeSlider.value = root.liveSize
 
   function scrollToAnchor(anchor) {
     if (anchor === "") return
     for (var i = 0; i < contentColumn.children.length; i++) {
       var page = contentColumn.children[i]
-      if (!page || !page.visible || !page.children) continue
-      for (var j = 0; j < page.children.length; j++) {
-        var item = page.children[j]
-        if (item && item.objectName === anchor) {
-          var most = Math.max(0, contentScroll.contentHeight - contentScroll.height)
-          contentScroll.contentY = Math.max(0, Math.min(most, item.y - 4))
-          return
-        }
-      }
+      if (!page || !page.visible) continue
+      // Shared rows own their own section labels now, so the anchor can be a
+      // grandchild of the page.
+      var item = root.findAnchor(page, anchor)
+      if (!item) continue
+      var most = Math.max(0, contentScroll.contentHeight - contentScroll.height)
+      var y = item.mapToItem(contentColumn, 0, 0).y
+      contentScroll.contentY = Math.max(0, Math.min(most, y - 4))
+      return
     }
   }
 
@@ -734,351 +733,6 @@ Item {
     return out
   }
 
-  component Btn: Rectangle {
-    id: btn
-    property string label: ""
-    property bool active: false
-    signal clicked()
-    height: root.buttonHeight
-    width: Math.max(44, labelText.implicitWidth + 20)
-    radius: 6
-    opacity: enabled ? 1 : 0.38
-    color: btn.active ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
-                      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-    border.width: 1
-    border.color: btn.active ? root.accent : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-
-    Text {
-      id: labelText
-      anchors.centerIn: parent
-      text: btn.label
-      color: btn.active ? root.accent : root.foreground
-      font.pixelSize: 11
-    }
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: btn.clicked()
-    }
-  }
-
-  // A test action as one icon, the way a player does it: the classical play
-  // triangle at rest, a stop square while the thing it started is running.
-  // Drawn rather than glyphed, so the shape does not depend on the font that
-  // landed and stays crisp at the bar's pixel grid. The wake test, the voice
-  // sample and the hearing check all use it.
-  component PlayBtn: Rectangle {
-    id: play
-    property bool running: false
-    signal clicked()
-    height: root.buttonHeight
-    width: root.buttonHeight
-    radius: 6
-    opacity: enabled ? 1 : 0.38
-    color: play.running
-      ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
-      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-    border.width: 1
-    border.color: play.running
-      ? root.accent
-      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-
-    Canvas {
-      id: glyph
-      anchors.centerIn: parent
-      width: 14
-      height: 14
-      onPaint: {
-        var ctx = getContext("2d")
-        ctx.clearRect(0, 0, width, height)
-        ctx.fillStyle = play.running ? root.accent : root.foreground
-        if (play.running) {
-          ctx.fillRect(3, 3, 8, 8)
-        } else {
-          ctx.beginPath()
-          ctx.moveTo(4, 2)
-          ctx.lineTo(12, 7)
-          ctx.lineTo(4, 12)
-          ctx.closePath()
-          ctx.fill()
-        }
-      }
-      Connections {
-        target: play
-        function onRunningChanged() { glyph.requestPaint() }
-      }
-    }
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: play.clicked()
-    }
-  }
-
-  // The hearing check is a capture, not a playback: a record dot that turns
-  // into a stop square while the microphone is open, in the same red the chat
-  // card uses for recording. The voxtype button next to it is a microphone
-  // glyph and opens the voxtype app, so the two never read as the same thing.
-  component RecBtn: Rectangle {
-    id: rec
-    property bool recording: false
-    signal clicked()
-    height: root.buttonHeight
-    width: root.buttonHeight
-    radius: 6
-    opacity: enabled ? 1 : 0.38
-    color: rec.recording
-      ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
-      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-    border.width: 1
-    border.color: rec.recording
-      ? "#f7768e"
-      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-    Behavior on color { ColorAnimation { duration: 120 } }
-    Behavior on border.color { ColorAnimation { duration: 120 } }
-
-    Canvas {
-      id: recGlyph
-      anchors.centerIn: parent
-      width: 14
-      height: 14
-      onPaint: {
-        var ctx = getContext("2d")
-        ctx.clearRect(0, 0, width, height)
-        ctx.fillStyle = rec.recording ? "#f7768e" : root.foreground
-        if (rec.recording) {
-          ctx.fillRect(3, 3, 8, 8)
-        } else {
-          ctx.beginPath()
-          ctx.arc(7, 7, 4.5, 0, Math.PI * 2)
-          ctx.fill()
-        }
-      }
-      Connections {
-        target: rec
-        function onRecordingChanged() { recGlyph.requestPaint() }
-      }
-    }
-    // The mic is open: the same breathing ring the chat card's dictate button
-    // wears, so a glance says which window is capturing.
-    Rectangle {
-      anchors.fill: parent
-      radius: rec.radius
-      color: "transparent"
-      border.width: 2
-      border.color: "#f7768e"
-      visible: rec.recording
-      SequentialAnimation on opacity {
-        running: rec.recording
-        loops: Animation.Infinite
-        NumberAnimation { from: 0.6; to: 0.0; duration: 900 }
-      }
-    }
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: rec.clicked()
-    }
-  }
-
-  component Section: Text {
-    color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.6)
-    font.pixelSize: 10
-    font.letterSpacing: 1
-    font.capitalization: Font.AllUppercase
-    topPadding: 6
-  }
-
-  component Field: TextField {
-    height: root.buttonHeight
-    color: root.foreground
-    font.pixelSize: 11
-    selectByMouse: true
-    clip: true
-    padding: 6
-    background: Rectangle {
-      radius: 6
-      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-      border.width: 1
-      border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-    }
-  }
-
-  // One line in the About card's credit list. The arrow is the only clickable
-  // part, so a stray click in the card never opens a browser.
-  component CreditLine: Text {
-    property string who: ""
-    property string detail: ""
-    property string url: ""
-    width: parent.width
-    wrapMode: Text.WordWrap
-    color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-    font.pixelSize: 10
-    textFormat: Text.RichText
-    linkColor: root.accent
-    text: "<b>" + who + "</b>"
-          + (detail !== "" ? " — " + detail : "")
-          + (url !== "" ? " <a href=\"" + url + "\">↗</a>" : "")
-    onLinkActivated: function (target) { Qt.openUrlExternally(target) }
-  }
-
-  // A dropdown that draws its own list (a ComboBox popup could not carry its
-  // delegate model across this component boundary). `openDown` says which
-  // side of the control the list grows on.
-  component Select: Item {
-    id: sel
-    property var options: []
-    property int currentIndex: 0
-    property bool openDown: true
-    signal activated(int index)
-
-    readonly property string currentText: {
-      if (currentIndex < 0 || currentIndex >= options.length) return ""
-      return String(options[currentIndex].text || "")
-    }
-
-    height: root.buttonHeight + 4
-    width: 200
-    // A disabled picker greys like Btn does; `enabled` itself already stops
-    // the MouseArea and the popup's delegates from taking clicks.
-    opacity: enabled ? 1 : 0.38
-    onEnabledChanged: if (!enabled) popup.close()
-
-    Rectangle {
-      anchors.fill: parent
-      radius: 6
-      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-      border.width: 1
-      border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-
-      Text {
-        anchors.left: parent.left
-        anchors.leftMargin: 8
-        anchors.right: arrow.left
-        anchors.rightMargin: 4
-        anchors.verticalCenter: parent.verticalCenter
-        text: sel.currentText
-        color: root.foreground
-        font.pixelSize: 11
-        elide: Text.ElideRight
-      }
-      Text {
-        id: arrow
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        text: "v"
-        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-        font.pixelSize: 9
-      }
-      MouseArea {
-        anchors.fill: parent
-        cursorShape: sel.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: popup.opened ? popup.close() : popup.open()
-      }
-    }
-
-    Popup {
-      id: popup
-      x: 0
-      y: sel.openDown ? sel.height + 2 : -height - 2
-      width: sel.width
-      height: Math.min(list.contentHeight + 8, 280)
-      padding: 4
-      background: Rectangle {
-        radius: 8
-        color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.99)
-        border.width: 1
-        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-      }
-      contentItem: ListView {
-        id: list
-        clip: true
-        model: sel.options
-        currentIndex: sel.currentIndex
-        boundsBehavior: Flickable.StopAtBounds
-        delegate: Item {
-          id: row
-          required property int index
-          required property var modelData
-          width: list.width
-          height: 26
-          Rectangle {
-            anchors.fill: parent
-            radius: 5
-            color: hover.hovered
-              ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18)
-              : (row.index === sel.currentIndex
-                 ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-                 : "transparent")
-          }
-          Text {
-            anchors.left: parent.left
-            anchors.leftMargin: 8
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            text: row.modelData ? String(row.modelData.text || "") : ""
-            color: row.index === sel.currentIndex ? root.accent : root.foreground
-            font.pixelSize: 11
-            elide: Text.ElideRight
-          }
-          HoverHandler { id: hover }
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-              sel.activated(row.index)
-              popup.close()
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // A threshold/silence slider that commits on release and then re-binds to
-  // the config, so an external change (the agent, ctl) moves it too.
-  component WakeSlider: Slider {
-    id: wakeSlider
-    property string key: ""
-    property real initial: 0
-    property int decimals: 2
-    height: 24
-    live: true
-    value: Number(root.cfg(key, initial))
-    onPressedChanged: {
-      if (!pressed) {
-        var factor = Math.pow(10, decimals)
-        root.patch(root.nested(key, Math.round(value * factor) / factor))
-        value = Qt.binding(function () { return Number(root.cfg(key, initial)) })
-      }
-    }
-    background: Rectangle {
-      x: 0
-      y: (wakeSlider.height - height) / 2
-      width: wakeSlider.width
-      height: 4
-      radius: 2
-      color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.15)
-      Rectangle {
-        width: wakeSlider.visualPosition * parent.width
-        height: parent.height
-        radius: 2
-        color: root.accent
-      }
-    }
-    handle: Rectangle {
-      x: wakeSlider.visualPosition * (wakeSlider.width - width)
-      y: (wakeSlider.height - height) / 2
-      width: 14
-      height: 14
-      radius: 7
-      color: root.accent
-      border.width: 2
-      border.color: root.background
-    }
-  }
 
   Rectangle {
     anchors.fill: parent
@@ -1105,7 +759,7 @@ Item {
         font.pixelSize: 18
         font.bold: true
       }
-      Field {
+      Field { dialect: root; 
         id: searchField
         anchors.left: settingsTitle.right
         anchors.leftMargin: 16
@@ -1247,7 +901,7 @@ Item {
         spacing: root.rowGap
         visible: root.query !== ""
 
-        Section {
+        SectionLabel { dialect: root; 
           width: parent.width
           text: root.searchResults.length > 0
             ? root.searchResults.length + " setting(s)"
@@ -1302,185 +956,17 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "look"
 
-        Section { text: "Character"; objectName: "sec-character"; width: parent.width }
-        Flow {
-          width: parent.width
-          spacing: 8
-          Repeater {
-            model: root.avatarList
-            delegate: Rectangle {
-              id: avatarCard
-              required property var modelData
-              readonly property bool active:
-                String(modelData.id) === root.activeAvatar
-              width: 104
-              height: 132
-              radius: 8
-              color: avatarCard.active
-                ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
-                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.05)
-              border.width: 1
-              border.color: avatarCard.active
-                ? root.accent
-                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.22)
+        SectionLabel { dialect: root;  text: "Character"; objectName: "sec-character"; width: parent.width }
+        AvatarPicker { dialect: root }
 
-              Column {
-                anchors.centerIn: parent
-                spacing: 3
-                OmiAvatar {
-                  width: 64
-                  height: 64
-                  viewPixels: 64
-                  avatar: String(avatarCard.modelData.id)
-                  status: "idle"
-                  overrideMode: Animations.modeFor(String(avatarCard.modelData.id), "idle")
-                  animate: false
-                  bodyMotion: false
-                  ink: root.inkColor
-                }
-                Text {
-                  width: 92
-                  horizontalAlignment: Text.AlignHCenter
-                  text: String(avatarCard.modelData.name || avatarCard.modelData.id)
-                  color: avatarCard.active ? root.accent : root.foreground
-                  font.pixelSize: 11
-                  font.bold: avatarCard.active
-                }
-                Text {
-                  width: 92
-                  horizontalAlignment: Text.AlignHCenter
-                  elide: Text.ElideRight
-                  text: String(avatarCard.modelData.license || "")
-                  color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.42)
-                  font.pixelSize: 8
-                }
-              }
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.patch(root.nested("avatar", String(avatarCard.modelData.id)))
-              }
-            }
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Ghostmi is an original character under this plugin's MIT license. "
-                + "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
-                + "the Omi design is not covered by the MIT license."
-        }
+        SectionLabel { dialect: root;  text: "Ink"; objectName: "sec-ink"; width: parent.width }
+        InkPicker { dialect: root }
 
-        Section { text: "Ink"; objectName: "sec-ink"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "theme"
-            active: root.inkSetting === "theme"
-            onClicked: root.patch(root.nested("ink", "theme"))
-          }
-          Btn {
-            label: "omarchy"
-            active: root.inkSetting.toLowerCase() === "#9ece6a"
-            onClicked: root.patch(root.nested("ink", "#9ece6a"))
-          }
-          Btn {
-            label: "custom…"
-            active: root.inkIsHex && root.inkSetting.toLowerCase() !== "#9ece6a"
-            onClicked: root.pickerOpen = true
-          }
-          Rectangle {
-            width: 26
-            height: root.buttonHeight
-            radius: 6
-            color: root.inkColor
-            border.width: 1
-            border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-          }
-        }
+        SectionLabel { dialect: root;  text: "Size"; objectName: "sec-size"; width: parent.width }
+        SizeControl { dialect: root }
 
-        Section { text: "Size"; objectName: "sec-size"; width: parent.width }
-        Row {
-          width: parent.width
-          spacing: 8
-          Slider {
-            id: sizeSlider
-            width: parent.width - 56
-            height: 24
-            from: Size.MIN
-            to: Size.MAX
-            stepSize: 1
-            live: true
-            value: root.liveSize
-            onMoved: root.requestSize(value)
-            onPressedChanged: {
-              if (!pressed) {
-                sizeTimer.stop()
-                root.sizeRequested(Math.round(value))
-              }
-            }
-            background: Rectangle {
-              x: 0
-              y: (sizeSlider.height - height) / 2
-              width: sizeSlider.width
-              height: 4
-              radius: 2
-              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.15)
-              Rectangle {
-                width: sizeSlider.visualPosition * parent.width
-                height: parent.height
-                radius: 2
-                color: root.accent
-              }
-            }
-            handle: Rectangle {
-              x: sizeSlider.visualPosition * (sizeSlider.width - width)
-              y: (sizeSlider.height - height) / 2
-              width: 14
-              height: 14
-              radius: 7
-              color: root.accent
-              border.width: 2
-              border.color: root.background
-            }
-          }
-          Text {
-            width: 48
-            anchors.verticalCenter: parent.verticalCenter
-            horizontalAlignment: Text.AlignRight
-            text: Math.round(sizeSlider.value) + " px"
-            color: root.foreground
-            font.pixelSize: 10
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "160\u2013320 px, continuously. The wheel moves in " + Size.STEP
-                + " px steps (160 \u00b7 200 \u00b7 240 \u00b7 280 \u00b7 320); right-drag resizes freely and snaps on release."
-        }
-
-        Section { text: "Eyes"; objectName: "sec-eyes"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "follow the pointer"
-            active: root.cfg("eyes_follow", true) === true
-            onClicked: root.patch(root.nested("eyes_follow",
-              !(root.cfg("eyes_follow", true) === true)))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "The eyes turn toward the cursor, inside the kit\u2019s own gaze box. Off keeps them on the face\u2019s animation. A card (settings, chat, the first-run wizard), the menu, or sleep rests the gaze until it closes."
-        }
+        SectionLabel { dialect: root;  text: "Eyes"; objectName: "sec-eyes"; width: parent.width }
+        EyesToggle { dialect: root }
 
       }
 
@@ -1490,7 +976,7 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "movement"
 
-        Section { text: "Where it sits"; objectName: "sec-where"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Where it sits"; objectName: "sec-where"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -1498,232 +984,10 @@ Item {
           font.pixelSize: 10
           text: root.movementSummary
         }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "smart follow"
-            active: root.placementMode === "smart_follow"
-            onClicked: root.patch(root.nested("position_mode", "smart_follow"))
-          }
-          Btn {
-            label: "window corners"
-            active: root.placementMode === "window_corners"
-            onClicked: root.patch(root.nested("position_mode", "window_corners"))
-          }
-          Btn {
-            label: "window perimeter"
-            active: root.placementMode === "window_perimeter"
-            onClicked: root.patch(root.nested("position_mode", "window_perimeter"))
-          }
-          Btn {
-            label: "screen corners"
-            active: root.placementMode === "screen_corners"
-            onClicked: root.patch(root.nested("position_mode", "screen_corners"))
-          }
-          Btn {
-            label: "screen perimeter"
-            active: root.placementMode === "screen_perimeter"
-            onClicked: root.patch(root.nested("position_mode", "screen_perimeter"))
-          }
-          Btn {
-            label: "whitespace"
-            active: root.placementMode === "whitespace"
-            onClicked: root.patch(root.nested("position_mode", "whitespace"))
-          }
-          Btn {
-            label: "manual"
-            active: root.placementMode === "free_placement"
-            onClicked: root.patch(root.nested("position_mode", "free_placement"))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: root.positionHelp
-        }
+        PlacementPicker { dialect: root }
 
-        Section { text: "Follow window switches"; objectName: "sec-follow"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "on"
-            active: root.cfg("follow_active", true) === true
-            enabled: root.placementFollowsWindows(root.placementMode)
-            onClicked: root.patch(root.nested("follow_active", true))
-          }
-          Btn {
-            label: "off"
-            active: root.cfg("follow_active", true) === false
-            enabled: root.placementFollowsWindows(root.placementMode)
-            onClicked: root.patch(root.nested("follow_active", false))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: root.followHelp
-        }
-
-        Section { text: "Roaming"; objectName: "sec-roaming"; width: parent.width }
-        Row {
-          spacing: 6
-          visible: root.placementMode === "smart_follow"
-          Rectangle {
-            width: 104
-            height: root.buttonHeight
-            radius: 6
-            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
-            border.width: 1
-            border.color: root.accent
-            Text {
-              anchors.centerIn: parent
-              text: "cursor-steered"
-              color: root.accent
-              font.pixelSize: 11
-            }
-          }
-        }
-        Flow {
-          visible: root.placementMode !== "smart_follow"
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "off"
-            active: String(root.cfg("motion_profile", "normal")) === "off"
-            enabled: root.placementRoams(root.placementMode)
-            onClicked: root.patch(root.nested("motion_profile", "off"))
-          }
-          Btn {
-            label: "calm 60 s"
-            active: String(root.cfg("motion_profile", "normal")) === "calm"
-            enabled: root.placementRoams(root.placementMode)
-            onClicked: root.patch(root.nested("motion_profile", "calm"))
-          }
-          Btn {
-            label: "normal 20 s"
-            active: String(root.cfg("motion_profile", "normal")) === "normal"
-            enabled: root.placementRoams(root.placementMode)
-            onClicked: root.patch(root.nested("motion_profile", "normal"))
-          }
-          Btn {
-            label: "energetic 8 s"
-            active: String(root.cfg("motion_profile", "normal")) === "energetic"
-            enabled: root.placementRoams(root.placementMode)
-            onClicked: root.patch(root.nested("motion_profile", "energetic"))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          visible: root.placementRoams(root.placementMode)
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: root.moveHelp
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          visible: !root.placementRoams(root.placementMode)
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-          font.pixelSize: 10
-          text: root.placementMode === "smart_follow"
-            ? "Cursor-steered: the pointer moves it inside the active window; there is no clock."
-            : "Manual: only you move him; there is no second spot."
-        }
-
-        Section { text: "How it moves"; objectName: "sec-transit"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "instant"
-            active: root.cfg("motion_on", true) === false
-            onClicked: root.patch(root.nested("motion_on", false))
-          }
-          Btn {
-            label: "animated"
-            active: root.cfg("motion_on", true) === true
-            onClicked: root.patch(root.nested("motion_on", true))
-          }
-        }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "calm"
-            enabled: root.cfg("motion_on", true) === true
-            active: root.motionStyleInEffect === "calm"
-            onClicked: root.patch(root.nested("motion_style", "calm"))
-          }
-          Btn {
-            label: "bouncy"
-            enabled: root.cfg("motion_on", true) === true
-            active: root.motionStyleInEffect === "bouncy"
-            onClicked: root.patch(root.nested("motion_style", "bouncy"))
-          }
-          Btn {
-            label: "jelly"
-            enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: root.motionStyleInEffect === "jelly"
-            onClicked: root.patch(root.nested("motion_style", "jelly"))
-          }
-          Btn {
-            label: "rolling"
-            enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: root.motionStyleInEffect === "rolling"
-            onClicked: root.patch(root.nested("motion_style", "rolling"))
-          }
-          Btn {
-            label: "teleport"
-            enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: root.motionStyleInEffect === "teleport"
-            onClicked: root.patch(root.nested("motion_style", "teleport"))
-          }
-          Btn {
-            label: "matrix"
-            enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: root.motionStyleInEffect === "matrix-stylized"
-            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
-          }
-          Btn {
-            label: "particles"
-            enabled: root.cfg("motion_on", true) === true && root.fullMotion
-            active: root.motionStyleInEffect === "matrix-particle"
-            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
-          }
-          // The transit preview is an icon like the other play controls, so
-          // the row stays a set of styles rather than styles plus a word.
-          Item {
-            width: root.buttonHeight
-            height: root.buttonHeight
-            PlayBtn {
-              anchors.fill: parent
-              enabled: root.cfg("motion_on", true) === true
-              onClicked: root.demoMotion()
-            }
-            HoverHandler { id: demoHover }
-            ToolTip.visible: demoHover.hovered
-            ToolTip.delay: 350
-            ToolTip.text: "Preview this transit"
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Transit only; it never changes where he goes."
-                + (root.fullMotion ? " The chosen style is what he uses."
-                   : " Omi is position-only: jelly, rolling, teleport, matrix and particles are disabled; switch to Ghostmi for the full set.")
-                + (root.motionStyle === root.motionStyleInEffect ? ""
-                   : " " + root.activeCharacter + " uses " + root.motionStyleName(root.motionStyleInEffect)
-                     + " here; " + root.motionStyleName(root.motionStyle)
-                     + " is kept for a character that can do it.")
-        }
+        SectionLabel { dialect: root;  text: "How it moves"; objectName: "sec-transit"; width: parent.width }
+        MotionStylePicker { dialect: root }
       }
 
       // ------------------------------------------------------------- behavior
@@ -1732,106 +996,24 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "behavior"
 
-        Section { text: "Idle mood"; objectName: "sec-idle-mood"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: String(root.cfg("idle_activity", "balanced")) === "off"
-            onClicked: root.patch(root.nested("idle_activity", "off"))
-          }
-          Btn {
-            label: "calm"
-            active: String(root.cfg("idle_activity", "balanced")) === "calm"
-            onClicked: root.patch(root.nested("idle_activity", "calm"))
-          }
-          Btn {
-            label: "balanced"
-            active: String(root.cfg("idle_activity", "balanced")) === "balanced"
-            onClicked: root.patch(root.nested("idle_activity", "balanced"))
-          }
-          Btn {
-            label: "lively"
-            active: String(root.cfg("idle_activity", "balanced")) === "lively"
-            onClicked: root.patch(root.nested("idle_activity", "lively"))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: root.activityHelp
-        }
+        SectionLabel { dialect: root;  text: "Idle mood"; objectName: "sec-idle-mood"; width: parent.width }
+        IdleMoodPicker { dialect: root }
 
-        Section { text: "Rest"; objectName: "sec-rest"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: Number(root.cfg("sleep_after", 0)) === 0
-            onClicked: root.patch(root.nested("sleep_after", 0))
-          }
-          Btn {
-            label: "5 min"
-            active: Number(root.cfg("sleep_after", 0)) === 5
-            onClicked: root.patch(root.nested("sleep_after", 5))
-          }
-          Btn {
-            label: "15 min"
-            active: Number(root.cfg("sleep_after", 0)) === 15
-            onClicked: root.patch(root.nested("sleep_after", 15))
-          }
-          Btn {
-            label: "30 min"
-            active: Number(root.cfg("sleep_after", 0)) === 30
-            onClicked: root.patch(root.nested("sleep_after", 30))
-          }
-          Btn {
-            label: "60 min"
-            active: Number(root.cfg("sleep_after", 0)) === 60
-            onClicked: root.patch(root.nested("sleep_after", 60))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "After this long without a message or a listen, the character tucks into an empty corner, closes its ears and mouth, and stops roaming. A new message, a listen or Wake up wakes it. Off by default."
-        }
+        SectionLabel { dialect: root;  text: "Rest"; objectName: "sec-rest"; width: parent.width }
+        RestPicker { dialect: root }
 
-        Section { text: "At startup"; objectName: "sec-startup"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "visible"
-            active: root.cfg("start_hidden", false) === false
-            onClicked: root.patch(root.nested("start_hidden", false))
-          }
-          Btn {
-            label: "hidden"
-            active: root.cfg("start_hidden", false) === true
-            onClicked: root.patch(root.nested("start_hidden", true))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Visible: the character is on the desktop when the shell starts. Hidden: summon it from the bar widget or with omikomorebi-ctl toggle."
-        }
+        SectionLabel { dialect: root;  text: "At startup"; objectName: "sec-startup"; width: parent.width }
+        StartupPicker { dialect: root }
 
-        Section { text: "Daemon service"; objectName: "sec-service"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Daemon service"; objectName: "sec-service"; width: parent.width }
         Row {
           spacing: 6
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "on"
             active: root.serviceOn
             onClicked: root.setService(true)
           }
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "off"
             active: !root.serviceOn
             onClicked: root.setService(false)
@@ -1861,16 +1043,16 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "voice"
 
-        Section { text: "Mutes"; objectName: "sec-mutes"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Mutes"; objectName: "sec-mutes"; width: parent.width }
         Row {
           spacing: 6
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "mute listening"
             enabled: root.listeningOn
             active: root.cfg("muted.listen", false) === true
             onClicked: root.mute({listen: !(root.cfg("muted.listen", false) === true)})
           }
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "mute voice"
             enabled: root.voiceOn
             active: root.cfg("muted.voice", false) === true
@@ -1889,13 +1071,14 @@ Item {
                    : " Voice is off: mute voice has nothing to hold until a voice provider is chosen.")
         }
 
-        Section { text: "Hearing (voxtype)"; objectName: "sec-hearing"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Hearing (voxtype)"; objectName: "sec-hearing"; width: parent.width }
+        InstallPicker { dialect: root; target: "voxtype" }
         Row {
           spacing: 6
-          Btn { label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
-          Btn { label: "4 s"; active: Number(root.cfg("listen.seconds", 4)) === 4; onClicked: root.patch(root.nested("listen.seconds", 4)) }
-          Btn { label: "8 s"; active: Number(root.cfg("listen.seconds", 4)) === 8; onClicked: root.patch(root.nested("listen.seconds", 8)) }
-          RecBtn {
+          ChoiceBtn { dialect: root;  label: "2 s"; active: Number(root.cfg("listen.seconds", 4)) === 2; onClicked: root.patch(root.nested("listen.seconds", 2)) }
+          ChoiceBtn { dialect: root;  label: "4 s"; active: Number(root.cfg("listen.seconds", 4)) === 4; onClicked: root.patch(root.nested("listen.seconds", 4)) }
+          ChoiceBtn { dialect: root;  label: "8 s"; active: Number(root.cfg("listen.seconds", 4)) === 8; onClicked: root.patch(root.nested("listen.seconds", 8)) }
+          RecBtn { dialect: root; 
             recording: root.listeningNow
             onClicked: root.listeningNow ? root.cancelRequested() : root.testListen()
           }
@@ -1936,17 +1119,7 @@ Item {
           font.pixelSize: 10
           text: "The record button opens the microphone for the chosen seconds, transcribes what it hears with voxtype and sends it to Omi as a turn; the cog beside it opens the voxtype app."
         }
-        Select {
-          width: parent.width
-          options: root.hearingLanguages()
-          currentIndex: root.languageIndex(root.hearingLanguages(), String(root.cfg("listen.language", "")))
-          openDown: true
-          onActivated: function (index) {
-            var opts = root.hearingLanguages()
-            if (index < 0 || index >= opts.length) return
-            root.patch(root.nested("listen.language", String(opts[index].id)))
-          }
-        }
+        LanguagePicker { dialect: root; mode: "hearing"; openDown: true }
         Text {
           // An English-only whisper model ignores the language entirely: the
           // picker would look like it works while voxtype keeps hearing the
@@ -1964,381 +1137,26 @@ Item {
                 + "this picker starts working."
         }
 
-        Section { text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
-        Select {
-          width: parent.width
-          options: root.replyLanguages()
-          currentIndex: root.languageIndex(root.replyLanguages(), String(root.cfg("language", "")))
-          openDown: false
-          onActivated: function (index) {
-            var opts = root.replyLanguages()
-            if (index < 0 || index >= opts.length) return
-            root.patch(root.nested("language", String(opts[index].id)))
-          }
-        }
+        SectionLabel { dialect: root;  text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
+        LanguagePicker { dialect: root; mode: "reply"; openDown: false }
 
-        Section { text: "Hands-free listening"; objectName: "sec-listening"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Hands-free listening"; objectName: "sec-listening"; width: parent.width }
         // Four modes, two per line: at this card's width the four labels do
         // not fit on one line, and half-width buttons stay comfortably tappable.
-        Grid {
-          id: listeningModes
-          width: parent.width
-          columns: 2
-          spacing: 6
-          Btn {
-            width: (listeningModes.width - listeningModes.spacing) / 2
-            label: "off"
-            active: !root.wakeOn && !root.alwaysOn && !root.pttOn
-            onClicked: root.setListening("off")
-          }
-          Btn {
-            width: (listeningModes.width - listeningModes.spacing) / 2
-            label: "wake word"
-            active: root.wakeOn
-            onClicked: root.setListening("wake")
-          }
-          Btn {
-            width: (listeningModes.width - listeningModes.spacing) / 2
-            label: "always listen"
-            active: root.alwaysOn
-            onClicked: root.setListening("always")
-          }
-          Btn {
-            width: (listeningModes.width - listeningModes.spacing) / 2
-            label: "push to talk"
-            active: root.pttOn
-            onClicked: root.setListening("ptt")
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: {
-            if (root.wakeOn)
-              return "The microphone is opened only to hear the phrase; a detected phrase runs the normal voxtype transcription. While the ear cannot run (no model, a worker restarting) Always listen covers for it."
-            if (root.pttOn)
-              return "Hold " + root.pttKeyLabel() + " to record with Omi's own ear, release to send the phrase to the agent. voxtype still transcribes, but its own dictation keys and config are untouched. The key is bound in Hyprland only while this mode is on."
-            if (root.alwaysOn)
-              return "The microphone stays open while the character is idle: local VAD costs ~0.4% of a core; each detected phrase runs the normal voxtype transcription. Off by default."
-            return "Off: the microphone is closed while the character is idle. All three hands-free modes listen to the same microphone, so picking one replaces the other."
-          }
-        }
-        Section {
+        HandsFreePicker { dialect: root }
+        SectionLabel { dialect: root; 
           text: "Push-to-talk key"
           objectName: "sec-ptt-key"
           width: parent.width
           visible: root.pttOn
         }
-        Row {
-          width: parent.width
-          visible: root.pttOn
-          spacing: 6
 
-          Field {
-            id: keyField
-            width: parent.width - captureBtn.width - parent.spacing
-            readOnly: true
-            // Bound, never assigned: the daemon may canonicalise what it binds
-            // (or refuse a taken one), and the field must show that truth.
-            text: root.pttKeyLabel()
-            placeholderText: "F8"
-            // The field is read-only: a click starts listening for the chord
-            // instead of inviting the Hyprland syntax to be typed by hand.
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              enabled: !root.capturingKey
-              onClicked: root.beginKeyCapture()
-            }
-            Keys.onPressed: function (event) {
-              if (!root.capturingKey) return
-              // Escape backs out without closing the settings panel: the key
-              // handler accepts it before the shell sees it.
-              if (event.key === Qt.Key_Escape) {
-                root.endKeyCapture()
-                event.accepted = true
-                return
-              }
-              if (event.isAutoRepeat) {
-                event.accepted = true
-                return
-              }
-              var chord = root.keyCaptureChord(event)
-              if (chord !== "") {
-                root.capturingKey = false
-                root.setPttKey(chord)
-              }
-              // Modifiers alone are part of the chord: swallow them all so a
-              // stray SUPER press cannot reach a compositor binding.
-              event.accepted = true
-            }
-          }
-          Btn {
-            id: captureBtn
-            label: "record"
-            onClicked: root.beginKeyCapture()
-          }
-        }
-        Text {
-          width: parent.width
-          visible: root.pttOn
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Press “record”, then press the key or mouse button you want to hold (F8, ALT + F8, side button). F9 and Right Alt stay the system's dictation keys."
-        }
-        Text {
-          width: parent.width
-          visible: root.pttOn && root.ptt.enabled === true
-                && root.ptt.bound === false
-          wrapMode: Text.WordWrap
-          color: root.accent
-          font.pixelSize: 10
-          text: "Another binding already owns " + String(root.ptt.key || root.pttKeyLabel())
-                + ", so Omi left it alone. Pick a free key."
-        }
-        Column {
-          width: parent.width
-          spacing: root.rowGap
-          visible: root.wakeOn
+        SectionLabel { dialect: root;  text: "Voice"; objectName: "sec-voice"; width: parent.width }
+        VoicePicker { dialect: root }
+        SectionLabel { dialect: root;  text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
 
-          Row {
-            width: parent.width
-            spacing: 6
-            Select {
-              width: parent.width - wakeTestBtn.width - 6
-              enabled: root.wakeModelOptions().length > 0
-              options: root.wakeModelOptions()
-              currentIndex: root.wakeModelIndex(String(root.cfg("wakeword.model", "")))
-              openDown: false
-              onActivated: function (index) {
-                var opts = root.wakeModelOptions()
-                if (index < 0 || index >= opts.length) return
-                root.patch(root.nested("wakeword.model", String(opts[index].id)))
-              }
-            }
-            // An action, not a mode: play streams the ear's live scores to the
-            // journal for 30 s (the summary appears under the sliders); the
-            // same control shows a stop square while the window is open.
-            PlayBtn {
-              id: wakeTestBtn
-              running: root.wakeTesting
-              onClicked: root.wakeTesting
-                ? root.wakeTestStopRequested()
-                : root.wakeTestRequested()
-            }
-          }
-          Row {
-            width: parent.width
-            spacing: 8
-            WakeSlider {
-              id: wakeThreshold
-              width: parent.width - 56
-              key: "wakeword.threshold"
-              initial: 0.55
-              decimals: 2
-              from: 0.05
-              to: 0.99
-              stepSize: 0.05
-            }
-            Text {
-              width: 48
-              anchors.verticalCenter: parent.verticalCenter
-              horizontalAlignment: Text.AlignRight
-              text: Number(wakeThreshold.value).toFixed(2)
-              color: root.foreground
-              font.pixelSize: 10
-            }
-          }
-          Row {
-            width: parent.width
-            spacing: 8
-            WakeSlider {
-              id: wakeSilence
-              width: parent.width - 56
-              key: "wakeword.vad.min_silence_ms"
-              initial: 1800
-              decimals: 0
-              from: 400
-              to: 5000
-              stepSize: 100
-            }
-            Text {
-              width: 48
-              anchors.verticalCenter: parent.verticalCenter
-              horizontalAlignment: Text.AlignRight
-              text: Math.round(wakeSilence.value) + " ms"
-              color: root.foreground
-              font.pixelSize: 10
-            }
-          }
-          Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-            font.pixelSize: 10
-            text: "Threshold is the score a phrase must reach; silence is how long a pause ends the command."
-          }
-          Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-            font.pixelSize: 10
-            text: {
-              var info = root.wake || ({})
-              if (info.detail)
-                return "Unavailable: " + info.detail + " — run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
-              if (info.last_error)
-                return "Last error: " + info.last_error
-              if (info.armed)
-                return "Armed: say the phrase. " + (info.wakes || 0) + " wake(s) so far. Play logs the live scores for 30 s."
-              return "Starting the ear…"
-            }
-          }
-          Text {
-            width: parent.width
-            visible: root.wakeTest
-                     && root.wakeTest.samples !== undefined
-            wrapMode: Text.WordWrap
-            color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.75)
-            font.pixelSize: 10
-            text: {
-              var t = root.wakeTest || ({})
-              var base = (t.samples || 0) + " samples · median "
-                         + Number(t.median || 0).toFixed(2)
-                         + " · max " + Number(t.max || 0).toFixed(2)
-                         + " · " + (t.wakes || 0) + " wake(s)"
-              if (t.active)
-                return "Listening… " + (t.seconds_left || 0) + " s left · " + base
-              return "Test: " + base
-            }
-          }
-        }
-
-        Section { text: "Voice"; objectName: "sec-voice"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn { label: "off"; active: !root.voiceOn; onClicked: root.patch(root.nested("tts", "off")) }
-          Btn { label: "piper"; active: root.cfg("tts", "off") === "piper"; onClicked: root.patch(root.nested("tts", "piper")) }
-          Btn {
-            label: "kokoro"
-            active: root.engineIsKokoro
-            onClicked: root.patch(root.nested("tts", "kokoro"))
-          }
-          // Playing a provider that is off (or absent) does nothing: grey it
-          // with the picker instead of leaving a dead button. While the sample
-          // plays, the control is a stop square that cancels it.
-          PlayBtn {
-            running: root.voicePlaying
-            enabled: root.voiceOn
-              && (root.engineIsKokoro ? root.kokoroReady : root.piperInstalled)
-            onClicked: root.voicePlaying ? root.cancelRequested() : root.testVoice()
-          }
-        }
-        Select {
-          width: parent.width
-          visible: !root.engineIsKokoro
-          // Only meaningful with voice on and a piper to run: the list is what
-          // this machine has (nothing is installed or downloaded here).
-          enabled: root.voiceOn && root.piperInstalled
-          options: root.voiceOptions()
-          currentIndex: root.voiceIndex(String(root.cfg("piper.model", "")))
-          openDown: false
-          onActivated: function (index) {
-            var opts = root.voiceOptions()
-            if (index < 0 || index >= opts.length) return
-            root.patch(root.nested("piper.model", String(opts[index].id)))
-          }
-        }
-        Text {
-          width: parent.width
-          visible: !root.engineIsKokoro
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: !root.voiceOn
-            ? "Turn Voice on (piper) to pick the voice model."
-            : (root.piperInstalled
-               ? "piper is local and CPU-only; the voice is an .onnx file in ~/.local/share/piper/voices. Play speaks a sample through it."
-               : "piper is not installed: run `uv tool install piper-tts` (or install piper-tts from the AUR), then reopen this card. The button stays disabled until then.")
-        }
-
-        Section { text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
-        Select {
-          width: parent.width
-          visible: root.engineIsKokoro
-          enabled: root.kokoroReady
-          options: root.kokoroVoiceOptions()
-          currentIndex: root.kokoroVoiceIndex(String(root.cfg("kokoro.voice", "af_heart")))
-          openDown: false
-          onActivated: function (index) {
-            var opts = root.kokoroVoiceOptions()
-            if (index < 0 || index >= opts.length) return
-            // Picking a voice replaces a blend: the picker is the simple path.
-            var patch = root.nested("kokoro.voice", String(opts[index].id))
-            patch.kokoro.blend = ""
-            root.patch(patch)
-          }
-        }
-        Row {
-          spacing: 6
-          visible: root.engineIsKokoro
-          Btn {
-            label: "0.8"
-            enabled: root.kokoroReady
-            active: Number(root.cfg("kokoro.speed", 1.0)) < 0.95
-            onClicked: root.patch(root.nested("kokoro.speed", 0.8))
-          }
-          Btn {
-            label: "1.0"
-            enabled: root.kokoroReady
-            active: Math.abs(Number(root.cfg("kokoro.speed", 1.0)) - 1.0) < 0.05
-            onClicked: root.patch(root.nested("kokoro.speed", 1.0))
-          }
-          Btn {
-            label: "1.2"
-            enabled: root.kokoroReady
-            active: Number(root.cfg("kokoro.speed", 1.0)) > 1.05
-            onClicked: root.patch(root.nested("kokoro.speed", 1.2))
-          }
-        }
-        Text {
-          width: parent.width
-          visible: root.engineIsKokoro
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: !root.voiceOn
-            ? "Turn Voice on (kokoro) to pick the voice."
-            : (root.kokoroReady
-               ? "Kokoro runs in its own CPU worker (24 kHz); 0.8 is slower, 1.2 faster. Play speaks a sample."
-               : "Kokoro is not installed: run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
-                 + (root.kokoroNote ? " (" + root.kokoroNote + ")" : ""))
-        }
-
-        Section { text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "speak replies"
-            active: root.cfg("reply.speak", true) === true
-            onClicked: root.patch(root.nested("reply.speak", true))
-          }
-          Btn {
-            label: "bubble only"
-            active: root.cfg("reply.speak", true) === false
-            onClicked: root.patch(root.nested("reply.speak", false))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "The agent's reply always shows in the bubble; this switch also speaks it when a voice provider is on and the voice is not muted."
-        }
+        SectionLabel { dialect: root;  text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
+        ReplyPicker { dialect: root }
 
       }
 
@@ -2348,16 +1166,16 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "media"
 
-        Section { text: "Music"; objectName: "sec-music"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Music"; objectName: "sec-music"; width: parent.width }
         Row {
           spacing: 6
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "auto-mute voice"
             active: root.cfg("media.mute_voice", false) === true
             onClicked: root.patch(root.nested("media.mute_voice",
               !(root.cfg("media.mute_voice", false) === true)))
           }
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "auto-mute listening"
             active: root.cfg("media.mute_listen", false) === true
             onClicked: root.patch(root.nested("media.mute_listen",
@@ -2365,10 +1183,10 @@ Item {
           }
         }
 
-        Section { text: "Fullscreen & video"; objectName: "sec-video"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Fullscreen & video"; objectName: "sec-video"; width: parent.width }
         Row {
           spacing: 6
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "hide in fullscreen/video"
             active: root.cfg("media.hide_video", true) === true
             onClicked: root.patch(root.nested("media.hide_video",
@@ -2390,84 +1208,11 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "agent"
 
-        Section { text: "Chat agent"; objectName: "sec-chat-agent"; width: parent.width }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Omarchy's default: "
-                + (root.defaultAgentName !== ""
-                  ? root.defaultAgentName
-                    + (root.defaultAgentInstalled ? "" : " (not installed)")
-                  : "none chosen")
-        }
-        // The machine's default is a different agent from this chat's. The
-        // chat keeps its own choice on purpose (changing it mid-conversation
-        // would start a fresh session), so following is one explicit click.
-        Row {
-          spacing: 6
-          visible: String(root.cfg("agent", "")) !== ""
-                   && root.defaultAgentName !== ""
-                   && String(root.cfg("agent", "")) !== String(root.defaultAgentRow
-                     ? root.defaultAgentRow.id : "")
-          Btn {
-            label: "follow Omarchy's default"
-            onClicked: root.patch(root.nested("agent", ""))
-          }
-          Text {
-            anchors.verticalCenter: parent.verticalCenter
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-            font.pixelSize: 10
-            text: "starts a fresh conversation with it"
-          }
-        }
-        // No agent set yet (Omarchy has no default of its own): the pick
-        // happens in Omarchy's menu, and Omi adopts the choice when the
-        // next config fetch resolves it.
-        Row {
-          spacing: 6
-          visible: String(root.cfg("agent", "")) === ""
-          Btn {
-            label: "no agent — pick one"
-            onClicked: root.pickAgent()
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          visible: root.defaultAgentName !== "" && !root.defaultAgentInstalled
-          text: "That name is set in Omarchy, but its binary is not on PATH yet: "
-                + "the launcher installs it on first use (omarchy default agent "
-                + String(root.defaultAgentRow ? root.defaultAgentRow.id : "")
-                + "). Omi leaves the setting alone until it can actually run."
-        }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Repeater {
-            model: root.agents
-            delegate: Btn {
-              required property var modelData
-              label: String(modelData.name || modelData.id)
-              active: String(root.cfg("agent", "")) === String(modelData.id)
-              enabled: modelData.drivable === true && modelData.installed === true
-              onClicked: root.patch(root.nested("agent", String(modelData.id)))
-            }
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice, and following a changed default is one click. Greyed agents have no headless mode or are not installed: when the chosen one cannot be driven, the chat\u2019s terminal button hands your draft to Omarchy\u2019s default agent in a terminal."
-        }
+        SectionLabel { dialect: root;  text: "Chat agent"; objectName: "sec-chat-agent"; width: parent.width }
+        AgentPicker { dialect: root }
 
-        Section { text: "Workspace"; objectName: "sec-workspace"; width: parent.width }
-        Field {
+        SectionLabel { dialect: root;  text: "Workspace"; objectName: "sec-workspace"; width: parent.width }
+        Field { dialect: root; 
           width: parent.width
           text: String(root.cfg("agent_dir", ""))
           placeholderText: "~/.local/share/omikomorebi/agent"
@@ -2475,7 +1220,7 @@ Item {
         }
         Row {
           spacing: 6
-          Btn { label: "new session"; onClicked: root.chatReset() }
+          ChoiceBtn { dialect: root;  label: "new session"; onClicked: root.chatReset() }
         }
         Text {
           width: parent.width
@@ -2485,15 +1230,15 @@ Item {
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
 
-        Section { text: "Controls"; objectName: "sec-controls"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Controls"; objectName: "sec-controls"; width: parent.width }
         Row {
           spacing: 6
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "draw controls"
             active: root.cfg("chat.a2ui", false) === true
             onClicked: root.patch(root.nested("chat.a2ui", true))
           }
-          Btn {
+          ChoiceBtn { dialect: root; 
             label: "text only"
             active: root.cfg("chat.a2ui", false) === false
             onClicked: root.patch(root.nested("chat.a2ui", false))
@@ -2507,130 +1252,11 @@ Item {
           text: "Some answers can carry native controls under the text: pick one of a few options, a small form, a checklist. Drawn by the chat panel from the A2UI document the agent sends, never from code. Off, every answer is markdown."
         }
 
-        Section { text: "Acting"; objectName: "sec-acting"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "ask before acting"
-            active: root.cfg("agent_ask", false) === true
-            onClicked: root.patch(root.nested("agent_ask",
-              !(root.cfg("agent_ask", false) === true)))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "OpenCode only. On, commands, edits, web access, outside folders and subagents wait for Allow or Deny in the chat panel. Off, the agent inherits your own OpenCode permissions (its default is to act). The plugin writes the workspace's opencode.json; a file you already have there is left untouched."
-        }
+        SectionLabel { dialect: root;  text: "Acting"; objectName: "sec-acting"; width: parent.width }
+        AgentAskPicker { dialect: root }
 
-        Section { text: "Skills"; objectName: "sec-skills"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "auto"
-            active: root.cfg("skills", "auto") !== "off"
-            onClicked: root.patch(root.nested("skills", "auto"))
-          }
-          Btn {
-            label: "off"
-            active: root.cfg("skills", "auto") === "off"
-            onClicked: root.patch(root.nested("skills", "off"))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Auto links the plugin\u2019s own skill and any installed pack into ~/.agents/skills, where OpenCode and other agents look. Nothing is copied; a removed plugin\u2019s link heals on the next start. Off leaves that directory alone."
-        }
-        Repeater {
-          model: root.skills
-          delegate: Column {
-            id: skillRow
-            required property var modelData
-            width: parent.width
-            spacing: 2
-
-            Row {
-              spacing: 6
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: String(skillRow.modelData.label || skillRow.modelData.id)
-                color: root.foreground
-                font.pixelSize: 11
-                font.bold: true
-              }
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.skillState(skillRow.modelData)
-                color: skillRow.modelData.linked
-                  ? root.accent
-                  : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-                font.pixelSize: 10
-              }
-              Btn {
-                label: "link"
-                visible: skillRow.modelData.managed === true
-                         && skillRow.modelData.installed === true
-                         && skillRow.modelData.linked !== true
-                enabled: !root.skillsBusy
-                onClicked: root.skillsLinkRequested(String(skillRow.modelData.id))
-              }
-              Btn {
-                label: "unlink"
-                visible: skillRow.modelData.managed === true
-                         && skillRow.modelData.linked === true
-                enabled: !root.skillsBusy
-                onClicked: root.skillsUnlinkRequested(String(skillRow.modelData.id))
-              }
-              Btn {
-                label: "install"
-                visible: String(skillRow.modelData.id) === "mocchi"
-                         && skillRow.modelData.installed !== true
-                enabled: !root.skillsBusy
-                onClicked: {
-                  root.skillsBusy = true
-                  root.skillsInstallRequested()
-                }
-              }
-            }
-            Text {
-              width: parent.width
-              wrapMode: Text.WordWrap
-              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-              font.pixelSize: 10
-              text: String(skillRow.modelData.note || "")
-            }
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-          font.pixelSize: 10
-          visible: root.skillsBusy
-          text: "working\u2026"
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: root.skillsFailed
-            ? "#f7768e"
-            : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-          font.pixelSize: 10
-          visible: root.skillsNotice !== "" && !root.skillsBusy
-          text: root.skillsNotice
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Mocchi\u2019s triage skill is an optional pack: a \"my computer is doing X\" workflow from the Omarchy community. Install downloads the plugin without adding its bar icon (\u201cfiles only\u201d); omarchy plugin update keeps it current, and unlink removes only the skill link."
-        }
+        SectionLabel { dialect: root;  text: "Skills"; objectName: "sec-skills"; width: parent.width }
+        SkillsPicker { dialect: root }
       }
 
       // -------------------------------------------------------------- animations
@@ -2639,7 +1265,7 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "animations"
 
-        Section { text: "Animation library"; objectName: "sec-animation-library"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Animation library"; objectName: "sec-animation-library"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -2647,7 +1273,7 @@ Item {
           font.pixelSize: 10
           text: "Pick an animation; the character plays it on the desktop, not in this window."
         }
-        Select {
+        Picker { dialect: root; 
           width: parent.width
           options: root.animationOptions()
           currentIndex: root.animationIndex()
@@ -2666,7 +1292,7 @@ Item {
           font.pixelSize: 10
           text: Animations.label(root.activeAvatar, root.previewMode)
         }
-        PlayBtn {
+        PlayBtn { dialect: root; 
           running: root.playbackActive
           onClicked: root.playbackActive
             ? root.stopPlayback()
@@ -2687,7 +1313,7 @@ Item {
         spacing: root.rowGap
         visible: root.query === "" && root.section === "about"
 
-        Section { text: "Omikomorebi"; objectName: "sec-about"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Omikomorebi"; objectName: "sec-about"; width: parent.width }
         Text {
           width: parent.width
           color: root.foreground
@@ -2703,12 +1329,12 @@ Item {
           text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
                 + "  ·  MIT  ·  Ghostmi + Omi"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
           who: "Source"
           detail: "github.com/cbeaujoin/omikomorebi"
           url: "https://github.com/cbeaujoin/omikomorebi"
         }
-        Section { text: "Character"; objectName: "sec-about-character"; width: parent.width }
+        SectionLabel { dialect: root;  text: "Character"; objectName: "sec-about-character"; width: parent.width }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
@@ -2730,37 +1356,42 @@ Item {
                 + "shell's own QML, in the ink chosen in Look."
         }
 
-        Section { text: "Credits"; objectName: "sec-about-credits"; width: parent.width }
-        CreditLine {
+        SectionLabel { dialect: root;  text: "Credits"; objectName: "sec-about-credits"; width: parent.width }
+        CreditLine { dialect: root; 
           who: "Omarchy"
           detail: "the shell, voxtype and the agent registry this builds on"
           url: "https://omarchy.org"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
+          who: "voxtype"
+          detail: "the local STT CLI Omi calls; MIT, never vendored"
+          url: "https://voxtype.io"
+        }
+        CreditLine { dialect: root; 
           who: "Ghostty"
           detail: "the mascot Ghostmi's silhouette and prompt face are inspired by; "
                   + "no asset, frame or code is copied"
           url: "https://ghostty.org"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
           who: "A2UI"
           detail: "the agent-UI protocol behind the chat's optional controls; "
                   + "the core is vendored under Apache-2.0"
           url: "https://a2ui.org"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
           who: "Pawmpt"
           detail: "qempexe's desktop pal; its feature set shaped the roadmap. "
                   + "No code is vendored"
           url: "https://github.com/qempexe/omarchy-pawmpt"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
           who: "Mocchi"
           detail: "Signal Directive's optional triage skill pack, installed "
                   + "from your checkout and never vendored"
           url: "https://github.com/signaldirective/mocchi"
         }
-        CreditLine {
+        CreditLine { dialect: root; 
           who: "Dragosol"
           detail: "ideas and support"
           url: "https://github.com/dragosol"

@@ -515,6 +515,10 @@ Item {
 
   function updateMouthHover(px, py) {
     if (root.grabbed) return
+    if (root.setupOpen) {
+      omi.hoverMouth = false
+      return
+    }
     omi.hoverMouth = omi.mouthHit(px - omi.x, py - omi.y)
   }
 
@@ -725,7 +729,9 @@ Item {
         superHeld = (mouse.modifiers & Qt.MetaModifier) !== 0
         if (mouse.button === Qt.LeftButton) {
           root.grabbed = true
-          pressMouth = omi.mouthHit(mouse.x - omi.x, mouse.y - omi.y)
+          // The first-run wizard owns the surface: its question is the next
+          // turn, so the mouth must not open a chat underneath it.
+          pressMouth = !root.setupOpen && omi.mouthHit(mouse.x - omi.x, mouse.y - omi.y)
           pressGear = omi.gearVisible && omi.gearHit(mouse.x - omi.x, mouse.y - omi.y)
           pressMute = omi.muteHit(mouse.x - omi.x, mouse.y - omi.y)
           pressSpin = omi.spinHit(mouse.x - omi.x, mouse.y - omi.y)
@@ -806,7 +812,9 @@ Item {
           if (resizing) {
             // snap to whole steps on release
             root.applySize(Math.round(root.omiSize / 10) * 10)
-          } else {
+          } else if (!root.setupOpen) {
+            // The wizard is the only panel on screen; a menu over it would
+            // offer a second way to change the same settings mid-question.
             root.menuOpen = !root.menuOpen
             // Fresh config for the rows: the voice ones follow tts/always.
             if (root.menuOpen) client.requestConfig()
@@ -998,6 +1006,7 @@ Item {
       voxtype: client.voxtype
       ptt: client.ptt
       piperInstalled: client.piperInstalled
+      voxtypeInstalled: client.voxtypeInstalled
       kokoroVoices: client.kokoroVoices
       kokoroReady: client.kokoroReady
       kokoroNote: client.kokoroNote
@@ -1032,6 +1041,8 @@ Item {
       onSkillsUnlinkRequested: function (id) { client.skillUnlink(String(id)) }
       onSkillsInstallRequested: client.skillsInstall()
       onVoxtypeConfig: Quickshell.execDetached(["bash", "-lc", "omarchy-voxtype-config"])
+      onInstallVoxtype: Quickshell.execDetached(["bash", "-lc", "omarchy install dictation voxtype"])
+      onInstallPiper: Quickshell.execDetached(["bash", "-lc", "omarchy install app 'Piper TTS' piper-tts"])
       onDemoMotion: root.demoMotion()
       onPlayAnimation: function (id, times) { omi.playAnimation(id, times) }
       onStopPlayback: omi.stopPlayback()
@@ -1069,15 +1080,41 @@ Item {
       config: client.settings
       avatar: root.avatar
       agents: client.agents
+      voices: client.voices
+      voxtype: client.voxtype
+      ptt: client.ptt
+      piperInstalled: client.piperInstalled
+      voxtypeInstalled: client.voxtypeInstalled
+      kokoroVoices: client.kokoroVoices
+      kokoroReady: client.kokoroReady
+      kokoroNote: client.kokoroNote
+      wake: client.wake
       wakeModels: client.wakeModels
+      wakeTest: client.wakeTest
+      daemonState: client.omiState
+      liveSize: root.omiSize
+      skills: client.skills
+      skillsNotice: client.skillsNotice
+      skillsFailed: client.skillsFailed
       accent: Color.accent
       foreground: Color.foreground
       background: Color.background
 
       onPatch: function (value) { client.setConfig(value) }
+      onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
+      onWakeTestRequested: client.wakeTest()
+      onWakeTestStopRequested: client.wakeTestStop()
+      onTestListen: client.send(JSON.stringify({cmd: "listen"}))
+      onCancelRequested: client.cancel()
       onDemoMotion: root.demoMotion()
       onPickAgent: client.pickAgent()
+      onSkillsRequested: client.skillsGet()
+      onSkillsLinkRequested: function (id) { client.skillLink(String(id)) }
+      onSkillsUnlinkRequested: function (id) { client.skillUnlink(String(id)) }
+      onSkillsInstallRequested: client.skillsInstall()
+      onInstallVoxtype: Quickshell.execDetached(["bash", "-lc", "omarchy install dictation voxtype"])
+      onInstallPiper: Quickshell.execDetached(["bash", "-lc", "omarchy install app 'Piper TTS' piper-tts"])
       onFinish: root.finishSetup(false)
       onSkip: root.finishSetup(true)
     }

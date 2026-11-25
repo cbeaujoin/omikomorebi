@@ -1,10 +1,10 @@
 # voice-pipeline-architecture.md — wake word → voxtype → agent → TTS
 
-**Status: phases 0–4 are shipped (0.19.0 – 0.22.0); phase 5 (the settings
-card) and phase 6 (custom training) remain.** This document and its three
-companions are the contract for `voice-v2`; they extend `voice-out.md` (TTS)
-and `voxtype.md` (STT). The measured results are in
-`voice-v2-measurements.md`.
+**Status: all voice-v2 phases shipped (0.19.0 – 0.25.0); later releases added
+push to talk (0.29.0), its configurable key (0.29.1) and key capture, mouse
+buttons included (0.30.0).** This document and its three companions are the
+contract for `voice-v2`; they extend `voice-out.md` (TTS) and `voxtype.md`
+(STT). The measured results are in `voice-v2-measurements.md`.
 
 | Document | Covers |
 | --- | --- |
@@ -13,7 +13,7 @@ and `voxtype.md` (STT). The measured results are in
 | `tts-kokoro-onnx.md` | the TTS provider abstraction and Kokoro-ONNX |
 | `voice-v2-implementation-plan.md` | phases, file-by-file changes, tests, acceptance |
 
-## 1. What exists today (0.18.21)
+## 1. The 0.18.21 baseline
 
 Everything below is shipped and tested; the design must slot into it rather
 than replace it.
@@ -260,7 +260,14 @@ Settings card: a new **Wake word** sub-block under Voice (toggle, model
 picker, threshold slider, trailing-silence slider, "test" that prints live
 scores), and Kokoro rows in the existing **Voice** block (engine, voice,
 speed, quantization + asset status). Wizard: one question — "Hands-free
-wake word?" — off by default. None of this is built in this phase.
+wake word?" — off by default. All of this shipped in 0.20.0–0.23.0.
+
+**Push to talk (0.29.0–0.30.0)** is a fourth hands-free mode beside off, wake
+word and always listen. A runtime Hyprland press/release binding on a key or
+mouse button — captured by pressing it in Settings, F8 by default — opens the
+same `ear.record` path; the release transcribes and sends the phrase as a
+chat turn. It shares the one-turn slot with the other ears, and writes
+nothing into `~/.config/hypr`.
 
 ## 8. Privacy and failure behaviour
 
@@ -283,11 +290,12 @@ wake word?" — off by default. None of this is built in this phase.
 | Config shape | **Flat `tts: "off" \| "piper" \| "kokoro"`** | zero migration; one obvious active provider; `kokoro.*` sits beside `piper.*` exactly like today's knobs |
 | Utterance capture | **worker-owned** (same 16 kHz stream, ring/pre-roll, trailing-silence stop) | no second `pw-record`, no hand-off race, no duplicated VAD state |
 | Always listen vs wake | **wake wins while armed** | an explicit trigger preempts continuous listening; the arm/pause/unavailable status and the echo guard keep it observable |
-| Echo guard | **always on**, no opt-out | self-triggering is a correctness invariant, not a preference; the 250 ms tail and receipt re-check are part of it |
+| Echo guard | **always** by default, `wakeword.echo_guard: "off"` as a documented escape hatch | self-triggering is a correctness invariant, not a preference; the 250 ms tail and receipt re-check are part of it |
 | Runtime venv | **one shared Python 3.13 venv** for both workers | no duplicate onnxruntime/numpy/scipy on a 24 GB-free disk; strict process isolation is kept by separate entrypoints |
 | Kokoro precision | **fp32 default** | 20 AVX2 cores, no AVX-512: fp32 avoids quantise/dequantise overhead; fp16/int8 stay selectable |
 
 Consequences for the implementation: no `tts.engine` migration, no second
-capture loop, no "both ears" mode, no echo-guard toggle in the card (it is
-documented as an invariant), one `uv pip install` for both workers, and
-`fp32` is the only variant the setup step installs unless asked otherwise.
+capture loop, no "both ears" mode, no echo-guard switch in the card (the
+escape hatch is documented, not offered as a setting), one `uv pip install`
+for both workers, and `fp32` is the only variant the setup step installs
+unless asked otherwise.

@@ -24,7 +24,7 @@ def test_defaults_when_no_file(sandbox):
     assert settings["size"] == 240
     assert settings["eyes_follow"] is True
     assert settings["sleep_after"] == 0
-    assert settings["agent_ask"] is False
+    assert settings["agent_ask"] is True
     assert settings["listen"] == {
         "seconds": 4.0,
         "language": "",
@@ -45,7 +45,7 @@ def test_defaults_when_no_file(sandbox):
     assert "world_dwell" not in settings
     assert "position" not in settings
     assert "motion" not in settings
-    assert settings["ink"] == "theme"
+    assert settings["ink"] == "#9ece6a"
     assert settings["media"]["animation"] == "party"
     assert settings["media"]["hide_video"] is True
     # The chat agent follows Omarchy's default until the user picks one; the
@@ -56,7 +56,7 @@ def test_defaults_when_no_file(sandbox):
     assert settings["reply"] == {"speak": True}
     assert settings["language"] == ""
     assert settings["onboarded"] is False
-    assert settings["avatar"] == "ghostmi"
+    assert settings["avatar"] == "omi"
 
 
 def test_a_stored_avatar_survives(sandbox):

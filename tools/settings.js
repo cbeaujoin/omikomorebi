@@ -13,7 +13,15 @@ const source = fs
   .readFileSync(path.join(root, "qml/plugins/cards/SettingsIndex.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
 const Index = new Function(source + "\n;return { entries, search };")();
-const card = fs.readFileSync(path.join(root, "qml/plugins/cards/SettingsCard.qml"), "utf8");
+const cardDir = path.join(root, "qml/plugins/cards");
+const card = fs.readFileSync(path.join(cardDir, "SettingsCard.qml"), "utf8");
+// A Section can live in a control shared with the wizard, so anchors are
+// looked up in every card component, not just SettingsCard.qml.
+const cardSources = fs
+  .readdirSync(cardDir)
+  .filter((name) => name.endsWith(".qml"))
+  .map((name) => fs.readFileSync(path.join(cardDir, name), "utf8"))
+  .join("\n");
 
 const SECTIONS = new Set([
   "look", "movement", "behavior", "voice", "media", "agent", "animations",
@@ -49,8 +57,8 @@ function checkSettings(fail) {
     cases++;
     if (!SECTIONS.has(entry.section))
       fail(`settings: ${entry.label}: unknown section "${entry.section}"`);
-    if (!card.includes(`objectName: "${entry.anchor}"`))
-      fail(`settings: ${entry.label}: anchor "${entry.anchor}" is not in SettingsCard.qml`);
+    if (!cardSources.includes(`objectName: "${entry.anchor}"`))
+      fail(`settings: ${entry.label}: anchor "${entry.anchor}" is not in SettingsCard.qml or a shared card component`);
     if (!String(entry.label || "").trim() || !String(entry.keywords || "").trim())
       fail(`settings: ${entry.anchor}: label and keywords are required`);
   }

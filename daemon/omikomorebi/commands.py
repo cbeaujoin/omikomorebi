@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import shutil
 import subprocess
 import threading
 
@@ -99,6 +100,9 @@ def _config_reply(settings: dict, daemon=None) -> dict:
         # English-only `.en` model cannot transcribe another language, and no
         # `language` value changes that.
         "voxtype": ear.voxtype_model(),
+        # The first-run wizard offers the Omarchy installer when the binary is
+        # missing; the settings card uses the same fact to show that action.
+        "voxtype_installed": shutil.which("voxtype") is not None,
     }
     if daemon is not None:
         # The wake ear's state and models: also file reads (venv probe, the

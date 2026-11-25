@@ -248,13 +248,17 @@ Editing the checkout does **not** change the running shell until
 
 1. Re-read `qml/plugins/cards/SettingsCard.qml` or `SetupCard.qml` in full
    before editing: they are long, and the layout is column-based.
-2. Keep the card a pure view: emit `patch(...)`, `mute(...)`, or a specific
+2. A control used by both cards lives once under `qml/plugins/cards/`: a
+   primitive (`ChoiceBtn`, `Picker`, `Field`, `PlayBtn`, …) or a domain row
+   (`AvatarPicker`, `VoicePicker`, `HandsFreePicker`, …). Both cards pass
+   themselves as the row's `dialect`; never paste a second copy into one card.
+3. Keep the card a pure view: emit `patch(...)`, `mute(...)`, or a specific
    signal; do not write the config.
-3. A new user-facing setting needs the matching `DEFAULTS` key, a migration
+4. A new user-facing setting needs the matching `DEFAULTS` key, a migration
    if it replaces something, and a test.
-4. Character changes must pass the live `avatar` push (`root.avatar`) rather
+5. Character changes must pass the live `avatar` push (`root.avatar`) rather
    than trusting a stale `config.avatar`.
-5. QML changes need `mise run install` (full shell restart) to be visible.
+6. QML changes need `mise run install` (full shell restart) to be visible.
 
 ## Testing rules
 
@@ -325,8 +329,8 @@ Editing the checkout does **not** change the running shell until
   `docs/voice-v2-measurements.md` — what the voice stack costs here.
 - `docs/voice-pipeline-architecture.md`, `docs/wakeword-openwakeword.md`,
   `docs/tts-kokoro-onnx.md`, `docs/voice-v2-implementation-plan.md` — the
-  voice-v2 design set (wake word, Kokoro, worker processes); design only,
-  the contract for the implementation phases.
+  voice-v2 design set (wake word, Kokoro, worker processes); the contract and
+  the shipped record of the implementation phases.
 - `docs/wakeword-ghostmi-metrics.md` — the trained openWakeWord head as
   measured; `docs/wakeword-ghostmi-download.md` — the plan for publishing it
   as a hash-pinned download; `docs/wakeword-livekit.md` — the LiveKit-WakeWord

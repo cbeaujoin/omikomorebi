@@ -288,8 +288,10 @@ def transcribe(path: str, language: str = "") -> str:
         if shutil.which("voxtype"):
             command = ["voxtype", "transcribe", path]
             if language:
-                # voxtype has no --lang flag: the language lives in its config,
-                # and -c takes the whole config, so build a per-call one.
+                # voxtype 1.2 has a top-level --language flag, but -c with a
+                # per-call copy keeps the user's model/threads and lets us
+                # switch an .en model for its multilingual sibling — the flag
+                # alone cannot do that.
                 override = _voxtype_config(language)
                 command = ["voxtype", "-c", override, "transcribe", path]
             result = subprocess.run(command, capture_output=True, text=True, timeout=180)

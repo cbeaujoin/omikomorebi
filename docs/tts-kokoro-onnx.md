@@ -1,8 +1,9 @@
 # tts-kokoro-onnx.md — a pluggable TTS provider, and Kokoro-ONNX
 
-**Status: design specification (2026-11-22). Not implemented.** Companion to
-`voice-pipeline-architecture.md`; it extends `voice-out.md` (piper as built
-today) without changing what piper does.
+**Status: shipped in 0.20.0 (design written 2026-11-22).** Companion to
+`voice-pipeline-architecture.md`; it extends `voice-out.md` (the original
+piper-only path) without changing what piper does. The phase status table in
+`voice-v2-implementation-plan.md` records the release for each step.
 
 ## 1. Where we start
 

@@ -1,10 +1,10 @@
 # voice-v2-implementation-plan.md — phases, files, tests, acceptance
 
-**Status: plan only (2026-11-22). No source changes yet.** This is the build
-order and the definition of done for the design in
-`voice-pipeline-architecture.md`, `wakeword-openwakeword.md` and
-`tts-kokoro-onnx.md`. Nothing here is implemented until this document is
-validated.
+**Status: all phases shipped (0.19.0 – 0.25.0; polish with each release); see
+the phase status table below.** This is the build order and the definition of
+done for the design in `voice-pipeline-architecture.md`,
+`wakeword-openwakeword.md` and `tts-kokoro-onnx.md`. It is kept as the record
+of what was implemented, not as pending work.
 
 ## 1. Principles
 

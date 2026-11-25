@@ -1,12 +1,12 @@
 # voxtype.md — the STT side, and why it stays outside Omi
 
-> Hands-free activation (openWakeWord → utterance capture → the same
-> `transcribe` call) is specified in `wakeword-openwakeword.md`; the
-> capture/echo flow is in `voice-pipeline-architecture.md`. Design only.
+> Hands-free activation is shipped: the wake word (`wakeword-openwakeword.md`),
+> always listen and push to talk all end in the same `transcribe` call. The
+> capture/echo flow is in `voice-pipeline-architecture.md`.
 
 ## The contract we use (checked against this machine, Nov 2026)
 
-`/usr/bin/voxtype` (v0.8.1) already runs a user daemon (`voxtype.service`) with
+`/usr/bin/voxtype` (v1.2.2) already runs a user daemon (`voxtype.service`) with
 a model pool, and its plugin puts text into the clipboard with an on-screen
 card. Two facts decide how Omikomorebi uses it:
 
@@ -16,10 +16,13 @@ card. Two facts decide how Omikomorebi uses it:
   `voxtype transcribe <file>` (options: `--engine`) on a 16 kHz mono
   WAV, a `voxtype record <file>` verb for 16 kHz capture, `voxtype status`,
   and a `state_file = "auto"` convention (`$XDG_RUNTIME_DIR/voxtype/state`)
-  the bar widget mirrors instead of inventing a second one. Its language is a
-  setting, not a flag: there is no `--lang`, and `voxtype -c <file>` takes a
-  config file that *replaces* the user's (built-in defaults fill the gaps),
-  which is how the companion pins the language per call — see below.
+  the bar widget mirrors instead of inventing a second one. Version 1.2.2
+  also offers a top-level `--language` flag, but the companion pins the
+  language with a per-call config: `voxtype -c <file>` *replaces* the user's
+  config (built-in defaults fill the gaps), so copying it first keeps the
+  model and threads — and lets the companion swap an English-only model for
+  its multilingual sibling, which the flag alone would not do. See
+  Transcription below.
 
 So: **the companion captures its own microphone and calls `voxtype transcribe`
 on the capture** (`daemon/ear.py`). Reuse without a second model, and no fork

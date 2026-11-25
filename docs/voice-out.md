@@ -1,9 +1,9 @@
 # Voice output — the answer, made concrete
 
-> The piper path below is what ships. The pluggable provider design and
-> the Kokoro-ONNX backend are specified in `tts-kokoro-onnx.md`, with the
-> end-to-end flow in `voice-pipeline-architecture.md` — design only until
-> the implementation phases land.
+> Piper and Kokoro both ship: piper is the first engine, Kokoro the opt-in
+> second (0.20.0, with its settings card in 0.23.0). The provider seam is
+> specified in `tts-kokoro-onnx.md`, and the end-to-end flow in
+> `voice-pipeline-architecture.md`; everything described here is live.
 
 ## The design
 
@@ -11,8 +11,9 @@ The companion manages voice itself rather than the host: an explicit provider
 switch with a default, provider knobs in the same settings object, a
 fire-and-forget speak path that can silently skip, and it hands a generated WAV
 to Omi with its envelope rather than trying to sync anything itself. The engine
-is **piper** (local, CPU-only); the LLM's own tokens are the only "voice" when
-TTS is off. The design is translated onto this machine's Linux plumbing.
+is **piper** by default, with **Kokoro** as the opt-in local engine; both are
+CPU-only. The LLM's own tokens are the only "voice" when TTS is off. The
+design is translated onto this machine's Linux plumbing.
 
 What we refuse to mirror: the OpenRouter remote path. A public plugin cannot
 assume an OpenRouter key, and remote TTS is exactly what a local-first

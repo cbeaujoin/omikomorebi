@@ -3,6 +3,37 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.31.0 — 2026-11-25
+
+The first-run wizard is now the same UI as Settings, in five focused pages.
+
+- The wizard and Settings share their controls (choices, pickers, sliders,
+  character cards, ink, size, eyes, movement, moods, voice, hands-free, reply,
+  agent, ask-before-acting, skills, language) instead of keeping two copies
+  that drift apart.
+- **Look → Movement → Behavior → Language & Voice → Agent**: character, ink,
+  size, eyes and transit first; placement/follow/roaming next; idle mood, rest
+  and startup after that; languages and the whole voice/hands-free block; then
+  the agent, permissions and skills.
+- Omi is the default character (the official Omarchy mascot), with the Omarchy
+  ink preset (`#9ece6a`) and eyes following the pointer. Ghostmi is still one
+  click away, and Omi's forbidden motion styles are disabled rather than
+  offered and then ignored.
+- Voice off now makes Settings → Voice present only **bubble only** for agent
+  replies, and the wizard's test and preview actions are drawn play/stop
+  controls rather than text buttons.
+- Missing speech tools are installable from the card: the voxtype row opens
+  Omarchy's dictation installer, piper opens Omarchy's app installer, and
+  Kokoro / wake models keep their `omikomorebi-wire voice setup` terminal
+  guidance. The wake word is labelled experimental and disabled while no model
+  is installed.
+- The mouth and the right-click menu stay out of the way while the wizard is
+  open; the wizard owns the next turn until **Finish** or **skip setup**.
+- Ask-before-acting is on by default for new configs.
+
+Tests: 490 (+1: the config reply reports whether the voxtype installer has
+something to install).
+
 ## 0.30.0 — 2026-11-24
 
 The push-to-talk chord is captured by pressing it, mouse buttons included.
@@ -25,6 +56,10 @@ The push-to-talk chord is captured by pressing it, mouse buttons included.
   `mouse:272`, and a foreign `SUPER + F8` does not reserve F8 itself.
 - The field is bound to the config rather than assigned, so it shows what the
   daemon actually bound — including a refusal — instead of the guess.
+- Release docs pass: the README's placements, hands-free modes and
+  troubleshooting match the shipped settings; the voice/wake HOWTOs now say
+  which phases shipped instead of calling them plans; `docs/voxtype.md` is
+  checked against voxtype 1.2.2; and THIRD_PARTY credits voxtype itself.
 
 Tests: 489 (+4: key/mask split, the mouse press's non-consuming opts, a
 foreign bind under other modifiers, and our halves under a mask).

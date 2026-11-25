@@ -60,9 +60,9 @@ DEFAULTS = {
     "size": 240,  # the character's box, px (Overlay's omiSize)
     # The eyes look toward the pointer (the daemon feeds the global cursor).
     "eyes_follow": True,
-    # The character pack: ghostmi (the original MIT default) or omi (the
-    # official Omarchy mascot). Unknown ids fall back to the default.
-    "avatar": "ghostmi",
+    # The character pack: omi (the official Omarchy mascot) or ghostmi (the
+    # original MIT character). Unknown ids fall back to the index default.
+    "avatar": "omi",
     # The chat panel's agent. "" means "not chosen yet": while Omarchy has a
     # default agent, Omi adopts it here once on his first resolve, after which
     # this is Omi's own choice. The folder is Omi's own session home (OpenCode
@@ -109,7 +109,7 @@ DEFAULTS = {
     "sleep_after": 0,
     # Ask before the agent runs a command, edits, or reaches the web. Writes
     # the companion workspace's opencode.json; off leaves OpenCode's default.
-    "agent_ask": False,
+    "agent_ask": True,
     # Whether the chat panel draws the agent's optional `ui` block (A2UI).
     # Off by default: the answer's text is always there, the controls are extra.
     "chat": {"a2ui": False},
@@ -119,7 +119,7 @@ DEFAULTS = {
         "hide_video": True,  # hide for video and fullscreen windows
         "animation": "party",  # the kit face while music plays
     },
-    "ink": "theme",  # "theme" or a color
+    "ink": "#9ece6a",  # the Omarchy preset; "theme" follows the shell accent
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
     # The Kokoro-ONNX provider (docs/tts-kokoro-onnx.md): a worker process, so
     # none of these are read until the provider registers. The block exists

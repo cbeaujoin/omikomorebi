@@ -1,34 +1,63 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import "../omi/Animations.js" as Animations
 import "../../../vendor/avatars/kits.js" as Kits
 
-// The character's first-run wizard: the OS-installer shape — one question per page,
-// live changes on the pet, and a skip. It is a pure view: it reads the config
-// and emits patches; the overlay applies them through the daemon.
+// First-run wizard. It is a pure view: it reads the daemon's config reply and
+// emits patches, never writing a file or opening a socket itself. Every row is
+// a component shared with SettingsCard, so a change to a control lands in both
+// places at once.
 Item {
   id: root
 
   property var config: ({})
+  // Live values from the daemon; the config copy can lag a ctl set.
   property string avatar: ""
   property var agents: []
-  // The wake models the daemon found, so the wizard can offer hands-free
-  // without pretending a model exists.
+  property var voices: []
+  property var voxtype: ({})
+  property var ptt: ({})
+  property bool piperInstalled: false
+  property bool voxtypeInstalled: false
+  property var kokoroVoices: []
+  property bool kokoroReady: false
+  property string kokoroNote: ""
+  property var wake: ({})
   property var wakeModels: []
+  property var wakeTest: ({})
+  property string daemonState: ""
+  property var skills: []
+  property string skillsNotice: ""
+  property bool skillsFailed: false
+  property bool skillsBusy: false
+  property int liveSize: 240
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
 
   property int step: 0
-  readonly property int lastStep: 5
+  readonly property int lastStep: 4
+  property alias pageScroll: contentScroll
+  readonly property var pageItem: pageLoader.item
 
   signal patch(var value)
+  signal sizeRequested(int px)
   signal testVoice()
+  signal wakeTestRequested()
+  signal wakeTestStopRequested()
+  signal testListen()
+  signal cancelRequested()
   signal demoMotion()
+  signal pickAgent()
+  signal skillsRequested()
+  signal skillsLinkRequested(string id)
+  signal skillsUnlinkRequested(string id)
+  signal skillsInstallRequested()
+  signal installVoxtype()
+  signal installPiper()
   signal finish()
   signal skip()
-  signal pickAgent()
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
@@ -36,7 +65,7 @@ Item {
                                          root.foreground.b, 0.45)
 
   function cfg(path, fallback) {
-    var node = config
+    var node = root.config
     var parts = path.split(".")
     for (var i = 0; i < parts.length; i++) {
       if (node === null || node === undefined) return fallback
@@ -56,28 +85,24 @@ Item {
     return out
   }
 
-  readonly property string defaultAgentName: {
-    var list = root.agents || []
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] && list[i].default === true)
-        return String(list[i].name || list[i].id)
-    }
-    return ""
-  }
+  // Every shared row sees the same dialect: read through cfg(), write through
+  // patch(), and style through these three colours.
+  readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
+  readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
+  readonly property bool voicePlaying: root.daemonState === "speaking"
+  readonly property bool listeningNow: root.daemonState === "listening"
+  readonly property bool wakeTesting: !!root.wakeTest && root.wakeTest.active === true
+  readonly property bool wakeOn: root.cfg("wakeword.enabled", false) === true
+  readonly property bool pttOn: root.cfg("listen.ptt", false) === true && !root.wakeOn
+  readonly property bool alwaysOn: root.cfg("listen.always", false) === true
+                                   && !root.wakeOn && !root.pttOn
+  property bool capturingKey: false
+  property bool pickerOpen: false
 
-  // What the character is set to chat with; empty while no agent has been chosen.
-  readonly property string selectedAgentName: {
-    var selected = String(root.cfg("agent", ""))
-    if (selected === "") return ""
-    var list = root.agents || []
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] && String(list[i].id) === selected)
-        return String(list[i].name || list[i].id)
-    }
-    return selected
-  }
+  readonly property string inkSetting: String(root.cfg("ink", "theme"))
+  readonly property bool inkIsHex: /^#[0-9a-fA-F]{6}$/.test(root.inkSetting)
+  readonly property color inkColor: root.inkIsHex ? root.inkSetting : root.accent
 
-  readonly property string replyLanguage: String(root.cfg("language", ""))
   readonly property string activeAvatar: {
     var id = String(root.avatar || root.cfg("avatar", Kits.defaultAvatar))
     return (Kits.kits[id] && Kits.apps[id]) ? id : Kits.defaultAvatar
@@ -87,121 +112,257 @@ Item {
     var meta = Kits.apps[root.activeAvatar] || {}
     return String(meta.name || root.activeAvatar)
   }
-  readonly property string positionName: {
-    const mode = String(root.cfg("position_mode", "smart_follow"))
-    if (mode === "window_corners") return "window corners"
-    if (mode === "window_perimeter") return "window perimeter"
-    if (mode === "screen_corners") return "screen corners"
-    if (mode === "screen_perimeter") return "screen perimeter"
-    if (mode === "whitespace") return "whitespace"
-    if (mode === "free_placement") return "manual"
-    return "smart follow"
+  readonly property bool fullMotion: {
+    var meta = Kits.apps[root.activeAvatar] || {}
+    var caps = meta.capabilities || {}
+    return String(caps.motion_styles || "full") === "full"
   }
-  readonly property string summary:
-    "Character: " + root.activeCharacter
-    + "  ·  Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
-    + "  ·  Voice: " + String(root.cfg("tts", "off"))
-    + "  ·  Wake: " + (root.cfg("wakeword.enabled", false) === true ? "on" : "off")
-    + "  ·  Placement: " + root.positionName
-
-  readonly property var wakeChoices: {
-    var list = root.wakeModels || []
-    var out = []
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] && list[i].available === true) out.push(list[i])
-    }
-    return out
+  readonly property string motionStyle: String(root.cfg("motion_style", "calm"))
+  function motionStyleName(id) {
+    if (id === "matrix-stylized") return "matrix"
+    if (id === "matrix-particle") return "particles"
+    return String(id)
+  }
+  // An unsupported style is kept in the config for another pack, never shown
+  // as if this character could perform it.
+  readonly property string motionStyleInEffect: {
+    if (root.fullMotion) return root.motionStyle
+    if (root.motionStyle === "jelly" || root.motionStyle === "matrix-stylized"
+        || root.motionStyle === "matrix-particle") return "bouncy"
+    if (root.motionStyle === "rolling" || root.motionStyle === "teleport") return "calm"
+    return root.motionStyle
   }
 
-  function wakeOn() {
-    var choices = root.wakeChoices
-    if (!choices.length) return
-    var model = String(root.cfg("wakeword.model", ""))
-    var keep = false
-    for (var i = 0; i < choices.length; i++)
-      if (String(choices[i].id) === model) keep = true
-    // One patch: the daemon arms with the right model on the first try.
-    var patch = root.nested("wakeword.enabled", true)
-    if (!keep) patch.wakeword.model = String(choices[0].id)
-    // One microphone, one mode: arming the ear turns Always listen off.
-    patch.listen = {always: false}
-    root.patch(patch)
-  }
-
+  readonly property string placementMode: String(root.cfg("position_mode", "smart_follow"))
   function placementFollowsWindows(mode) {
     return ["smart_follow", "window_corners", "window_perimeter", "whitespace"]
       .indexOf(String(mode)) >= 0
   }
-
   function placementRoams(mode) {
     const id = String(mode)
-    if (["smart_follow", "free_placement"].indexOf(id) >= 0) return false
-    // Window corners and window perimeter both roam the current active window
-    // even while Follow window switches is on.
+    if (["free_placement", "smart_follow"].indexOf(id) >= 0) return false
+    // Window corners and perimeter roam the current window even while they
+    // follow window switches.
     return true
   }
-
-  readonly property var languages: [
-    { label: "English", code: "en" },
-    { label: "Français", code: "fr" },
-    { label: "Deutsch", code: "de" },
-    { label: "Español", code: "es" },
-    { label: "Italiano", code: "it" },
-    { label: "Português", code: "pt" },
-    { label: "Nederlands", code: "nl" },
-    { label: "Polski", code: "pl" },
-    { label: "Русский", code: "ru" },
-    { label: "日本語", code: "ja" },
-    { label: "한국어", code: "ko" },
-    { label: "中文", code: "zh" },
-    { label: "Türkçe", code: "tr" },
-    { label: "العربية", code: "ar" },
-    { label: "हिन्दी", code: "hi" }
-  ]
-
-  component Btn: Rectangle {
-    id: btn
-    property string label: ""
-    property bool active: false
-    signal clicked()
-    height: root.buttonHeight
-    width: Math.max(44, labelText.implicitWidth + 20)
-    radius: 6
-    opacity: enabled ? 1 : 0.35
-    color: btn.active ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
-                      : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
-    border.width: 1
-    border.color: btn.active ? root.accent
-                             : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
-    Text {
-      id: labelText
-      anchors.centerIn: parent
-      text: btn.label
-      color: btn.active ? root.accent : root.foreground
-      font.pixelSize: 11
+  readonly property string positionHelp: {
+    const mode = root.placementMode
+    if (mode === "window_corners")
+      return "The active window's four corners, clockwise (TL → TR → BR → BL). At each corner there are two outside choices (side-aligned or edge-aligned); a spot outside the active window always wins, then the one with less overlap and more free gap. A window switch follows to TL, then roaming steps through the four corners of the current active window — even while Follow window switches is on."
+    if (mode === "window_perimeter")
+      return "The active window's frame: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each stop is used outside the window when it fits on the screen, clamped inside at the screen edge otherwise. A window switch follows to TL, then roaming walks the frame of the current active window — even while Follow window switches is on."
+    if (mode === "screen_corners")
+      return "The screen's four corners, clockwise (TL → TR → BR → BL). It is screen-based, so window switches never move it; a monitor change or first placement lands on TL."
+    if (mode === "screen_perimeter")
+      return "The screen's eight rim stops, clockwise: TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Screen-based: window switches never move it."
+    if (mode === "whitespace")
+      return "The empty space between windows. Follows re-park when the gaps change; roaming moves between gaps. When no gap fits, it behaves as screen corners."
+    if (mode === "free_placement")
+      return "Manual: only you move him."
+    return "The active window's outer frame, split into a 3×3 grid. The pointer's cell asks for a frame position, and he never covers the active window; a corner picks the side with less overlap and more free gap. The centre cell is a dead zone. Follows window switches; no autonomous roaming — the pointer is the clock."
+  }
+  readonly property string followHelp: {
+    if (!root.placementFollowsWindows(root.placementMode))
+      return "Not used: this placement is screen-based."
+    if (root.cfg("follow_active", true) !== true)
+      return root.placementMode === "smart_follow"
+        ? "Stay put on a window switch; the pointer still steers inside the active window."
+        : "Stay put when the active window changes; roaming still applies."
+    return root.placementMode === "smart_follow"
+      ? "Re-anchor when the active window changes. Inside the active window the pointer steers the frame."
+      : "Re-anchor when the active window changes. The pointer crossing windows never moves him."
+  }
+  readonly property string moveHelp: {
+    const profile = String(root.cfg("motion_profile", "normal"))
+    if (profile === "off") return "Off: no autonomous moves. Window follows and the cursor-steered smart follow still work."
+    if (profile === "calm") return "Calm: at most one autonomous move a minute, between this placement's spots."
+    if (profile === "energetic") return "Energetic: at most one autonomous move every 8 seconds, between this placement's spots."
+    return "Normal: at most one autonomous move every 20 seconds, between this placement's spots."
+  }
+  readonly property string activityHelp: {
+    const level = String(root.cfg("idle_activity", "balanced"))
+    if (level === "off") return "Off: no idle moods at all; he keeps his state face. Agent reactions still show."
+    if (level === "calm") return "Calm: only the calm moods (4 in the rotation)."
+    if (level === "lively") return "Lively: every rotatable mood (23 in the rotation), including the loud reactions."
+    return "Balanced: calm and balanced moods (13 in the rotation)."
+  }
+  readonly property string movementSummary: {
+    const mode = root.placementMode
+    var where = "Smart follow: cursor-steered"
+    if (mode === "window_corners") where = "Window corners"
+    else if (mode === "window_perimeter") where = "Window perimeter"
+    else if (mode === "screen_corners") where = "Screen corners"
+    else if (mode === "screen_perimeter") where = "Screen perimeter"
+    else if (mode === "whitespace") where = "Whitespace"
+    else if (mode === "free_placement") where = "Manual"
+    var roam = "no roaming"
+    if (root.placementRoams(mode)) {
+      const profile = String(root.cfg("motion_profile", "normal"))
+      if (profile === "calm") roam = "roams every 60 s"
+      else if (profile === "energetic") roam = "roams every 8 s"
+      else if (profile !== "off") roam = "roams every 20 s"
     }
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: btn.clicked()
+    var follow = ""
+    if (root.placementFollowsWindows(mode))
+      follow = root.cfg("follow_active", true) === true
+        ? " · follows windows" : " · stays on window switches"
+    const transit = root.cfg("motion_on", true) === false
+      ? "instant transit" : root.motionStyleName(root.motionStyleInEffect) + " transit"
+    if (mode === "smart_follow") return where + follow + " · " + transit
+    return where + follow + " · " + roam + " · " + transit
+  }
+
+  readonly property var defaultAgentRow: {
+    const list = root.agents || []
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i]
+      if (row && row.default === true) return row
     }
+    return null
+  }
+  readonly property bool defaultAgentInstalled:
+    !!root.defaultAgentRow && root.defaultAgentRow.installed === true
+  readonly property string defaultAgentName:
+    root.defaultAgentRow ? String(root.defaultAgentRow.name || root.defaultAgentRow.id) : ""
+  readonly property string selectedAgentName: {
+    var selected = String(root.cfg("agent", ""))
+    if (selected === "") return ""
+    var list = root.agents || []
+    for (var i = 0; i < list.length; i++)
+      if (list[i] && String(list[i].id) === selected)
+        return String(list[i].name || list[i].id)
+    return selected
   }
 
-  component Section: Text {
-    color: root.muted
-    font.pixelSize: 10
-    font.letterSpacing: 1
-    font.capitalization: Font.AllUppercase
-    topPadding: 6
+  function skillState(row) {
+    if (!row) return ""
+    if (row.linked) return "linked"
+    if (row.installed) return "not linked"
+    return String(row.id) === "mocchi" ? "not installed" : "missing"
   }
 
-  component Help: Text {
-    width: parent ? parent.width : 0
-    wrapMode: Text.WordWrap
-    color: root.muted
-    font.pixelSize: 10
+  readonly property string voiceSummary:
+    root.cfg("tts", "off") === "off" ? "bubble only"
+    : root.engineIsKokoro ? String(root.cfg("tts", "off")) + " / "
+                            + String(root.cfg("kokoro.voice", "af_heart"))
+    : String(root.cfg("tts", "off")) + " / " + String(root.cfg("piper.model", "")).split("/").pop()
+  readonly property string listeningSummary:
+    root.wakeOn ? "wake word" : root.pttOn ? "push to talk"
+    : root.alwaysOn ? "always listen" : "off"
+  readonly property string replyLanguage: String(root.cfg("language", ""))
+  readonly property string summary:
+    "Character: " + root.activeCharacter
+    + "  ·  Language: " + (root.replyLanguage !== "" ? root.replyLanguage : "auto")
+    + "  ·  Voice: " + root.voiceSummary
+    + "  ·  Listening: " + root.listeningSummary
+    + "  ·  Placement: " + root.movementSummary
+
+  function pttKey() {
+    var key = String(root.cfg("listen.ptt_key", "F8")).trim()
+    return key === "" ? "F8" : key
+  }
+  function pttKeyLabel() {
+    var pieces = root.pttKey().split(/\s*\+\s*/)
+    var last = pieces[pieces.length - 1]
+    var names = {
+      "mouse:272": "left click", "mouse:273": "right click",
+      "mouse:274": "middle click", "mouse:275": "side button",
+      "mouse:276": "extra button", "mouse:277": "forward button",
+      "mouse:278": "back button"
+    }
+    var name = names[last.toLowerCase()]
+    if (name) pieces[pieces.length - 1] = name
+    else if (last.toLowerCase().indexOf("mouse:") === 0)
+      pieces[pieces.length - 1] = "mouse button " + last.slice(6)
+    return pieces.join(" + ")
+  }
+  function setPttKey(chord) {
+    if (chord !== String(root.cfg("listen.ptt_key", "F8")))
+      root.patch(root.nested("listen.ptt_key", chord))
+  }
+  function cancelKeyCapture() {
+    if (root.capturingKey) root.capturingKey = false
   }
 
+  function voiceOptions() {
+    var list = root.voices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+  function voiceIndex(value) {
+    var opts = root.voiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+  function kokoroVoiceOptions() {
+    var list = root.kokoroVoices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+  function kokoroVoiceIndex(value) {
+    var opts = root.kokoroVoiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+  function wakeModelOptions() {
+    var list = root.wakeModels || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      var label = String(row.text || row.id || "")
+      if (row.available !== true) label += "  (not installed)"
+      out.push({ id: String(row.id || ""), text: label })
+    }
+    return out
+  }
+  function wakeModelIndex(value) {
+    var opts = root.wakeModelOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+
+  // One microphone: the three hands-free modes replace each other in a single
+  // patch, so the daemon never sees a transient two-mode config.
+  function setListening(mode) {
+    if (mode === "wake") {
+      var choices = root.wakeModelOptions()
+      if (!choices.length) return
+      var model = String(root.cfg("wakeword.model", ""))
+      var keep = false
+      for (var i = 0; i < choices.length; i++)
+        if (String(choices[i].id) === model) keep = true
+      var patch = root.nested("wakeword.enabled", true)
+      if (!keep) patch.wakeword.model = String(choices[0].id)
+      patch.listen = { "always": false, "ptt": false }
+      root.patch(patch)
+      return
+    }
+    root.patch({
+      "listen": { "always": mode === "always", "ptt": mode === "ptt" },
+      "wakeword": { "enabled": false }
+    })
+  }
+
+  onStepChanged: {
+    root.cancelKeyCapture()
+    root.pickerOpen = false
+    root.pageScroll.contentY = 0
+  }
+  onSkillsChanged: root.skillsBusy = false
+  onPttOnChanged: if (!root.pttOn) root.cancelKeyCapture()
+
+  // ---------------------------------------------------------------- shell
   Rectangle {
     anchors.fill: parent
     radius: 12
@@ -245,478 +406,24 @@ Item {
       anchors.bottom: footer.top
       anchors.bottomMargin: 8
 
-      // --------------------------------------------------------- welcome
-      Column {
+      Flickable {
+        id: contentScroll
         anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 0
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: root.pageItem
+                       ? Math.max(pages.height, root.pageItem.implicitHeight + 8)
+                       : pages.height
 
-        Text {
-          text: "Hi, I'm " + root.activeCharacter + "."
-          color: root.foreground
-          font.pixelSize: 24
-          font.bold: true
-        }
-        Text {
+        Loader {
+          id: pageLoader
           width: parent.width
-          wrapMode: Text.WordWrap
-          color: root.foreground
-          font.pixelSize: 11
-          lineHeight: 1.2
-          text: "I live on your desktop, hear you through voxtype, and answer "
-                + "in my bubble or in the chat. Let's set me up — every choice "
-                + "applies right away and can be changed later in Settings."
-        }
-        Section { text: "Language"; width: parent.width }
-        Text {
-          text: "Which language should I speak?"
-          color: root.foreground
-          font.pixelSize: 12
-        }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Repeater {
-            model: root.languages
-            delegate: Btn {
-              required property var modelData
-              label: String(modelData.label)
-              active: root.replyLanguage === String(modelData.label)
-              onClicked: root.patch({
-                "language": String(modelData.label),
-                "listen": { "language": String(modelData.code) }
-              })
-            }
-          }
-        }
-        Help {
-          text: "This sets my replies, my voice, and the language I hear you "
-                + "in. Leave it unset to match whatever language you speak."
-        }
-      }
-
-      // ------------------------------------------------------------ voice
-      Column {
-        anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 1
-
-        Section { text: "Voice"; width: parent.width }
-        Text {
-          text: "How should I speak?"
-          color: root.foreground
-          font.pixelSize: 12
-        }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: root.cfg("tts", "off") === "off"
-            onClicked: root.patch(root.nested("tts", "off"))
-          }
-          Btn {
-            label: "piper"
-            active: root.cfg("tts", "off") === "piper"
-            onClicked: root.patch(root.nested("tts", "piper"))
-          }
-          Btn { label: "test"; onClicked: root.testVoice() }
-        }
-        Help {
-          text: "Off keeps every answer a speech bubble. piper is a local, "
-                + "CPU-only voice (uv tool install piper-tts). You can test it "
-                + "now or change it later."
-        }
-
-        Section { text: "Wake word"; width: parent.width }
-        Text {
-          text: "Hands-free: say a phrase instead of pressing a key?"
-          color: root.foreground
-          font.pixelSize: 12
-        }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: root.cfg("wakeword.enabled", false) !== true
-            onClicked: root.patch(root.nested("wakeword.enabled", false))
-          }
-          Btn {
-            label: "hands-free"
-            enabled: root.wakeChoices.length > 0
-            active: root.cfg("wakeword.enabled", false) === true
-            onClicked: root.wakeOn()
-          }
-        }
-        Help {
-          text: root.wakeChoices.length > 0
-                ? "Uses the wake engine in the settings card: the microphone "
-                  + "stays closed while it is off, muted, or asleep, and the ear "
-                  + "pauses while Omi speaks. Fine-tune the model and threshold "
-                  + "later in Settings → Voice."
-                : "No wake model is installed: run `omikomorebi-wire voice setup` "
-                  + "in a terminal, then reopen this card. You can turn it on later "
-                  + "in Settings → Voice."
-        }
-      }
-
-      // -------------------------------------------------------- look & motion
-      Column {
-        anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 2
-
-        Section { text: "Character"; width: parent.width }
-        Row {
-          spacing: 6
-          Repeater {
-            model: root.avatarList
-            delegate: Btn {
-              required property var modelData
-              label: String(modelData.name || modelData.id)
-              active: String(modelData.id) === root.activeAvatar
-              onClicked: root.patch(root.nested("avatar", String(modelData.id)))
-            }
-          }
-        }
-        Help {
-          text: "Ghostmi is the original MIT character. Omi is the official "
-                + "Omarchy mascot, shipped unmodified; the Omi design keeps its "
-                + "own license. You can change this later in Settings."
-        }
-
-        Section { text: "Ink"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "theme"
-            active: String(root.cfg("ink", "theme")) === "theme"
-            onClicked: root.patch(root.nested("ink", "theme"))
-          }
-          Btn {
-            label: "omarchy"
-            active: String(root.cfg("ink", "theme")) === "#9ece6a"
-            onClicked: root.patch(root.nested("ink", "#9ece6a"))
-          }
-        }
-
-        Section { text: "Size"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "160"
-            active: Number(root.cfg("size", 240)) === 160
-            onClicked: root.patch(root.nested("size", 160))
-          }
-          Btn {
-            label: "210"
-            active: Number(root.cfg("size", 240)) === 210
-            onClicked: root.patch(root.nested("size", 210))
-          }
-          Btn {
-            label: "260"
-            active: Number(root.cfg("size", 240)) === 260
-            onClicked: root.patch(root.nested("size", 260))
-          }
-          Btn {
-            label: "320"
-            active: Number(root.cfg("size", 240)) === 320
-            onClicked: root.patch(root.nested("size", 320))
-          }
-        }
-
-        Section { text: "Motion style"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "on"
-            active: root.cfg("motion_on", true) === true
-            onClicked: root.patch(root.nested("motion_on", true))
-          }
-          Btn {
-            label: "off"
-            active: root.cfg("motion_on", true) === false
-            onClicked: root.patch(root.nested("motion_on", false))
-          }
-        }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "calm"
-            active: String(root.cfg("motion_style", "calm")) === "calm"
-            onClicked: root.patch(root.nested("motion_style", "calm"))
-          }
-          Btn {
-            label: "bouncy"
-            active: String(root.cfg("motion_style", "calm")) === "bouncy"
-            onClicked: root.patch(root.nested("motion_style", "bouncy"))
-          }
-          Btn {
-            label: "jelly"
-            active: String(root.cfg("motion_style", "calm")) === "jelly"
-            onClicked: root.patch(root.nested("motion_style", "jelly"))
-          }
-          Btn {
-            label: "rolling"
-            active: String(root.cfg("motion_style", "calm")) === "rolling"
-            onClicked: root.patch(root.nested("motion_style", "rolling"))
-          }
-          Btn {
-            label: "teleport"
-            active: String(root.cfg("motion_style", "calm")) === "teleport"
-            onClicked: root.patch(root.nested("motion_style", "teleport"))
-          }
-          Btn {
-            label: "matrix"
-            active: String(root.cfg("motion_style", "calm")) === "matrix-stylized"
-            onClicked: root.patch(root.nested("motion_style", "matrix-stylized"))
-          }
-          Btn {
-            label: "particles"
-            active: String(root.cfg("motion_style", "calm")) === "matrix-particle"
-            onClicked: root.patch(root.nested("motion_style", "matrix-particle"))
-          }
-          Btn { label: "preview"; onClicked: root.demoMotion() }
-        }
-      }
-
-      // --------------------------------------------------------- placement
-      Column {
-        anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 3
-
-        Section { text: "Placement"; width: parent.width }
-        Flow {
-          width: parent.width
-          spacing: 6
-          Btn {
-            label: "smart follow"
-            active: String(root.cfg("position_mode", "smart_follow")) === "smart_follow"
-            onClicked: root.patch(root.nested("position_mode", "smart_follow"))
-          }
-          Btn {
-            label: "window corners"
-            active: String(root.cfg("position_mode", "smart_follow")) === "window_corners"
-            onClicked: root.patch(root.nested("position_mode", "window_corners"))
-          }
-          Btn {
-            label: "window perimeter"
-            active: String(root.cfg("position_mode", "smart_follow")) === "window_perimeter"
-            onClicked: root.patch(root.nested("position_mode", "window_perimeter"))
-          }
-          Btn {
-            label: "screen corners"
-            active: String(root.cfg("position_mode", "smart_follow")) === "screen_corners"
-            onClicked: root.patch(root.nested("position_mode", "screen_corners"))
-          }
-          Btn {
-            label: "screen perimeter"
-            active: String(root.cfg("position_mode", "smart_follow")) === "screen_perimeter"
-            onClicked: root.patch(root.nested("position_mode", "screen_perimeter"))
-          }
-          Btn {
-            label: "whitespace parking"
-            active: String(root.cfg("position_mode", "smart_follow")) === "whitespace"
-            onClicked: root.patch(root.nested("position_mode", "whitespace"))
-          }
-          Btn {
-            label: "manual"
-            active: String(root.cfg("position_mode", "smart_follow")) === "free_placement"
-            onClicked: root.patch(root.nested("position_mode", "free_placement"))
-          }
-        }
-        Help {
-          text: "Smart follow sits on the active window's outer frame, following "
-                + "window switches; inside the window a 3×3 grid picks the position, "
-                + "outside when it fits and clamped inside at a screen edge otherwise, "
-                + "a corner picks the side with less overlap/more free gap, and a "
-                + "diagonal entry to the centre moves to that side's middle. "
-                + "Window perimeter and window corners both follow to TL, then "
-                + "roam the current active window clockwise even while following "
-                + "(the perimeter's frame, the corners' four weighted spots); "
-                + "screen corners and perimeter "
-                + "walk the screen's rim; whitespace parks in the gaps; manual never "
-                + "moves unless you move me."
-        }
-
-        Section { text: "Follow window switches"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "on"
-            active: root.cfg("follow_active", true) === true
-            enabled: root.placementFollowsWindows(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("follow_active", true))
-          }
-          Btn {
-            label: "off"
-            active: root.cfg("follow_active", true) === false
-            enabled: root.placementFollowsWindows(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("follow_active", false))
-          }
-        }
-        Help {
-          text: "Screen placements ignore window switches; smart follow uses "
-                + "the cursor for its side."
-        }
-
-        Section { text: "Roaming"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: String(root.cfg("motion_profile", "normal")) === "off"
-            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("motion_profile", "off"))
-          }
-          Btn {
-            label: "calm 60 s"
-            active: String(root.cfg("motion_profile", "normal")) === "calm"
-            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("motion_profile", "calm"))
-          }
-          Btn {
-            label: "normal 20 s"
-            active: String(root.cfg("motion_profile", "normal")) === "normal"
-            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("motion_profile", "normal"))
-          }
-          Btn {
-            label: "energetic 8 s"
-            active: String(root.cfg("motion_profile", "normal")) === "energetic"
-            enabled: root.placementRoams(root.cfg("position_mode", "smart_follow"))
-            onClicked: root.patch(root.nested("motion_profile", "energetic"))
-          }
-        }
-        Help {
-          text: "The gap between my own autonomous moves. Following the active "
-                + "window still works with roaming off; smart follow is steered "
-                + "by the pointer while it is inside the active window."
-        }
-
-        Section { text: "Idle mood"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "off"
-            active: String(root.cfg("idle_activity", "balanced")) === "off"
-            onClicked: root.patch(root.nested("idle_activity", "off"))
-          }
-          Btn {
-            label: "calm"
-            active: String(root.cfg("idle_activity", "balanced")) === "calm"
-            onClicked: root.patch(root.nested("idle_activity", "calm"))
-          }
-          Btn {
-            label: "balanced"
-            active: String(root.cfg("idle_activity", "balanced")) === "balanced"
-            onClicked: root.patch(root.nested("idle_activity", "balanced"))
-          }
-          Btn {
-            label: "lively"
-            active: String(root.cfg("idle_activity", "balanced")) === "lively"
-            onClicked: root.patch(root.nested("idle_activity", "lively"))
-          }
-        }
-        Help {
-          text: "The moods I may show on my own. Calm is the quiet set, "
-                + "balanced adds the everyday expressions, lively unlocks the "
-                + "loud reactions; off keeps my state face."
-        }
-      }
-
-      // ------------------------------------------------- startup & hearing
-      Column {
-        anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 4
-
-        Section { text: "At startup"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "visible"
-            active: root.cfg("start_hidden", false) === false
-            onClicked: root.patch(root.nested("start_hidden", false))
-          }
-          Btn {
-            label: "hidden"
-            active: root.cfg("start_hidden", false) === true
-            onClicked: root.patch(root.nested("start_hidden", true))
-          }
-        }
-        Help {
-          text: "Visible means I'm on the desktop when the shell starts; "
-                + "hidden means you summon me from the bar."
-        }
-
-        Section { text: "Hearing"; width: parent.width }
-        Row {
-          spacing: 6
-          Btn {
-            label: "always listen: off"
-            active: root.cfg("listen.always", false) === false
-            onClicked: root.patch(root.nested("listen.always", false))
-          }
-          Btn {
-            label: "on"
-            active: root.cfg("listen.always", false) === true
-            onClicked: root.patch({"listen": {"always": true},
-                                   "wakeword": {"enabled": false}})
-          }
-        }
-        Help {
-          text: "On keeps the microphone open while I'm idle: a local VAD "
-                + "detects phrases and voxtype transcribes them locally. Off by "
-                + "default; you can still hold the microphone button. The wake "
-                + "word and this mode share the microphone, so turning one on "
-                + "turns the other off."
-        }
-      }
-
-      // ------------------------------------------------------ agent & ready
-      Column {
-        anchors.fill: parent
-        spacing: root.rowGap
-        visible: root.step === 5
-
-        Section { text: "Chat agent"; width: parent.width }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: root.foreground
-          font.pixelSize: 11
-          text: root.selectedAgentName !== ""
-              ? "I'll chat with " + root.selectedAgentName + " in my own session."
-              : "No agent is set yet — pick one and I'll take it on."
-        }
-        Row {
-          spacing: 6
-          visible: root.selectedAgentName === ""
-          Btn {
-            label: "pick one"
-            onClicked: root.pickAgent()
-          }
-        }
-        Help {
-          text: "Omarchy's default: "
-                + (root.defaultAgentName !== "" ? root.defaultAgentName : "none chosen")
-                + ". Until an agent is picked, I follow it; after that I own "
-                + "the choice. Voice, dictation and the chat all use it."
-        }
-
-        Section { text: "Ready"; width: parent.width }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: root.foreground
-          font.pixelSize: 11
-          text: root.summary
-        }
-        Help {
-          text: "Finish opens the chat with my first session. Say hi — or "
-                + "click my mouth any time. Everything is in Settings."
+          sourceComponent: root.step === 0 ? lookPage
+                         : root.step === 1 ? movementPage
+                         : root.step === 2 ? behaviorPage
+                         : root.step === 3 ? voicePage
+                         : agentPage
         }
       }
     }
@@ -727,24 +434,30 @@ Item {
       anchors.right: parent.right
       anchors.bottom: parent.bottom
       anchors.margins: 16
-      height: 28
+      height: root.buttonHeight
 
       Row {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
-        Btn { label: "skip setup"; onClicked: root.skip() }
+        ChoiceBtn {
+          dialect: root
+          label: "skip setup"
+          onClicked: root.skip()
+        }
       }
       Row {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
-        Btn {
+        ChoiceBtn {
+          dialect: root
           label: "back"
           enabled: root.step > 0
           onClicked: root.step -= 1
         }
-        Btn {
+        ChoiceBtn {
+          dialect: root
           label: root.step === root.lastStep ? "finish" : "next"
           onClicked: {
             if (root.step === root.lastStep) root.finish()
@@ -754,4 +467,163 @@ Item {
       }
     }
   }
+
+  // ---------------------------------------------------------------- pages
+  // Each page is a Component so the Flickable only lays out the active one;
+  // every control below is also used by SettingsCard.
+  Component {
+    id: lookPage
+    Column {
+      width: parent.width
+      spacing: root.rowGap
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "Pick the face and the feel you want on your desktop. Every change shows up on me right away."
+      }
+      SectionLabel { dialect: root; text: "Character"; width: parent.width }
+      AvatarPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Ink"; width: parent.width }
+      InkPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Size"; width: parent.width }
+      SizeControl { dialect: root }
+      SectionLabel { dialect: root; text: "Eyes"; width: parent.width }
+      EyesToggle { dialect: root }
+      SectionLabel { dialect: root; text: "Motion style"; width: parent.width }
+      MotionStylePicker { dialect: root }
+    }
+  }
+
+  Component {
+    id: movementPage
+    Column {
+      width: parent.width
+      spacing: root.rowGap
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "Where should I sit, and how should I get there?"
+      }
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.accent
+        font.pixelSize: 10
+        text: root.movementSummary
+      }
+      SectionLabel { dialect: root; text: "Where it sits"; width: parent.width }
+      PlacementPicker { dialect: root }
+    }
+  }
+
+  Component {
+    id: behaviorPage
+    Column {
+      width: parent.width
+      spacing: root.rowGap
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "These are my quiet habits. None of them stops you from talking to me."
+      }
+      SectionLabel { dialect: root; text: "Idle mood"; width: parent.width }
+      IdleMoodPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Rest"; width: parent.width }
+      RestPicker { dialect: root }
+      SectionLabel { dialect: root; text: "At startup"; width: parent.width }
+      StartupPicker { dialect: root }
+    }
+  }
+
+  Component {
+    id: voicePage
+    Column {
+      width: parent.width
+      spacing: root.rowGap
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "Choose how I answer and how you reach me. You can change every one of these later."
+      }
+      SectionLabel { dialect: root; text: "Reply language"; width: parent.width }
+      LanguagePicker { dialect: root; mode: "reply"; openDown: false }
+      SectionLabel { dialect: root; text: "Hearing language"; width: parent.width }
+      LanguagePicker { dialect: root; mode: "hearing"; openDown: false }
+      InstallPicker { dialect: root; target: "voxtype" }
+      SectionLabel { dialect: root; text: "Voice"; width: parent.width }
+      VoicePicker { dialect: root }
+      SectionLabel { dialect: root; text: "Hands-free listening"; width: parent.width }
+      HandsFreePicker { dialect: root }
+    }
+  }
+
+  Component {
+    id: agentPage
+    Column {
+      width: parent.width
+      spacing: root.rowGap
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 12
+        text: "Last thing: who should I think with, and what may they do?"
+      }
+      SectionLabel { dialect: root; text: "Chat agent"; width: parent.width }
+      AgentPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Ask before acting"; width: parent.width }
+      AgentAskPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Skills"; width: parent.width }
+      SkillsPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Ready"; width: parent.width }
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        color: root.foreground
+        font.pixelSize: 11
+        text: root.summary
+      }
+      HelpText {
+        dialect: root
+        text: "Finish opens the chat with my first session. Say hi — or click my mouth any time. Everything is in Settings."
+      }
+    }
+  }
+
+  // Custom ink needs the same colour wheel as Settings; the wizard's picker
+  // flag is driven by the shared InkPicker.
+  ColorPicker {
+    anchors.fill: parent
+    anchors.margins: 6
+    visible: root.pickerOpen
+    startColor: root.inkIsHex ? root.inkSetting : root.accent
+    accent: root.accent
+    foreground: root.foreground
+    background: root.background
+    onChosen: function (value) {
+      root.pickerOpen = false
+      var c = Qt.color(value)
+      var hex = "#" + ((1 << 24) + (Math.round(c.r * 255) << 16)
+        + (Math.round(c.g * 255) << 8) + Math.round(c.b * 255)).toString(16).slice(1)
+      root.patch(root.nested("ink", hex))
+    }
+    onCancelled: root.pickerOpen = false
+  }
+
+  // The shared push-to-talk capture veil: it belongs to the host card so the
+  // panel dims as a whole while a chord is being recorded.
+  KeyCaptureVeil { dialect: root }
 }

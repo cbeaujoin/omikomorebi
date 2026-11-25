@@ -96,8 +96,8 @@ def test_config_set_persists_and_pushes_the_live_changes(d):
     # _apply_config pushes every live knob, size first.
     assert d.pushes[:9] == [
         "size 300",
-        "ink theme",
-        "avatar ghostmi",
+        "ink #9ece6a",
+        "avatar omi",
         "mute listen 0",
         "mute voice 0",
         "motion calm",
@@ -136,7 +136,7 @@ def test_config_set_rejects_an_unknown_avatar(d):
         "ok": False,
         "error": "unknown avatar 'nope'",
     }
-    assert config.config()["avatar"] == "ghostmi"
+    assert config.config()["avatar"] == "omi"
 
 
 def test_config_set_refuses_the_companion_owned_keys(d):
@@ -232,7 +232,7 @@ def test_status_reports_the_fresh_daemon(d):
         "backend": "",
         "tts": "off",
         "size": 240,
-        "avatar": "ghostmi",
+        "avatar": "omi",
         "muted": {"listen": False, "voice": False},
         "position": None,
         "media": "none",
@@ -585,6 +585,13 @@ def test_config_replies_carry_the_voice_catalogue(d, sandbox, monkeypatch):
     assert reply["piper_installed"] is True
     assert [row["id"] for row in reply["voices"]][0] == str(voice)
     assert {"id", "text", "current"} <= set(reply["voices"][0])
+
+
+def test_config_reports_whether_voxtype_can_be_installed(d, monkeypatch):
+    monkeypatch.setattr(commands.shutil, "which", lambda name: None)
+    assert call(d, {"cmd": "config"})["voxtype_installed"] is False
+    monkeypatch.setattr(commands.shutil, "which", lambda name: "/usr/bin/voxtype")
+    assert call(d, {"cmd": "config"})["voxtype_installed"] is True
 
 
 def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):

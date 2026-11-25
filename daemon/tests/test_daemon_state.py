@@ -110,8 +110,8 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     payload = json.loads(state_file.read_text())
     assert payload["state"] == "thinking"
     assert payload["bubble"] == "thinking"
-    assert payload["avatar"] == "ghostmi"
-    assert payload["ink"] == "theme"
+    assert payload["avatar"] == "omi"
+    assert payload["ink"] == "#9ece6a"
 
 
 # --------------------------------------------------------------- sleep tuck
@@ -176,7 +176,7 @@ def test_editing_settings_keeps_a_sleeping_omi_asleep(d, monkeypatch):
     assert d.state == "sleeping"
     assert d.effective_muted() == {"listen": True, "voice": True}
     assert d.pushes[before:] == [
-        "size 300", "ink theme", "avatar ghostmi",
+        "size 300", "ink #9ece6a", "avatar omi",
         "mute listen 1", "mute voice 1",  # live-apply while the sleep holds
         "motion calm", "motionon 1", "always 0", "musicmode party",
     ]

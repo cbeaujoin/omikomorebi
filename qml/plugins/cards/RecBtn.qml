@@ -1,0 +1,70 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+
+// The capture button: a record dot while idle, a stop square while listening.
+
+Rectangle {
+  id: host
+  // The host card (Settings or the setup wizard) supplies the theme and
+  // the pure-view dialect; the control never writes config itself.
+  property var dialect: null
+    property bool recording: false
+    signal clicked()
+    height: host.dialect.buttonHeight
+    width: host.dialect.buttonHeight
+    radius: 6
+    opacity: enabled ? 1 : 0.38
+    color: host.recording
+      ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+      : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.06)
+    border.width: 1
+    border.color: host.recording
+      ? "#f7768e"
+      : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.25)
+    Behavior on color { ColorAnimation { duration: 120 } }
+    Behavior on border.color { ColorAnimation { duration: 120 } }
+
+    Canvas {
+      id: recGlyph
+      anchors.centerIn: parent
+      width: 14
+      height: 14
+      onPaint: {
+        var ctx = getContext("2d")
+        ctx.clearRect(0, 0, width, height)
+        ctx.fillStyle = host.recording ? "#f7768e" : host.dialect.foreground
+        if (host.recording) {
+          ctx.fillRect(3, 3, 8, 8)
+        } else {
+          ctx.beginPath()
+          ctx.arc(7, 7, 4.5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      Connections {
+        target: host
+        function onRecordingChanged() { recGlyph.requestPaint() }
+      }
+    }
+    // The mic is open: the same breathing ring the chat card's dictate button
+    // wears, so a glance says which window is capturing.
+    Rectangle {
+      anchors.fill: parent
+      radius: host.radius
+      color: "transparent"
+      border.width: 2
+      border.color: "#f7768e"
+      visible: host.recording
+      SequentialAnimation on opacity {
+        running: host.recording
+        loops: Animation.Infinite
+        NumberAnimation { from: 0.6; to: 0.0; duration: 900 }
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: host.clicked()
+    }
+}

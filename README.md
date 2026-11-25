@@ -1,7 +1,8 @@
 # Omikomorebi
 
-**Ghostmi** is the default desktop companion for [Omarchy](https://omarchy.org),
-and **Omi**, the official Omarchy mascot, is one click away. The companion lives
+**Omi**, the official Omarchy mascot, is the default desktop companion for
+[Omarchy](https://omarchy.org), and **Ghostmi**, the original MIT character, is
+one click away. The companion lives
 in the shell you already run, hears you through
 [voxtype](https://github.com/peteonrails/voxtype), thinks with your machine's own
 agent, and answers on screen — and out loud if you ask it to.
@@ -57,21 +58,22 @@ It is native to the stack you already have:
 What you get:
 
 - **Talk or type.** One conversation, one agent session, one bubble.
-- **Six ways to sit.** Smart follow, window corners, screen corners, screen
-  perimeter, whitespace parking, and free placement.
+- **Seven ways to sit.** Smart follow, window corners, window perimeter,
+  screen corners, screen perimeter, whitespace parking, and manual placement.
 - **Roaming and mood, separately.** How often it moves is one setting; which
   moods it shows on its own is another.
 - **Seven motion styles.** Calm, bouncy, jelly, rolling, teleport, and two
   matrix flavours — the transit, not the path.
 - **Sleep, mute, media.** It closes its ears and mouth while asleep, holds the
   mutes music asks for, and gets out of the way of fullscreen video.
-- **A first-run wizard.** Language first, then voice, character and look,
-  placement, and the agent — every choice applies to the live pet.
+- **A first-run wizard.** Look first, then movement, behavior, language and
+  voice, and the agent — every choice applies to the live pet, and the missing
+  speech tools are one Omarchy installer away.
 
 ### Characters
 
-- **Ghostmi** — the default. An original terminal ghost drawn as a hollow
-  outline: a 10-unit wall traces a rounded cowl, a wide body and a
+- **Ghostmi** — the original MIT character. An original terminal ghost drawn
+  as a hollow outline: a 10-unit wall traces a rounded cowl, a wide body and a
   three-lobed wavy hem, a dimmer `aura` contour rings it one cell further out,
   and the `>_` prompt face is ink drawn inside the hollow. A diamond mouth
   under the face appears on hover, stays while speaking or loving, and blinks. It breathes the way the mascot does — a slow,
@@ -80,9 +82,10 @@ What you get:
   the prompt face are inspired by the Ghostty mascot; the rectangle geometry
   and the spin are original (see [THIRD_PARTY.md](THIRD_PARTY.md)). Ghostmi is
   this plugin's own work under the MIT license.
-- **Omi** — the official Omarchy mascot by Taha Hossein Nejad. The pack is the
-  unmodified official `omi-kit` v1 data and player, vendored with attribution.
-  The Omi design keeps its own license; the MIT license does not cover it.
+- **Omi** — the default, and the official Omarchy mascot by Taha Hossein Nejad.
+  The pack is the unmodified official `omi-kit` v1 data and player, vendored
+  with attribution. The Omi design keeps its own license; the MIT license does
+  not cover it.
 
 The character is a setting (`avatar`), selectable in **Settings → Look →
 Character** and in the first-run wizard. Ghostmi may use every motion style;
@@ -99,9 +102,9 @@ the stored style is kept for the next character.
   falls back to a configured OpenAI-compatible endpoint; otherwise he stays a
   silent pet.
 - **Optional voice out:** [piper](https://github.com/OHF-Voice/piper1-gpl) —
-  local, CPU-only, one ~60 MB voice (`uv tool install piper-tts`) — or
-  Kokoro-ONNX, a worker with a 326 MB model and 54 voices
-  (`omikomorebi-wire voice setup`).
+  local, CPU-only, one ~60 MB voice (`omarchy install app 'Piper TTS'
+  piper-tts`, or the card's **install piper** button) — or Kokoro-ONNX, a worker
+  with a 326 MB model and 54 voices (`omikomorebi-wire voice setup`).
 - **Optional hands-free wake word:** a wake worker, off by default; *Settings ›
   Voice › Hands-free listening* picks *wake word* or *always listen* (one at a
   time — they share the microphone), and `omikomorebi-ctl wake on` /
@@ -116,6 +119,12 @@ the stored style is kept for the next character.
   the same turn as a manual listen: utterance → voxtype → agent → bubble and
   speech. Nothing captures the mic while it is off, muted, or asleep, and the
   ear is paused while Omi speaks.
+- **Optional push to talk:** the fourth hands-free mode, alongside wake word
+  and always listen. Hold the key or mouse button chosen in Settings — press
+  **record** and then press it; F8 is the default — to open the mic, release
+  to send the phrase to the agent. The binding is installed in Hyprland at
+  runtime, never written into `~/.config/hypr`, and voxtype's own dictation
+  keys and config are untouched.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
@@ -145,19 +154,22 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 ## First run
 
 A fresh install has no settings file yet: the daemon writes the defaults with
-`onboarded: false`, and the overlay opens a six-page setup card the first time
+`onboarded: false`, and the overlay opens a five-page setup card the first time
 Omi appears.
 
 The wizard is a conversation, one question per page, and every choice applies
 to the live pet as you pick it:
 
-1. **Language** — first, because it sets both the character's replies and voxtype's
-   hearing language.
-2. **Voice** — off or piper.
-3. **Look** — character (Ghostmi or Omi), ink and size.
-4. **Placement** — where it sits, whether window switches follow, the roaming profile, and idle mood.
-5. **At startup and hearing** — visible or hidden, and Always listen.
-6. **Chat agent** — Omarchy's default, or a specific agent.
+1. **Look** — character (Omi or Ghostmi), ink, size, eyes following the pointer,
+   and the transit style (the styles Omi's design forbids stay disabled).
+2. **Movement** — where it sits, whether window switches follow, and roaming.
+3. **Behavior** — idle mood, the sleep timer, and visible or hidden at startup.
+4. **Language & Voice** — reply and hearing languages, piper or Kokoro, the
+   hands-free mode, and the Omarchy installers for voxtype and piper. Kokoro
+   and the wake models keep their `omikomorebi-wire voice setup` guidance
+   because Omarchy has no installer for them yet.
+5. **Agent** — Omarchy's default or a specific agent, ask-before-acting (on by
+   default), and the optional skills.
 
 **Finish** opens the chat with the character's first session. **skip setup** marks the
 wizard done; **Esc** closes it without marking it, so it returns next start.
@@ -165,7 +177,7 @@ Everything stays in Settings. An existing settings file counts as onboarded;
 to preview the wizard again, set `"onboarded": false` in
 `~/.config/omikomorebi/config.json` and restart the shell.
 
-> **Screenshot coming soon.** The setup card's language page will go here.
+> **Screenshot coming soon.** The setup card will go here.
 
 ## Usage
 
@@ -982,6 +994,10 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
   that is the device (a hardware mute switch, a raised boom, or the wrong
   default source), not the plugin. `pactl list short sources` shows the active
   one, and `listen.source` pins it when the default is wrong.
+- **Push to talk does nothing** — check `omikomorebi-ctl ptt status` (mode and
+  key) and `hyprctl binds | grep 'Omi: talk'` (the runtime press/release bind).
+  A foreign bind on the same key *and* modifier mask wins, and a press while
+  Omi is thinking or speaking is refused by design.
 - **A stale character after an update** — restart the daemon and the shell
   (`mise run install` from a checkout). If you edited a pack, regenerate the
   bundle with `mise run avatars` first.

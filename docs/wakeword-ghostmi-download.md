@@ -1,10 +1,13 @@
 # wakeword-ghostmi-download.md — publishing Ghostmi as a hash-pinned download
 
-**Status: plan only (2026-11-22, for 0.27.0). No source changes yet.** This is
-the build order for shipping the trained model so a fresh install has the
-default wake word without running the 25–35 min pipeline. The artefact and its
-terms are in [`wakeword-ghostmi-metrics.md`](wakeword-ghostmi-metrics.md);
-the method is [`wakeword-openwakeword.md`](wakeword-openwakeword.md) §8.
+**Status: plan only (written 2026-11-22 for 0.27.0, still not shipped as of
+0.30.0 — that release went to the second wake engine instead).** No download
+is wired into the daemon: a fresh install still needs a locally trained or
+built-in model. This is the build order for shipping the trained model so a
+fresh install has the default wake word without running the 25–35 min
+pipeline. The artefact and its terms are in
+[`wakeword-ghostmi-metrics.md`](wakeword-ghostmi-metrics.md); the method is
+[`wakeword-openwakeword.md`](wakeword-openwakeword.md) §8.
 
 ## 1. Why a download
 

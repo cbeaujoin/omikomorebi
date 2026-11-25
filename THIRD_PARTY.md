@@ -103,6 +103,10 @@ or voice file is vendored here. `omikomorebi-wire voice setup` downloads the
 Kokoro assets into the user's data dir after checking their sha256, and the
 wake engine's built-in models after the same check.
 
+- **voxtype** ([voxtype.io](https://voxtype.io), MIT) — the STT CLI on the
+  machine. Nothing of it is vendored: the daemon calls `voxtype transcribe`
+  with a per-call config and leaves the user's own config and dictation keys
+  alone.
 - **piper** (`piper-tts`, GPL-3.0-or-later) — the optional local TTS. The
   plugin runs the user's binary on the user's voice files.
 - **Kokoro-ONNX** — the `kokoro-onnx` wrapper is MIT
