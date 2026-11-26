@@ -3,6 +3,32 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 0.32.0 — 2026-11-27
+
+A structural release: the repository now mirrors the features it ships.
+
+- A development-only voice bench lives in `tools/voice/bench/`, loaded through
+  the tiny `daemon/omikomorebi/probe.py` hook. It is opt-in
+  (`OMIKOMOREBI_VOICE_BENCH=1`), stdlib-only, bounded, and read-only from the
+  CLI: no config key, Settings row, runtime dependency or new ctl verb. Read
+  it with `mise run voice:bench:read`.
+- Voice tooling and docs share one umbrella: `tools/voice/{bench,workers,
+  tts/kokoro,wake/wakeword}` and `docs/voice/{pipeline,stt,tts,wake}`. The
+  wake-word, Kokoro and wire paths follow the new layout.
+- Agent code and assets are grouped: the runtime is
+  `daemon/omikomorebi/agent/`, the plugin skill and the A2UI toolchain live in
+  `agent/`, and the protocol note is `docs/agent/a2ui.md`. Skill links point
+  at the new path.
+- The QML avatar renderer is `qml/plugins/avatar/` (the upstream character kit
+  is still `vendor/avatars/omi/`), and the optional copy-paste snippets for
+  Hyprland and Omarchy config now live in `integrations/{hyprland,omarchy}`.
+- mise task names mirror the tree as `area:subsystem:action` — for example
+  `qml:settings:check` and `voice:wake:train` — with every old name kept as an
+  alias. The task file is ordered by workflow, then alphabetically by subtree.
+
+Tests: 505 (493 daemon, 12 bench), the marketplace gate, avatar checks and
+the headless A2UI conformance run.
+
 ## 0.31.0 — 2026-11-25
 
 The first-run wizard is now the same UI as Settings, in five focused pages.
