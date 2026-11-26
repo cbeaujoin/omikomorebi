@@ -2,12 +2,12 @@
 
 The daemon decides *when* to speak (`Daemon._speak`); a provider decides
 *how* the audio is made. `piper` is the shipped provider; `kokoro` is
-specified in `docs/tts-kokoro-onnx.md` and will register in
+specified in `docs/voice/tts/tts-kokoro-onnx.md` and will register in
 `voice/providers/` without the daemon learning its name.
 
 Everything in this module is stdlib-only. piper is driven as a binary; an
 engine that needs numpy/onnxruntime runs in a worker process instead (see
-`docs/voice-pipeline-architecture.md`).
+`docs/voice/pipeline/voice-pipeline-architecture.md`).
 
 The envelope, duration and playback helpers stay here because they are
 engine-agnostic: one lip-sync and one playback sink are what make two engines

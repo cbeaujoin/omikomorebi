@@ -2,7 +2,7 @@
 
 This file is for coding agents (OpenCode, Claude Code, Codex, …) editing this
 repository. It is **not** the character's runtime instruction file: the agent
-the companion talks to receives `daemon/omikomorebi/chat/instructions.md`,
+the companion talks to receives `daemon/omikomorebi/agent/instructions.md`,
 which is written into its workspace as `AGENTS.md`. This one is about the code.
 
 The public map of the project is the **Architecture** section of
@@ -50,16 +50,16 @@ Editing the checkout does **not** change the running shell until
 - **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
   reference player. Do not add a second `omi.js` under `qml/`, and do not edit
   the vendored copy.
-- **The workspace policy is plugin-owned.** `daemon/omikomorebi/chat/policy.py`
+- **The workspace policy is plugin-owned.** `daemon/omikomorebi/agent/policy.py`
   writes `<agent_dir>/opencode.json` whole (OpenCode V2 `permissions` rules)
   and removes only the exact file it wrote. Never merge into a user config;
   leave a foreign file alone. `agent_ask` is the setting, applied on startup
   and on every config change.
-- **The paint mapping and the mouth table are shared.** `qml/plugins/omi/Paint.js`
+- **The paint mapping and the mouth table are shared.** `qml/plugins/avatar/Paint.js`
   is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
-  frame clamp, the `hole` knockout role); `qml/plugins/omi/Face.js` is the only
+  frame clamp, the `hole` knockout role); `qml/plugins/avatar/Face.js` is the only
   place that decides whether the diamond mouth shows (including its wait for a
-  spin to land); `qml/plugins/omi/Gaze.js` is the only pointer→gaze mapping.
+  spin to land); `qml/plugins/avatar/Gaze.js` is the only pointer→gaze mapping.
   Never inline a second copy in the QML or in a tool: `tools/avatars/render.js`,
   `face.js` and `gaze.js` load these files.
 - **Omi is upstream; Ghostmi is ours.** `vendor/avatars/omi/` is copied
@@ -69,20 +69,22 @@ Editing the checkout does **not** change the running shell until
 - **Never hand-edit generated data.** `vendor/avatars/kits.js` and
   `vendor/avatars/ghostmi/{kit.json,app.json,conformance.json}` are written by
   `node tools/avatars/build.js`. Edit the source, rebuild, commit both.
-- **`vendor/a2ui/a2ui.js` is generated too.** `tools/a2ui/build.js` bundles the
+- **`vendor/a2ui/a2ui.js` is generated too.** `agent/tools/a2ui/build.js` bundles the
   pinned `@a2ui/web_core`, lowers it for Qt's engine, patches what that engine
   cannot parse, and stamps a version + body hash in the header. Change the
-  pinned version in `tools/a2ui/package.json`, run `mise run a2ui`, commit the
-  bundle; never edit the file. `--verify` rebuilds and diffs, and
-  `conformance.js` runs a surface inside a headless quickshell — that pair is
-  the only thing standing between a silent V4 quirk and a broken chat.
+  pinned version in `agent/tools/a2ui/package.json`, run
+  `mise run agent:a2ui:build`, commit the bundle; never edit the file. Then
+  `mise run agent:a2ui:verify` rebuilds and diffs, and
+  `mise run agent:a2ui:check` runs a surface inside a headless quickshell —
+  that pair is the only thing standing between a silent V4 quirk and a broken
+  chat.
 - **Nodes are addressed by id, never handed around.** A `ComponentNode` held in
   a QML `var` property is copied by value when a delegate or an inline
   `Component` reads it, and its `props` signal does not survive: reads return
   empty and a Button loses its child. `A2uiEngine.js` keeps the objects and
   `A2uiNode.qml` passes `instanceId` strings. For the same reason, child
   Loaders set no explicit `height` (a Loader resizes its item to one) and
-  containers lay their children out by hand — see `docs/a2ui.md`.
+  containers lay their children out by hand — see `docs/agent/a2ui.md`.
 - **The A2UI adapter stays a view.** `A2uiEngine.js` is a plain script (`.pragma
   library`, no `import`; Qt's engine does not allow one script to import
   another), attached to the bundle namespace by `A2uiSurface.qml`. Protocol,
@@ -92,12 +94,38 @@ Editing the checkout does **not** change the running shell until
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
   Heavy voice engines run as **worker processes** (numpy/onnxruntime live in
   the provisioned 3.13 venv): `voice/providers/worker.py` is the client,
-  `tools/voice/*_worker.py` are the programs, and the daemon only ever writes
-  JSON lines to them.
+  `tools/voice/tts/kokoro/kokoro_worker.py` and
+  `tools/voice/wake/wakeword/wake_worker.py` are the programs, and the daemon
+  only ever writes JSON lines to them. The umbrella tree is `tools/voice/`:
+  `bench/` (dev probe), `workers/` (shared runtime pins), `tts/kokoro/` and
+  `wake/wakeword/` (engine-owned tooling).
+- **The voice bench is dev tooling, not an Omi feature.** Its meter, gate,
+  summary and CLI live in `tools/voice/bench/`; `daemon/omikomorebi/probe.py`
+  is the only loader and `daemon.stats` the only call surface. Keep new spans
+  as no-op-by-default `probe` calls at the existing voice call sites. Never
+  add an `instrumentation` config key, a settings row, a `omikomorebi-ctl`
+  verb or a runtime dependency for it; `voice-stats` is a tool-owned verb
+  reached through the loader's dispatch fallback, not `_VERBS`. Read
+  `tools/voice/bench/README.md` before changing the voice path.
+- **The avatar renderer is `qml/plugins/avatar/`, not `omi/`.** `omi/` is only
+  the upstream character kit under `vendor/avatars/omi/`; the QML folder draws
+  any installed kit. Keep the two names distinct.
+- **Agent code and assets are grouped too.** The runtime is
+  `daemon/omikomorebi/agent/`; the plugin's skill and the A2UI toolchain live
+  in the root `agent/` tree (`agent/skills/`, `agent/tools/a2ui/`); the design
+  note is `docs/agent/a2ui.md`. Do not put new agent tooling back in `tools/`
+  or a new agent doc at the `docs/` root.
+- **Host integrations are snippets, not installs.** `integrations/` holds
+  copy-paste fragments for config files the host owns, grouped by the system
+  that owns the destination (`integrations/hyprland/bindings.lua`,
+  `integrations/omarchy/menu.jsonc`). Nothing links or writes them: `wire.py`
+  installs only `bin/omikomorebi-ctl` and `systemd/omikomorebi.service`. Keep
+  that distinction — do not fold `bin/` or `systemd/` into `integrations/`, or
+  call these files "installed".
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
   rejects them. The dev venv is at `~/.venvs/omikomorebi`, outside the repo.
 - **Skills are links outside the plugin.** `skills.py` links
-  `~/.agents/skills/<name>` at the plugin's own `skills/` and at Mocchi's
+  `~/.agents/skills/<name>` at the plugin's own `agent/skills/` and at Mocchi's
   checkout: never copies, never replaces a real folder or a foreign link, and
   heals only its own dangling links. `skills: off` creates nothing. `HOME` is
   sandboxed in tests because `~/.agents/skills` is HOME-based.
@@ -132,30 +160,44 @@ Editing the checkout does **not** change the running shell until
 | --- | --- | --- |
 | List tasks | `mise tasks` | |
 | Build the dev venv | `mise run setup` | once per checkout |
-| Tests | `mise run test` | after Python changes |
-| Marketplace gate | `mise run gate` | after QML/manifest changes |
-| Avatar checks | `mise run check-avatars` | after a pack/source change |
-| Settings index | `mise run check-settings` | after adding a Section or a search entry |
-| Size range | `mise run check-size` | after touching `Size.js`, the slider, the wheel or the drag |
-| Preview sheets | `mise run previews` | after a visual change |
-| Regenerate avatar data | `mise run avatars` | after editing `tools/avatars/sources/` |
-| Rebuild the A2UI bundle | `mise run a2ui` | after changing the pinned `@a2ui/web_core` |
-| Verify the A2UI bundle | `mise run a2ui --verify` | before committing a rebuild |
-| Train the Ghostmi wake word | `mise run wakeword` | after editing `tools/wakeword/` (CPU, ~30 min; not in `check`) |
-| Install a trained wake word | `bin/omikomorebi-wire wakeword install <dir>` | after `mise run wakeword` |
+| All tests | `mise run test` | after Python changes |
+| Daemon tests only | `mise run daemon:test` | after a daemon-only change |
+| Voice-bench tests only | `mise run voice:test` | after a bench-only change |
+| Marketplace gate | `mise run qml:lint` | after QML/manifest changes |
+| Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
+| Size range | `mise run qml:size:check` | after touching `Size.js`, the slider, the wheel or the drag |
+| Speech bubble | `mise run qml:bubble:check` | after touching bubble placement |
+| Regenerate avatar data | `mise run vendor:avatars:build` | after editing `tools/avatars/sources/` |
+| Avatar checks | `mise run vendor:avatars:check` | after a pack/source change |
+| Preview sheets | `mise run vendor:avatars:previews` | after a visual change |
+| Rebuild the A2UI bundle | `mise run agent:a2ui:build` | after changing the pinned `@a2ui/web_core` |
+| Verify the A2UI bundle | `mise run agent:a2ui:verify` | before committing a rebuild |
+| A2UI offline check | `mise run agent:a2ui:check` | part of `check`; no npm needed |
+| All generated bundles | `mise run vendor:build` / `mise run vendor:check` | after changing a generator |
+| Wake-word venv | `mise run voice:wake:setup` | once before the first training run |
+| Train the Ghostmi wake word | `mise run voice:wake:train` | after editing `tools/voice/wake/wakeword/` (CPU, ~30 min; not in `check`) |
+| Install a trained wake word | `bin/omikomorebi-wire wakeword install <dir>` | after `mise run voice:wake:train` |
+| Read voice bench counters | `mise run voice:bench:read [-- --json]` | while tuning the wake→TTS path (dev daemon only) |
 | Everything | `mise run check` | before proposing a commit |
 | Deploy + restart | `mise run install` | QML/manifest/data change |
 | Read shell logs | `mise run log` | when the UI misbehaves |
 | Rescan the registry | `mise run rescan` | manifest/panel changes only |
 | Drive the daemon | `mise run ctl status` | when checking behaviour |
 
+- Task names mirror the tree: `<area>:<subsystem>:<action>` — `agent:a2ui:*`,
+  `voice:wake:*` (future voice tooling: `voice:stt:*`, `voice:tts:*`),
+  `qml:*:check`, `vendor:avatars:*`. Whole-tree meta tasks (`setup`, `test`,
+  `check`, `install`, `log`, `rescan`, `ctl`) stay unprefixed. Every renamed
+  task still has its old name as a mise alias (`mise run gate` works), but new
+  docs and scripts should use the canonical names.
 - `mise run install` rsyncs the checkout into the plugin directory (with
   `--delete`), copies the systemd unit, restarts the daemon, and restarts the
   shell. It excludes `.git`, `*.pid` and `.venv`.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
-  + Qt 6 `qmllint` + `check-avatars` (packs, render frames, face table) +
-  `check-settings` (search anchors) + `check-size` (the shared 160–320 range).
-  Run it before saying a change is done.
+  + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
+  + `agent:a2ui:check` (pin, hash, headless surface) +
+  `qml:settings:check` (search anchors) + `qml:size:check` (the shared
+  160–320 range) + `qml:bubble:check`. Run it before saying a change is done.
 - If the gate prints the known `uncreatable-type` warning for `PanelWindow` in
   `OmiMenu.qml`, that is pre-existing. A **new** warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
@@ -195,8 +237,9 @@ Editing the checkout does **not** change the running shell until
    `installed()`, `health()`, `voices()` and `synthesize(text, opts)` returning
    `base.Synth`. Register it in `providers/__init__.py`.
 2. Heavy engines run in a worker: `voice/providers/worker.py` gives the spawn,
-   the hello handshake and id-matched requests; ship the program under
-   `tools/voice/` and provision its venv/assets from `wire.py voice setup`.
+   the hello handshake and id-matched requests; ship the program under its
+   engine folder in `tools/voice/` and provision its venv/assets from
+   `wire.py voice setup`.
 3. Add the engine to the `tts` enum and its knobs block in `config.py`; the
    daemon serialises utterances and chunks the text, so the provider only
    synthesizes one piece.
@@ -209,7 +252,9 @@ Editing the checkout does **not** change the running shell until
 2. Add it to `_VERBS`.
 3. Add the CLI shim in `bin/omikomorebi-ctl` if a user should reach it.
 4. Add a test in `daemon/tests/test_commands.py`. Keep the contract: one JSON
-   line in, one JSON line out.
+   line in, one JSON line out. Development-only bench verbs are the exception:
+   they belong in `tools/voice/bench/meter.py` and are reached through
+   `probe.verb()`, so Omi's user-facing verb table stays unchanged.
 
 ### Add a pushed avatar verb
 
@@ -235,10 +280,10 @@ Editing the checkout does **not** change the running shell until
    `anchors` (`eyeLeft`, `eyeRight`, `mouth`, plus an optional `spin` box for
    an on-demand turn), and `capabilities.motion_styles` (`full` or
    `position`).
-4. Run `mise run avatars`, then `mise run check-avatars`. The check runs the
+4. Run `mise run vendor:avatars:build`, then `mise run vendor:avatars:check`. The check runs the
    official player over every mode, its loop and its morphs at every size the
    app draws, and validates the official Omi conformance.
-5. Run `mise run previews` and look at `ghostmi-modes.png` plus the strip for
+5. Run `mise run vendor:avatars:previews` and look at `ghostmi-modes.png` plus the strip for
    the mode you touched. A sheet is the shared `Paint.js` mapping, so it is
    what the canvas draws, not a sketch.
 6. The daemon reads the packs through `daemon/omikomorebi/avatars.py`; do not
@@ -318,28 +363,38 @@ Editing the checkout does **not** change the running shell until
 
 - `README.md` — the public map, usage, and the five display layers.
 - `THIRD_PARTY.md` — what is MIT, what is the Omi design, and what is not.
+- `integrations/` — optional snippets for host-owned config (Hyprland binding,
+  Omarchy menu); shipped but never auto-installed.
 - `vendor/avatars/README.md` — the pack layout and the app metadata.
 - `vendor/avatars/omi/README.md` — the official kit's data format and layer
   ownership.
-- `daemon/omikomorebi/chat/instructions.md` — the character's runtime
+- `agent/` — the agent assets: the plugin's own
+  `agent/skills/omikomorebi/SKILL.md` and the A2UI toolchain in
+  `agent/tools/a2ui/` (the daemon side is `daemon/omikomorebi/agent/`).
+- `daemon/omikomorebi/agent/instructions.md` — the character's runtime
   instructions.
 - `vendor/a2ui/README.md` — what the generated A2UI bundle is and how to update
-  it; `docs/a2ui.md` — the protocol, the V4 gaps, and the renderer contract.
-- `docs/voxtype.md`, `docs/voice-out.md` — STT/TTS design notes;
-  `docs/voice-v2-measurements.md` — what the voice stack costs here.
-- `docs/voice-pipeline-architecture.md`, `docs/wakeword-openwakeword.md`,
-  `docs/tts-kokoro-onnx.md`, `docs/voice-v2-implementation-plan.md` — the
-  voice-v2 design set (wake word, Kokoro, worker processes); the contract and
-  the shipped record of the implementation phases.
-- `docs/wakeword-ghostmi-metrics.md` — the trained openWakeWord head as
-  measured; `docs/wakeword-ghostmi-download.md` — the plan for publishing it
-  as a hash-pinned download; `docs/wakeword-livekit.md` — the LiveKit-WakeWord
-  v2 engine, the four installed models and how they were trained.
+  it; `docs/agent/a2ui.md` — the protocol, the V4 gaps, and the renderer contract.
+- `docs/voice/README.md` — the index of every voice doc (and the dev bench);
+  voice docs mirror `tools/voice/`, so a new one goes in `pipeline/`,
+  `stt/`, `tts/` or `wake/`, never at the old `docs/` root.
+- `docs/voice/pipeline/voice-pipeline-architecture.md` — end-to-end flow, budgets
+  and §10 (how to observe it with the bench);
+  `docs/voice/pipeline/voice-v2-implementation-plan.md` — phases, files, tests;
+  `docs/voice/pipeline/voice-v2-measurements.md` — what the voice stack costs here.
+- `docs/voice/stt/voxtype.md`, `docs/voice/tts/voice-out.md` — STT/TTS design notes;
+  `docs/voice/tts/tts-kokoro-onnx.md` — the provider seam and Kokoro-ONNX.
+- `docs/voice/wake/wakeword-openwakeword.md` — wake word and Ghostmi training;
+  `docs/voice/wake/wakeword-livekit.md` — the v2 engine and its four models;
+  `docs/voice/wake/wakeword-ghostmi-metrics.md` — the trained head as measured;
+  `docs/voice/wake/wakeword-ghostmi-download.md` — the pinned-download plan.
+- `tools/voice/bench/README.md` — the development-only latency/RSS/counter
+  probe; `daemon/omikomorebi/probe.py` is the tiny loader, not the feature.
 - `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
-- `qml/plugins/omi/Animations.js` — the per-character state→mode map and holds.
-- `qml/plugins/omi/Paint.js` — the kit→pixel mapping the canvas and the checks
-  share; `qml/plugins/omi/Face.js` — the diamond mouth's state table;
-  `qml/plugins/omi/Gaze.js` — the pointer→gaze vector.
+- `qml/plugins/avatar/Animations.js` — the per-character state→mode map and holds.
+- `qml/plugins/avatar/Paint.js` — the kit→pixel mapping the canvas and the checks
+  share; `qml/plugins/avatar/Face.js` — the diamond mouth's state table;
+  `qml/plugins/avatar/Gaze.js` — the pointer→gaze vector.
 - `tools/avatars/render.js` — frames, morphs and sizes; `face.js` and `gaze.js`
   — the mouth and gaze scenarios; `preview.js` — the sheets.
 - `tools/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings

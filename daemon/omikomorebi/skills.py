@@ -25,7 +25,7 @@ from . import config as configmod
 
 # daemon/omikomorebi/skills.py -> the plugin folder.
 PLUGIN = Path(__file__).resolve().parents[2]
-OURS = PLUGIN / "skills" / "omikomorebi"
+OURS = PLUGIN / "agent" / "skills" / "omikomorebi"
 
 OWN = "omikomorebi"
 MOCCHI = "mocchi"
@@ -107,14 +107,16 @@ def _managed_target(raw: str) -> bool:
 def _same_skill_copy(raw: str, name: str) -> bool:
     """A live link to another copy of this same skill (repo vs install).
 
-    The dev checkout and the installed plugin both end in `<name>/skills/<name>`;
-    the daemon runs from one of them, and the link should point at that one.
+    External plugins end in `<name>/skills/<name>`; ours lives under the
+    agent umbrella, `<name>/agent/skills/<name>`. Both are copies of the same
+    skill, so a link to either is ours to repoint at the running checkout.
     """
     path = Path(raw)
-    return (
-        path.name == name
-        and path.parent.name == "skills"
-        and name in path.parent.parent.name
+    if path.name != name or path.parent.name != "skills":
+        return False
+    owner = path.parent.parent
+    return name in owner.name or (
+        owner.name == "agent" and name in owner.parent.name
     )
 
 

@@ -191,3 +191,26 @@ def test_a_blank_line_never_reaches_the_worker(sandbox, monkeypatch):
     with pytest.raises(ValueError, match="nothing to say"):
         kokoro.synthesize("   ", kokoro.options())
     assert calls == []
+
+
+def test_worker_rss_is_sampled_when_the_counters_are_on(sandbox, monkeypatch):
+    from omikomorebi import probe
+
+    monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
+    meter = probe.load()
+    meter.configure()
+    install_fake()
+    try:
+        chunk = kokoro.synthesize("hello", kokoro.options())
+        Path(chunk.wav).unlink()
+        kokoro.shutdown()
+        summary = meter.summary()
+        rss = summary["measures"]["kokoro.rss"]
+        # Loaded, then the two unload edges: before the stop and after it.
+        assert summary["lifetime"]["kokoro.rss"] == 3
+        assert rss["fields"]["phase"] == "stopped"
+        assert rss["fields"]["gone"] is True
+        assert rss["last"] == 0.0
+    finally:
+        # Leave the next test with a disabled meter, not this enabled one.
+        meter.enabled = False

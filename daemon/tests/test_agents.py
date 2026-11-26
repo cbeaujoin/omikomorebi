@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from omikomorebi import config as configmod
-from omikomorebi.chat import agents
+from omikomorebi.agent import agents
 
 
 # The system menu, the way the shell serves it: JSONC with a full-line

@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
-import "../omi/Animations.js" as Animations
-import "../omi"
+import "../avatar/Animations.js" as Animations
+import "../avatar"
 import QtQuick
 
 

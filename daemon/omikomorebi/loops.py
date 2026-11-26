@@ -152,25 +152,41 @@ def always_loop(daemon) -> None:
 
 def on_phrase(daemon, path: str) -> None:
     if not always_allowed(daemon):
+        daemon.stats.count("always.drop")
         try:
             os.unlink(path)
         except OSError:
             pass
         return
     if not daemon.hold_turn("always"):
+        daemon.stats.count("always.drop")
         try:
             os.unlink(path)
         except OSError:
             pass
         return
+    daemon.stats.count("always.phrase")
     language = str((config.config().get("listen") or {}).get("language") or "")
 
     def run() -> None:
         text = ""
+        started = time.perf_counter()
         try:
             text = ear.transcribe(path, language)
         except Exception as error:  # noqa: BLE001 - voice is optional
+            daemon.stats.measure(
+                "transcribe", time.perf_counter() - started, ok=False
+            )
+            daemon.stats.count("transcribe.error")
             print(f"omikomorebi: always-listen transcribe failed ({error})", flush=True)
+        else:
+            daemon.stats.measure(
+                "transcribe",
+                time.perf_counter() - started,
+                ok=True,
+                chars=len(text),
+            )
+            daemon.stats.count("transcribe.ok")
         finally:
             try:
                 os.unlink(path)

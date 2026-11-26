@@ -13,7 +13,7 @@ import time
 import pytest
 
 from omikomorebi import config
-from omikomorebi.chat import agentchat
+from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland, media
 from omikomorebi.server import Daemon, socket_path
 

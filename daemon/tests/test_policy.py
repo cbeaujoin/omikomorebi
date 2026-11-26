@@ -1,6 +1,6 @@
 """The workspace permission policy: write it whole, remove only our own."""
 
-from omikomorebi.chat import policy
+from omikomorebi.agent import policy
 
 
 def test_apply_writes_the_ask_policy(tmp_path):

@@ -9,6 +9,15 @@
 # The daemon itself is stdlib-only and runs under the system python3 in
 # production (see systemd/omikomorebi.service); the venv holds the dev
 # toolchain, and the [tools] below are what mise installs for it.
+#
+# Task names mirror the directory tree: <area>:<subsystem>:<action>, e.g.
+# `agent:a2ui:build`, `voice:wake:train`, `qml:settings:check`. The whole-tree
+# meta tasks (setup, test, check, install, rescan, ctl) stay unprefixed.
+# Every renamed task keeps its old name as an alias, so existing scripts and
+# muscle memory keep working; new docs use the canonical names.
+#
+# Layout: whole-tree tasks come first in workflow order; tree-mirrored tasks
+# follow in alphabetical order. A new namespaced task goes in its slot.
 
 [tools]
 # Develop against the same minor version the daemon runs under in
@@ -24,6 +33,10 @@ uv = "0.12"
 venv = "~/.venvs/omikomorebi"
 # The custom wake-word trainer (torch CPU + ONNX, Python 3.12).
 wakeword_venv = "~/.venvs/omikomorebi-wakeword"
+
+# ---------------------------------------------------------------------------
+# Whole-tree tasks — in the order of the dev loop.
+# ---------------------------------------------------------------------------
 
 [tasks.default]
 description = "List the tasks"
@@ -42,113 +55,12 @@ uv pip install --python {{vars.venv}}/bin/python -r daemon/requirements.in
 '''
 
 [tasks.test]
-description = "Run the daemon test suite (sandboxed: no live config touched)"
-depends = ["setup"]
-run = "uv run --python {{vars.venv}}/bin/python pytest daemon/tests -q"
-
-[tasks.gate]
-description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
-run = '''
-set -e
-# Qt 6's qmllint, not whatever `qmllint` happens to be first on PATH (on
-# this box that is a qmllint 1.0 stub, which exits 255 with no output on
-# any file carrying `pragma ComponentBehavior`).
-omarchy plugin validate .
-QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
-$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
-  -I /usr/lib/qt6/qml \
-  Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/omi/*.qml \
-  qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
-'''
-
-[tasks.avatars]
-description = "Regenerate the avatar data (Ghostmi kit, app tables, conformance, kits.js)"
-run = "node tools/avatars/build.js"
-
-[tasks.check-avatars]
-description = "Check every avatar pack, its render frames, the mouth state table, the official Omi conformance, and the generated bundle"
-run = "node tools/avatars/build.js --check && node tools/avatars/check.js"
-
-[tasks.check-settings]
-description = "Check the settings search index: anchors, sections, and the searches that must land"
-run = "node tools/settings.js"
-
-[tasks.check-size]
-description = "Check the character size range shared by the slider, the wheel, the drag and the CLI"
-run = "node tools/size.js"
-
-[tasks.check-bubble]
-description = "Check the speech bubble's top/bottom/right/left placement"
-run = "node tools/bubble.js"
-
-[tasks.a2ui]
-description = "Rebuild vendor/a2ui/a2ui.js from the pinned @a2ui/web_core"
-run = '''
-set -e
-# npm is a build-time tool, never a dependency of the plugin. The build
-# checkout lives in the cache, not in the repo: `omarchy plugin validate`
-# rejects symlinks and npm puts them in node_modules/.bin — the same reason the
-# dev venv sits outside the plugin root.
-repo="$(pwd)"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
-mkdir -p "$cache"
-rsync -a --exclude node_modules tools/a2ui/ "$cache/"
-cd "$cache"
-if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
-npm ci --no-audit --no-fund
-node build.js --repo "$repo"
-'''
-
-[tasks.a2ui-verify]
-description = "Rebuild the A2UI bundle and check it matches what is committed"
-run = '''
-set -e
-repo="$(pwd)"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
-mkdir -p "$cache"
-rsync -a --exclude node_modules tools/a2ui/ "$cache/"
-cd "$cache"
-if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
-npm ci --no-audit --no-fund
-node build.js --repo "$repo" --verify
-'''
-
-[tasks.check-a2ui]
-description = "Check the vendored A2UI bundle: pin + body hash, then a real surface in a headless quickshell"
-run = "node tools/a2ui/build.js --check && node tools/a2ui/conformance.js"
-
-[tasks.previews]
-description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
-run = "node tools/avatars/preview.js --pack all --png"
-
-[tasks.wakeword-setup]
-description = "Create the wake-word training venv (~/.venvs/omikomorebi-wakeword)"
-run = '''
-set -e
-[ -d {{vars.wakeword_venv}} ] || uv venv --python 3.12 {{vars.wakeword_venv}}
-uv pip install --python {{vars.wakeword_venv}}/bin/python \
-  --index-url https://download.pytorch.org/whl/cpu torch
-uv pip install --python {{vars.wakeword_venv}}/bin/python -r tools/wakeword/requirements.in
-uv pip install --python {{vars.wakeword_venv}}/bin/python --no-deps openwakeword==0.6.0
-'''
-
-[tasks.wakeword]
-description = "Train the Ghostmi wake word (generate → features → train → export → evaluate)"
-depends = ["wakeword-setup"]
-run = '''
-set -e
-cd tools/wakeword
-{{vars.wakeword_venv}}/bin/python generate.py
-{{vars.wakeword_venv}}/bin/python features.py
-{{vars.wakeword_venv}}/bin/python train.py
-{{vars.wakeword_venv}}/bin/python export.py
-{{vars.wakeword_venv}}/bin/python evaluate.py
-{{vars.wakeword_venv}}/bin/python runtime_check.py
-'''
+description = "Run both test suites: daemon:test + voice:test"
+depends = ["daemon:test", "voice:test"]
 
 [tasks.check]
-description = "Everything: the test suite, the marketplace gate, the avatar checks, the settings index, and the size range"
-depends = ["test", "gate", "check-avatars", "check-a2ui", "check-settings", "check-size", "check-bubble"]
+description = "Everything: tests, marketplace/QML checks, settings/size/bubble checks and every generated bundle"
+depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "vendor:check"]
 run = "echo all green"
 
 [tasks.install]
@@ -167,10 +79,6 @@ sleep 2
 bin/omikomorebi-ctl show >/dev/null 2>&1 || true
 '''
 
-[tasks.log]
-description = "What quickshell says about the plugin while it is running"
-run = 'qs log -p "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" --tail 100'
-
 [tasks.rescan]
 description = "Re-read the plugin registry in a running quickshell (manifest/panel changes; QML edits need 'mise run install')"
 run = "omarchy-shell shell rescanPlugins"
@@ -178,3 +86,146 @@ run = "omarchy-shell shell rescanPlugins"
 [tasks.ctl]
 description = "Drive the companion: mise run ctl status | ask \"…\" | toggle | cancel | reset"
 run = "bin/omikomorebi-ctl"
+
+[tasks.log]
+description = "What quickshell says about the plugin while it is running"
+run = 'qs log -p "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" --tail 100'
+
+# ---------------------------------------------------------------------------
+# Tree-mirrored tasks — alphabetical by full task name.
+# ---------------------------------------------------------------------------
+
+[tasks."agent:a2ui:build"]
+description = "Rebuild vendor/a2ui/a2ui.js from the pinned @a2ui/web_core"
+alias = ["a2ui"]
+run = '''
+set -e
+# npm is a build-time tool, never a dependency of the plugin. The build
+# checkout lives in the cache, not in the repo: `omarchy plugin validate`
+# rejects symlinks and npm puts them in node_modules/.bin — the same reason the
+# dev venv sits outside the plugin root.
+repo="$(pwd)"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
+mkdir -p "$cache"
+rsync -a --exclude node_modules agent/tools/a2ui/ "$cache/"
+cd "$cache"
+if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
+npm ci --no-audit --no-fund
+node build.js --repo "$repo"
+'''
+
+[tasks."agent:a2ui:check"]
+description = "Check the vendored A2UI bundle: pin + body hash, then a real surface in a headless quickshell"
+alias = ["check-a2ui"]
+run = "node agent/tools/a2ui/build.js --check && node agent/tools/a2ui/conformance.js"
+
+[tasks."agent:a2ui:verify"]
+description = "Rebuild the A2UI bundle and check it matches what is committed"
+alias = ["a2ui-verify"]
+run = '''
+set -e
+repo="$(pwd)"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
+mkdir -p "$cache"
+rsync -a --exclude node_modules agent/tools/a2ui/ "$cache/"
+cd "$cache"
+if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
+npm ci --no-audit --no-fund
+node build.js --repo "$repo" --verify
+'''
+
+[tasks."daemon:test"]
+description = "Run the daemon test suite (sandboxed: no live config touched)"
+depends = ["setup"]
+run = "uv run --python {{vars.venv}}/bin/python pytest daemon/tests -q"
+
+[tasks."qml:bubble:check"]
+description = "Check the speech bubble's top/bottom/right/left placement"
+alias = ["check-bubble"]
+run = "node tools/bubble.js"
+
+[tasks."qml:lint"]
+description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
+alias = ["gate"]
+run = '''
+set -e
+# Qt 6's qmllint, not whatever `qmllint` happens to be first on PATH (on
+# this box that is a qmllint 1.0 stub, which exits 255 with no output on
+# any file carrying `pragma ComponentBehavior`).
+omarchy plugin validate .
+QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
+  -I /usr/lib/qt6/qml \
+  Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
+  qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+'''
+
+[tasks."qml:settings:check"]
+description = "Check the settings search index: anchors, sections, and the searches that must land"
+alias = ["check-settings"]
+run = "node tools/settings.js"
+
+[tasks."qml:size:check"]
+description = "Check the character size range shared by the slider, the wheel, the drag and the CLI"
+alias = ["check-size"]
+run = "node tools/size.js"
+
+[tasks."vendor:avatars:build"]
+description = "Regenerate the avatar data (Ghostmi kit, app tables, conformance, kits.js)"
+alias = ["avatars"]
+run = "node tools/avatars/build.js"
+
+[tasks."vendor:avatars:check"]
+description = "Check every avatar pack, its render frames, the mouth state table, the official Omi conformance, and the generated bundle"
+alias = ["check-avatars"]
+run = "node tools/avatars/build.js --check && node tools/avatars/check.js"
+
+[tasks."vendor:avatars:previews"]
+description = "Write avatar preview sheets (contact sheet + one strip per mode) to /tmp/omikomorebi-previews"
+alias = ["previews"]
+run = "node tools/avatars/preview.js --pack all --png"
+
+[tasks."vendor:build"]
+description = "Rebuild every generated bundle (avatars + A2UI)"
+depends = ["vendor:avatars:build", "agent:a2ui:build"]
+
+[tasks."vendor:check"]
+description = "Check every generated bundle (avatars + A2UI)"
+depends = ["vendor:avatars:check", "agent:a2ui:check"]
+
+[tasks."voice:bench:read"]
+description = "Read the voice bench counters from a running daemon: mise run voice:bench:read [-- --json]"
+alias = ["voice-bench"]
+run = "{{vars.venv}}/bin/python tools/voice/bench/stats.py {{args}}"
+
+[tasks."voice:test"]
+description = "Run the voice-bench test suite (sandboxed)"
+depends = ["setup"]
+run = "uv run --python {{vars.venv}}/bin/python pytest tools/voice/bench/tests -q"
+
+[tasks."voice:wake:setup"]
+description = "Create the wake-word training venv (~/.venvs/omikomorebi-wakeword)"
+alias = ["wakeword-setup"]
+run = '''
+set -e
+[ -d {{vars.wakeword_venv}} ] || uv venv --python 3.12 {{vars.wakeword_venv}}
+uv pip install --python {{vars.wakeword_venv}}/bin/python \
+  --index-url https://download.pytorch.org/whl/cpu torch
+uv pip install --python {{vars.wakeword_venv}}/bin/python -r tools/voice/wake/wakeword/requirements.in
+uv pip install --python {{vars.wakeword_venv}}/bin/python --no-deps openwakeword==0.6.0
+'''
+
+[tasks."voice:wake:train"]
+description = "Train the Ghostmi wake word (generate → features → train → export → evaluate)"
+alias = ["wakeword"]
+depends = ["voice:wake:setup"]
+run = '''
+set -e
+cd tools/voice/wake/wakeword
+{{vars.wakeword_venv}}/bin/python generate.py
+{{vars.wakeword_venv}}/bin/python features.py
+{{vars.wakeword_venv}}/bin/python train.py
+{{vars.wakeword_venv}}/bin/python export.py
+{{vars.wakeword_venv}}/bin/python evaluate.py
+{{vars.wakeword_venv}}/bin/python runtime_check.py
+'''

@@ -1,7 +1,7 @@
 /*! Omikomorebi's A2UI renderer core — generated, do not edit.
  *  Source: @a2ui/web_core 0.15.0 + its v1.0 basic catalog (Apache-2.0).
- *  Licence and provenance: THIRD_PARTY.md. Rebuild: mise run a2ui.
- *  body-sha256: 11fde578f3ded14def661dfa324d6b8b1ca2477a394fe27f4a604f73bd3db508
+ *  Licence and provenance: THIRD_PARTY.md. Rebuild: mise run agent:a2ui:build.
+ *  body-sha256: 93eb52e1e02dc8cb66bddc70a17f7a17c30713c2eeb0d3c4661dc2d07cc2cf53
  */
 // What Qt's JavaScript engine does not give @a2ui/web_core.
 //
@@ -18,7 +18,7 @@
 //   * `String.prototype.matchAll` is missing (safe-regex checking).
 //
 // Everything here is standard-library plumbing; none of it changes A2UI's
-// behaviour, and the bundle's own code stays untouched so `mise run a2ui
+// behaviour, and the bundle's own code stays untouched so `mise run agent:a2ui:build
 // --verify` can reproduce it byte for byte.
 
 var __G = typeof globalThis !== "undefined" ? globalThis : this;

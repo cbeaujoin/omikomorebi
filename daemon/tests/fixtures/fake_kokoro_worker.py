@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for `tools/voice/kokoro_worker.py`: same protocol, no ONNX.
+"""A stand-in for `tools/voice/tts/kokoro/kokoro_worker.py`: same protocol, no ONNX.
 
 Used by the daemon tests so the worker contract (handshake, id-matched
 replies, error events, slow requests, crashes) is exercised without numpy,

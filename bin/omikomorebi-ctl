@@ -56,7 +56,7 @@ def call(payload: dict) -> dict:
 
 def loopback(prompt: str) -> int:
     sys.path.insert(0, str(PLUGIN / "daemon"))
-    from omikomorebi.chat.brain import Brain
+    from omikomorebi.agent.brain import Brain
     from omikomorebi.schema import normalize
 
     try:

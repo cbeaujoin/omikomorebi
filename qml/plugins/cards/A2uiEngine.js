@@ -4,7 +4,7 @@
 // parsed once (~20 ms), not once per message. The renderer is QML (A2uiNode),
 // but the protocol half — message validation, data binding, template
 // expansion, actions — is the real @a2ui/web_core, vendored in
-// vendor/a2ui/a2ui.js. See docs/a2ui.md for why it is vendored and how it is
+// vendor/a2ui/a2ui.js. See docs/agent/a2ui.md for why it is vendored and how it is
 // rebuilt.
 //
 // Nothing here draws. These are the reads the QML nodes make, so the adapter

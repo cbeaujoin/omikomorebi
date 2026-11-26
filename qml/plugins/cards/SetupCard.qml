@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../omi/Animations.js" as Animations
+import "../avatar/Animations.js" as Animations
 import "../../../vendor/avatars/kits.js" as Kits
 
 // First-run wizard. It is a pure view: it reads the daemon's config reply and

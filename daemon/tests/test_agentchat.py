@@ -13,7 +13,7 @@ import time
 import pytest
 
 from omikomorebi import config
-from omikomorebi.chat import agentchat, agents
+from omikomorebi.agent import agentchat, agents
 
 
 @pytest.fixture(autouse=True)

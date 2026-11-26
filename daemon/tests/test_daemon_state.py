@@ -9,7 +9,7 @@ import time
 import pytest
 
 from omikomorebi import commands, config, loops
-from omikomorebi.chat import agentchat
+from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland
 from omikomorebi.server import Daemon, bubble_seconds
 

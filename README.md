@@ -110,12 +110,12 @@ the stored style is kept for the next character.
   time — they share the microphone), and `omikomorebi-ctl wake on` /
   `wake test` arm it and show the live scores. The worker runs two engines and
   detects which one a file needs: **openWakeWord** (the built-ins `alexa`,
-  `hey_jarvis`, … plus the project's first trainer, `mise run wakeword`) and
+  `hey_jarvis`, … plus the project's first trainer, `mise run voice:wake:train`) and
   **LiveKit-WakeWord v2** streaming models (self-contained encoder, 80 ms
   steps, ~7 MB). Any trained model is installed with
   `omikomorebi-wire wakeword install <dir>`; the v2 engine and the training
-  harness are in `docs/wakeword-livekit.md`, the openWakeWord method and the
-  bespoke "Ghostmi" head in `docs/wakeword-ghostmi-metrics.md`. A wake runs
+  harness are in `docs/voice/wake/wakeword-livekit.md`, the openWakeWord method and the
+  bespoke "Ghostmi" head in `docs/voice/wake/wakeword-ghostmi-metrics.md`. A wake runs
   the same turn as a manual listen: utterance → voxtype → agent → bubble and
   speech. Nothing captures the mic while it is off, muted, or asleep, and the
   ear is paused while Omi speaks.
@@ -493,10 +493,11 @@ the Lua config Omarchy reads now (`~/.config/hypr/bindings.lua`):
 o.bind("SUPER + CTRL + K", "Omikomorebi", "omikomorebi-ctl toggle")
 ```
 
-[`extras/hyprland-binding.lua`](extras/hyprland-binding.lua) and
-[`extras/omarchy-menu.jsonc`](extras/omarchy-menu.jsonc) are the copy-paste
-forms, with the "pick a free combination" note. All three entry points (bar,
-keybinding, menu) call the same CLI.
+[`integrations/hyprland/bindings.lua`](integrations/hyprland/bindings.lua) and
+[`integrations/omarchy/menu.jsonc`](integrations/omarchy/menu.jsonc) are the
+copy-paste forms, with the "pick a free combination" note. Nothing installs
+these for you: they are snippets for config files the host owns. All three
+entry points (bar, keybinding, menu) call the same CLI.
 
 ## Architecture
 
@@ -505,7 +506,7 @@ keybinding, menu) call the same CLI.
 | Stage | What runs | Where it comes from |
 | --- | --- | --- |
 | Hear you | `voxtype transcribe` on a 16 kHz capture (`voice/ear.py`) | the voxtype plugin already installed |
-| Think | your configured agent, in the character's own session (`chat/agentchat.py`); an OpenAI-compatible endpoint is the no-agent fallback (`chat/brain.py`) | resolved at runtime, nothing baked in |
+| Think | your configured agent, in the character's own session (`agent/agentchat.py`); an OpenAI-compatible endpoint is the no-agent fallback (`agent/brain.py`) | resolved at runtime, nothing baked in |
 | Speak (optional) | piper (`voice/speak.py`) | a piper install you own |
 | Draw | QML shapes in the overlay the shell already runs (`Overlay.qml`, `OmiAvatar.qml`) | this repository — the geometry is code |
 | Place | `hyprctl` → `desktop/hyprland.py` → `desktop/placement/` → `desktop/roaming.py` | this repository |
@@ -618,12 +619,12 @@ The invariants that keep the layers decoupled:
   the screen edge.
 - `qml/plugins/BubbleLayout.js` — the speech bubble's top/bottom/right/left
   choice; `qml/plugins/Size.js` — the one 160–320 character range.
-- `qml/plugins/omi/OmiAvatar.qml` — the Canvas: the active kit's modes, mood,
+- `qml/plugins/avatar/OmiAvatar.qml` — the Canvas: the active kit's modes, mood,
   mouth, squash/stretch, the CRT line, and the matrix glitch/dissolve. It reads
   the pack's anchors and capabilities; the kit itself is data.
-- `qml/plugins/omi/Animations.js` — the per-character library: state→mode map,
+- `qml/plugins/avatar/Animations.js` — the per-character library: state→mode map,
   groups, holds, and the gallery ordering.
-- `qml/plugins/omi/OmiMenu.qml`, `MenuRow.qml` — the right-click menu.
+- `qml/plugins/avatar/OmiMenu.qml`, `MenuRow.qml` — the right-click menu.
 - `qml/plugins/cards/ChatCard.qml`, `SettingsCard.qml`, `ColorPicker.qml` — the
   chat, the settings sections (including Character), and the ink picker.
 - `qml/plugins/cards/A2uiSurface.qml`, `A2uiNode.qml` — the native A2UI
@@ -631,7 +632,7 @@ The invariants that keep the layers decoupled:
   widgets; `A2uiEngine.js` is the protocol/binding half, attached to the
   vendored core.
 - `vendor/a2ui/a2ui.js` — generated: the pinned A2UI core plus its v1.0 basic
-  catalog, rebuilt by `tools/a2ui/build.js` (`mise run a2ui`).
+  catalog, rebuilt by `agent/tools/a2ui/build.js` (`mise run agent:a2ui:build`).
 - `vendor/avatars/kits.js` — generated: every pack's kit and app table bundled
   for the QML. Do not edit it by hand.
 
@@ -671,24 +672,24 @@ vendor/avatars/
   `conformance.json`, and the `kits.js` bundle. `tools/avatars/check.js`
   validates every pack, the official Omi conformance, the bundle, and the
   render invariants.
-- **The paint mapping is shared.** `qml/plugins/omi/Paint.js` turns kit units
+- **The paint mapping is shared.** `qml/plugins/avatar/Paint.js` turns kit units
   into device pixels for the canvas and for `tools/avatars/render.js`, so the
-  checks exercise the shipped formula. `qml/plugins/omi/Face.js` owns the
+  checks exercise the shipped formula. `qml/plugins/avatar/Face.js` owns the
   diamond mouth's state table.
 - **Omi is upstream.** The official pack's `kit.json`, `omi.js`,
   `conformance.json`, `omi.schema.json`, `README.md`, and `LICENSE` are copied
   verbatim at a pinned commit (`SOURCE.md`). The design is not MIT; see
   [Credits](#credits).
 
-`mise run avatars` regenerates the generated files; `mise run check-avatars`
+`mise run vendor:avatars:build` regenerates the generated files; `mise run vendor:avatars:check`
 runs the build check, the pack and conformance checks, every mode's render
-frames at the sizes the app uses, and the mouth state table. `mise run previews`
+frames at the sizes the app uses, and the mouth state table. `mise run vendor:avatars:previews`
 writes contact sheets and per-mode strips to `/tmp/omikomorebi-previews`.
 
 
 ### The daemon
 
-The package is grouped by feature: **`chat/`** is the conversation stack,
+The package is grouped by feature: **`agent/`** is the conversation stack,
 **`voice/`** is hearing, speaking, and their mute composition, and **`desktop/`**
 is the desktop layer — reading it (`hyprland`), placing Omi (`position`), deciding when
 he moves (`motion`), and deciding which face he shows on his own (`activity`).
@@ -703,10 +704,10 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `loops.py` | The five background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, no phrase is in flight, no ear-blocking panel is open (settings, setup, the menu — the chat does not count), and the wake ear is not armed (one capture loop, one microphone). `ptt_loop`: reapplies the runtime push-to-talk key every 30 s, so a compositor reload that dropped it heals. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
-| `chat/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
-| `chat/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
-| `chat/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. It also carries an answer's optional `ui` block (A2UI) through to the panel, size-capped, and only while `chat.a2ui` is on. |
-| `chat/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
+| `agent/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
+| `agent/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
+| `agent/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. It also carries an answer's optional `ui` block (A2UI) through to the panel, size-capped, and only while `chat.a2ui` is on. |
+| `agent/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
 | `voice/ptt.py` | Push to talk: the held-key capture state machine. `start()` takes the shared busy slot and records; `stop()` (the key's release) transcribes and asks. It refuses while the wake ear is armed, another turn holds the slot, or Omi is thinking/speaking, and the chat's cancel drops the phrase. It also owns the key's lifecycle: `tick()` installs/removes it and `shutdown()` takes it back. |
 | `voice/speak.py` | Voice-out facade: the provider seam (`provider()`, `chunk_texts()`, `synthesize()`), the shared `envelope()` mouth curve and `play()` sink. Everything raises on failure; the caller skips. |
@@ -729,11 +730,12 @@ omikomorebi/                        # the plugin root Omarchy loads
 ├── manifest.json                   # id, kinds, entryPoints, bar-widget metadata
 ├── Overlay.qml                     # controller: overlay surface, Omi, menu, cards, socket
 ├── BarWidget.qml                   # top-bar widget: state face + label, summon/close
-├── extras/
-│   ├── hyprland-binding.lua        # optional keybinding (bindings.lua)
-│   └── omarchy-menu.jsonc          # optional menu entry (extensions/omarchy-menu.jsonc)
-├── skills/
-│   └── omikomorebi/SKILL.md        # the plugin's own agent skill (linked into ~/.agents/skills)
+├── integrations/                   # optional host-config snippets (never auto-installed)
+│   ├── hyprland/bindings.lua       # → ~/.config/hypr/bindings.lua
+│   └── omarchy/menu.jsonc          # → ~/.config/omarchy/extensions/omarchy-menu.jsonc
+├── agent/                          # the umbrella for everything agent-related
+│   ├── skills/omikomorebi/SKILL.md # the plugin's own skill (linked into ~/.agents/skills)
+│   └── tools/a2ui/                 # A2UI build, patches, prelude, conformance
 ├── qml/
 │   └── plugins/                    # the views (the controller injects the daemon state)
 │       ├── Client.qml              # the socket: pushed verbs → QML properties
@@ -743,7 +745,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── BubbleLayout.js         # top/bottom/right/left speech bubble
 │       ├── Size.js                 # the 160–320 range shared by every input
 │       ├── SettingsIndex.js        # the settings search index
-│       ├── omi/                    # Omi the character
+│       ├── avatar/                  # the avatar renderer: canvas, animation, paint, gaze
 │       │   ├── OmiAvatar.qml       # the Canvas: kit faces, mood, mouth, squash/stretch
 │       │   ├── Animations.js       # the animation library: state→face map, groups, holds
 │       │   ├── Paint.js            # kit→pixel mapping shared with the render checks
@@ -775,7 +777,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── state.py                # state.json the bar reads when the socket is down
 │       ├── wire.py                 # first-load wiring: the CLI link + the user service
 │       ├── skills.py               # ~/.agents/skills links: ours, Omarchy's, Mocchi's
-│       ├── chat/                   # the conversation stack
+│       ├── agent/                  # the agent/conversation stack
 │       │   ├── agents.py           # Omarchy's agent catalogue + headless argv
 │       │   ├── brain.py            # resolves the LLM endpoint; asks for strict JSON
 │       │   ├── agentchat.py        # the character's own session / headless transcript
@@ -833,12 +835,6 @@ omikomorebi/                        # the plugin root Omarchy loads
 ├── bin/omikomorebi-wire            # first-load wiring: the CLI link and the user service
 ├── systemd/omikomorebi.service     # user unit that runs daemon/run.py
 ├── tools/
-│   ├── a2ui/
-│   │   ├── build.js                # esbuild + Babel + asserted patches → vendor/a2ui/a2ui.js
-│   │   ├── entry.mjs               # the slice of @a2ui/web_core the renderer uses
-│   │   ├── prelude.js              # the built-ins Qt's JS engine lacks
-│   │   ├── package.json            # the pinned web_core / esbuild / Babel versions
-│   │   └── conformance.js          # drives the bundle in a headless quickshell
 │   ├── avatars/
 │   │   ├── sources/ghostmi.js      # declarative Ghostmi source
 │   │   ├── build.js                # kit/app/conformance/kits.js generator
@@ -847,23 +843,21 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── preview.js              # contact sheets + per-mode strips
 │   │   ├── face.js                 # the diamond mouth's state table (uses Face.js)
 │   │   └── gaze.js                 # the pointer→gaze mapping (uses Gaze.js)
-│   ├── voice/
-│   │   ├── kokoro_worker.py        # the ONNX worker (runs in the 3.13 venv)
-│   │   ├── wake_worker.py          # openWakeWord + capture (same venv)
-│   │   └── requirements-runtime.in # the worker toolchain, pinned by wire voice setup
-│   ├── wakeword/                   # the Ghostmi trainer: generate → features → train → export → evaluate
+│   ├── voice/                      # the umbrella for all voice tooling
+│   │   ├── bench/                  # dev-only latency/RSS probe (not an Omi feature)
+│   │   ├── workers/                # shared runtime pins (wire voice setup)
+│   │   ├── tts/kokoro/             # the ONNX worker (runs in the 3.13 venv)
+│   │   └── wake/wakeword/          # openWakeWord worker + the Ghostmi trainer
+│   │                               #   (generate → features → train → export → evaluate)
 │   └── settings.js                 # settings search index: anchors and expected hits
 ├── docs/
-│   ├── voice-out.md                # TTS: providers, pipeline, mutes, knobs
-│   ├── voxtype.md                  # STT: capture → VAD → transcription
-│   ├── voice-pipeline-architecture.md   # design: wake → STT → agent → TTS
-│   ├── wakeword-openwakeword.md         # design: wake word + custom model training
-│   ├── wakeword-ghostmi-metrics.md      # measured DET, threshold, runtime checks
-│   ├── wakeword-ghostmi-download.md     # plan: publishing the model as a pinned download
-│   ├── wakeword-livekit.md              # the v2 engine, its four models and training
-│   ├── tts-kokoro-onnx.md              # provider seam + Kokoro-ONNX (shipped)
-│   ├── voice-v2-implementation-plan.md # phases, tests, acceptance
-│   └── voice-v2-measurements.md        # measured latency, RSS, disk
+│   ├── a2ui.md                     # the A2UI protocol and renderer contract
+│   └── voice/                      # the umbrella for all voice documentation
+│       ├── README.md               # index: design → STT/TTS/wake → measurements
+│       ├── pipeline/               # end-to-end design, phase plan, measurements
+│       ├── stt/                    # voxtype: capture → VAD → transcription
+│       ├── tts/                    # voice-out + the Kokoro-ONNX provider seam
+│       └── wake/                   # openWakeWord, LiveKit-WakeWord, Ghostmi
 ├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/a2ui/install…)
 ├── AGENTS.md                       # the development guide for coding agents
 ├── README.md
@@ -891,12 +885,12 @@ so the venv holds just the dev toolchain.
 JS libraries), the avatar checks (the generated data, every pack's structure,
 the official Omi conformance, and the Ghostmi conformance), the settings
 index, and the A2UI check — the vendored bundle's pin and checksum, then a
-real surface driven through a headless quickshell. `mise run a2ui` rebuilds
-that bundle from the pinned `@a2ui/web_core`; its npm toolchain lives in the
-cache, not in the plugin root, for the same symlink reason as the venv.
-`mise run wakeword` is separate on purpose: it creates a 3.12 torch venv,
-downloads ~1 GB of training data and takes about half an hour on CPU. See
-[AGENTS.md](AGENTS.md) for the full development loop.
+real surface driven through a headless quickshell. To rebuild that bundle from
+the pinned `@a2ui/web_core`, use `mise run agent:a2ui:build`; its npm toolchain
+lives in the cache, not in the plugin root, for the same symlink reason as the
+venv. `mise run voice:wake:train` is separate on purpose: it creates a 3.12
+torch venv, downloads ~1 GB of training data and takes about half an hour on
+CPU. See [AGENTS.md](AGENTS.md) for the full development loop.
 
 ## Security and privacy
 
@@ -927,7 +921,7 @@ no network connections itself.
 **Permissions.** OpenCode runs in the workspace with your permissions; *ask
 before acting* adds the plugin's ask rules there. The headless adapters
 (`claude -p --permission-mode auto`, `grok … bypassPermissions`, `copilot
---allow-all-tools`, `cursor-agent --yolo`, … in `chat/agents.py`) start with
+--allow-all-tools`, `cursor-agent --yolo`, … in `agent/agents.py`) start with
 each agent's own unattended flags, because a daemon has no terminal to answer
 a prompt. Keep that in mind before asking a headless agent to touch something
 you care about. The **terminal** hand-off uses `omarchy agent prompt`, which
@@ -1000,7 +994,7 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
   Omi is thinking or speaking is refused by design.
 - **A stale character after an update** — restart the daemon and the shell
   (`mise run install` from a checkout). If you edited a pack, regenerate the
-  bundle with `mise run avatars` first.
+  bundle with `mise run vendor:avatars:build` first.
 
 ## Credits
 

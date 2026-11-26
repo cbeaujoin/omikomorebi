@@ -268,3 +268,41 @@ def test_speak_keeps_the_first_chunk_when_a_later_one_fails(
     assert len(plays) == 1
     assert not (tmp_path / "first.wav").exists()
     assert speak_daemon.state == "idle"
+
+
+def test_speak_records_first_chunk_and_playback(speak_daemon, monkeypatch, tmp_path):
+    from omikomorebi import probe
+
+    monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
+    meter = probe.load()
+    meter.configure()
+    speak_daemon.stats = meter
+    played = []
+
+    def fake_synth(piece, settings=None):
+        path = tmp_path / ("chunk-%d.wav" % len(played))
+        path.write_bytes(b"")
+        played.append(str(path))
+        return speak.Synth(wav=str(path), sample_rate=24000, duration=0.5)
+
+    monkeypatch.setattr(speak, "provider", lambda settings=None: StubEngine())
+    monkeypatch.setattr(
+        speak, "chunk_texts", lambda text, provider_id="piper": ["one", "two"]
+    )
+    monkeypatch.setattr(speak, "synthesize", fake_synth)
+    monkeypatch.setattr(speak, "envelope", lambda path: [0.5])
+    monkeypatch.setattr(speak, "play", lambda path: StubPlayer())
+    try:
+        speak_daemon._speak("one two")
+
+        summary = speak_daemon.stats.summary()
+        measures = summary["measures"]
+        assert measures["speak.first_chunk"]["samples"] == 1
+        assert measures["speak.ttfa"]["samples"] == 1
+        assert measures["speak.synth"]["samples"] == 2
+        assert measures["speak.playback"]["samples"] == 2
+        assert measures["speak.total"]["samples"] == 1
+        assert summary["counts"]["speak.chunk"] == 2
+        assert summary["counts"]["speak.line"] == 1
+    finally:
+        meter.enabled = False

@@ -16,7 +16,7 @@ looks like the same character.
 
 Adding an engine is one module here plus one line in `PROVIDERS`; nothing in
 `server.py` learns its name. An engine that needs numpy/onnxruntime runs in a
-worker process (docs/voice-pipeline-architecture.md) — the daemon stays
+worker process (docs/voice/pipeline/voice-pipeline-architecture.md) — the daemon stays
 stdlib-only either way.
 """
 

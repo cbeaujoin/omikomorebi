@@ -16,7 +16,7 @@ and `@a2ui/web_core` as published uses syntax and built-ins Qt's JavaScript
 engine does not have. So the transform happens once, here, on a pinned version,
 and the result is committed. Nothing is fetched at install or at run time.
 
-`tools/a2ui/build.js` does, in order:
+`agent/tools/a2ui/build.js` does, in order:
 
 1. **esbuild** — bundle `entry.mjs` (the subpath exports this plugin uses, not
    the package root: no v0.8/v0.9 adapters, no RPC) as one IIFE whose global is
@@ -27,7 +27,7 @@ and the result is committed. Nothing is fetched at install or at run time.
    ASCII ranges (V4 has no `\p{…}` escapes). Each patch records how many matches
    it must find; a release that renames one fails the build instead of quietly
    breaking a surface.
-4. **Prelude** — `tools/a2ui/prelude.js` supplies what that engine lacks:
+4. **Prelude** — `agent/tools/a2ui/prelude.js` supplies what that engine lacks:
    `globalThis`, `Object.hasOwn/entries/values/fromEntries`,
    `Array.prototype.flat/flatMap`, `String.prototype.matchAll`.
 5. **Minify** (whitespace and syntax only — identifiers are kept, because the
@@ -37,17 +37,17 @@ and the result is committed. Nothing is fetched at install or at run time.
 ## Updating
 
 ```
-mise run a2ui            # npm ci, rebuild, write vendor/a2ui/a2ui.js
-mise run a2ui --verify   # rebuild and diff against what is committed
-mise run check-a2ui      # offline: version + body hash, then the QML surface test
+mise run agent:a2ui:build            # npm ci, rebuild, write vendor/a2ui/a2ui.js
+mise run agent:a2ui:verify   # rebuild and diff against what is committed
+mise run agent:a2ui:check      # offline: version + body hash, then the QML surface test
 ```
 
-A typical bump is: change the pin in `tools/a2ui/package.json`, run
-`mise run a2ui`, then `mise run check-a2ui`, then commit the bundle with the
+A typical bump is: change the pin in `agent/tools/a2ui/package.json`, run
+`mise run agent:a2ui:build`, then `mise run agent:a2ui:check`, then commit the bundle with the
 pin. If the patch list fails, read the new source and update the `PATCHES`
 table — that is the alarm working, not a broken build.
 
-`tools/a2ui/conformance.js` is the other half of the alarm: it copies this
+`agent/tools/a2ui/conformance.js` is the other half of the alarm: it copies this
 bundle into a temp quickshell config and drives createSurface →
 updateComponents → `@path` binding → template expansion → field write →
 action → malformed payload, all in Qt's own engine. A Node test would prove the

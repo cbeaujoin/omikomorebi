@@ -135,7 +135,7 @@ try {
 }
 
 // 6. Render invariants: every mode, its loop and its morphs, at every size the
-// app draws. This runs the shared paint code from qml/plugins/omi/Paint.js.
+// app draws. This runs the shared paint code from qml/plugins/avatar/Paint.js.
 let warned = 0;
 const drawn = render.check(
   (message) => fail(message),

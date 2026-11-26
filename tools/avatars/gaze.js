@@ -2,7 +2,7 @@
 //
 //   node tools/avatars/gaze.js            the cases (also run by check.js)
 //
-// `qml/plugins/omi/Gaze.js` maps the daemon's global pointer to the player's
+// `qml/plugins/avatar/Gaze.js` maps the daemon's global pointer to the player's
 // -1..1 gaze vector. These cases pin the mapping: centre, full tilt at the
 // reach, the screen offset on a second monitor, and the clamp.
 const fs = require("fs");
@@ -10,7 +10,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname, "../..");
 const source = fs
-  .readFileSync(path.join(root, "qml/plugins/omi/Gaze.js"), "utf8")
+  .readFileSync(path.join(root, "qml/plugins/avatar/Gaze.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
 const Gaze = new Function(source + "\n;return { aim, paused };")();
 

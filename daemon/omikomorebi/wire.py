@@ -15,7 +15,7 @@ state dir rather than the config file on purpose: it must work while the
 daemon is stopped, and it is not a companion setting the agent can change.
 
 `omikomorebi-wire voice ...` provisions the optional voice workers
-(docs/tts-kokoro-onnx.md): a Python 3.13 venv under the data dir, the worker
+(docs/voice/tts/tts-kokoro-onnx.md): a Python 3.13 venv under the data dir, the worker
 scripts copied out of the plugin, the Kokoro model/voice assets verified by
 size + sha256, and a smoke synthesis. Nothing is ever installed into the
 plugin folder or the system Python.
@@ -205,6 +205,13 @@ ASSET_BASE = (
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
 )
 VOICE_TOOLS = PLUGIN / "tools" / "voice"
+# The umbrella tree: shared runtime pins live in workers/, each engine owns
+# its own program. The installed data dir deliberately stays flat.
+WORKER_REQUIREMENTS = VOICE_TOOLS / "workers" / "requirements-runtime.in"
+WORKER_SOURCES = {
+    "kokoro_worker.py": VOICE_TOOLS / "tts" / "kokoro" / "kokoro_worker.py",
+    "wake_worker.py": VOICE_TOOLS / "wake" / "wakeword" / "wake_worker.py",
+}
 
 
 def _data_home() -> Path:
@@ -395,7 +402,7 @@ def voice_setup(
             created = run([uv, "venv", "--python", "3.13", str(root / "venv")], timeout=300)
             if created.returncode != 0:
                 return _report([f"cannot create the venv: {_first_line(created)}"])
-        requirements = VOICE_TOOLS / "requirements-runtime.in"
+        requirements = WORKER_REQUIREMENTS
         install = [uv, "pip", "install", "--python", str(python), "-r", str(requirements)]
         if upgrade:
             install.append("-U")
@@ -417,8 +424,8 @@ def voice_setup(
         )
         if wake.returncode != 0:
             return _report(["cannot install the wake engine: " + _last_line(wake)])
-        for name in ("kokoro_worker.py", "wake_worker.py"):
-            shutil.copyfile(VOICE_TOOLS / name, root / name)
+        for name, source in WORKER_SOURCES.items():
+            shutil.copyfile(source, root / name)
         model_name, model_size, model_sha = VOICE_ASSETS[quant]
         voices_name, voices_size, voices_sha = VOICES_ASSET
         models = root / "models"

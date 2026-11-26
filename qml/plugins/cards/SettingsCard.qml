@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell.Io
 import qs.Commons
-import "../omi"
-import "../omi/Animations.js" as Animations
+import "../avatar"
+import "../avatar/Animations.js" as Animations
 import "../Size.js" as Size
 import "SettingsIndex.js" as SettingsIndex
 import "../../../vendor/avatars/kits.js" as Kits

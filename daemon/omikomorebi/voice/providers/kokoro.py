@@ -2,11 +2,11 @@
 
 `kokoro-onnx` needs numpy and onnxruntime and refuses Python 3.14+, so it
 cannot live in the daemon (stdlib-only, system Python). The engine therefore
-runs as `tools/voice/kokoro_worker.py` from the shared runtime venv, and this
+runs as `tools/voice/tts/kokoro/kokoro_worker.py` from the shared runtime venv, and this
 module is its client: paths, install probe, the NDJSON request, and the
 keep-warm lifecycle.
 
-The protocol is one request, one reply (docs/tts-kokoro-onnx.md §3); the
+The protocol is one request, one reply (docs/voice/tts/tts-kokoro-onnx.md §3); the
 sentence chunking and the pipelined playback live in the daemon, so a slow
 sentence never delays the first sound.
 """
@@ -18,7 +18,7 @@ import os
 import threading
 from pathlib import Path
 
-from ... import config
+from ... import config, probe
 from .. import paths
 from . import worker as workers
 from .base import Synth, clip
@@ -174,6 +174,12 @@ _timer: threading.Timer | None = None
 _lock = threading.RLock()
 
 
+def worker_pid() -> int | None:
+    """The live worker's pid, or None; a read-only probe for `voice-stats`."""
+    process = _worker
+    return process.pid if process is not None else None
+
+
 def worker_argv() -> list[str]:
     """The command `wire voice setup` installs; tests replace this."""
     return [str(venv_python()), str(worker_script())]
@@ -191,6 +197,10 @@ def _start() -> workers.Worker:
     )
     process.start()
     _worker = process
+    meter = probe.meter()
+    pid = process.pid
+    if meter.enabled and pid:
+        meter.sample("kokoro.rss", meter.rss(pid), phase="loaded", pid=pid)
     return process
 
 
@@ -217,7 +227,23 @@ def shutdown() -> None:
     if timer is not None:
         timer.cancel()
     if process is not None:
+        # The unload is the moment the memory is meant to come back: sample
+        # the worker's RSS before the stop, and the (gone) pid after it, only
+        # when the operator counters are on.
+        meter = probe.meter()
+        pid = process.pid if meter.enabled else None
+        before = meter.rss(pid) if pid else None
         process.close()
+        if meter.enabled and pid:
+            after = meter.rss(pid)
+            meter.sample("kokoro.rss", before, phase="shutdown", pid=pid)
+            meter.sample(
+                "kokoro.rss",
+                after if after is not None else 0.0,
+                phase="stopped",
+                pid=pid,
+                gone=after is None,
+            )
 
 
 def synthesize(text: str, opts: dict) -> Synth:

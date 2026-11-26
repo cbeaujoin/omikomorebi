@@ -279,6 +279,36 @@ def test_an_utterance_without_a_wake_is_dropped(daemon, tmp_path):
     assert daemon.state == "idle"
 
 
+def test_wake_and_drop_land_in_the_meter(monkeypatch, daemon):
+    # The bench lives in tools/voice/bench/; the daemon tests only check that
+    # the voice path calls into it. No live config key is involved.
+    from omikomorebi import probe
+
+    monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
+    meter = probe.load()
+    meter.configure()
+    daemon.stats = meter
+    try:
+        install_fake()
+        enable()
+        daemon.wake.tick()
+        simulate(daemon, "wake", model="ghostmi", score=0.91)
+        assert wait_for(lambda: daemon.wake.status()["wakes"] == 1)
+        summary = daemon.stats.summary()
+        assert summary["counts"]["wake.accept"] == 1
+        assert summary["measures"]["wake.decision"]["samples"] == 1
+
+        # A wake while the ear is muted is a drop, counted with its reason.
+        config.update({"muted": {"listen": True}})
+        simulate(daemon, "wake", model="ghostmi", score=0.9)
+        assert wait_for(
+            lambda: daemon.stats.summary()["counts"].get("wake.drop.not_allowed") == 1
+        )
+        assert daemon.stats.summary()["counts"]["wake.drop"] == 1
+    finally:
+        meter.enabled = False
+
+
 def test_pause_reasons_compose(daemon):
     install_fake()
     enable()

@@ -1,7 +1,7 @@
 """The wake word: an armed ear, as present as the settings allow.
 
 The daemon owns *when* the ear is armed; the worker owns capture and
-inference (docs/wakeword-openwakeword.md). This module is the seam:
+inference (docs/voice/wake/wakeword-openwakeword.md). This module is the seam:
 
 - **arm** only while the setting is on, a model exists, listening is not
   muted, Omi is not asleep, no panel is open and no turn is in flight;
@@ -61,6 +61,9 @@ class Wake:
         self._test_pushed = False
         self._last_test_push = 0.0
         self._signature: tuple | None = None
+        # When the daemon accepted the last wake (perf_counter): the next
+        # utterance or empty event closes the detect → VAD-end span.
+        self._accepted_at = 0.0
 
     # ---------------------------------------------------------------- the paths
 
@@ -133,6 +136,11 @@ class Wake:
 
     def armed(self) -> bool:
         return self._armed
+
+    def worker_pid(self) -> int | None:
+        """The live ear's pid, or None; used only by the stats read."""
+        worker = self._worker
+        return worker.pid if worker is not None else None
 
     def status(self) -> dict:
         cfg = self.settings()
@@ -426,11 +434,18 @@ class Wake:
             self._on_utterance(event)
             return
         if kind == "empty":
+            self.daemon.stats.count("wake.empty")
+            if self._accepted_at:
+                self.daemon.stats.measure(
+                    "wake.detect_to_empty", time.perf_counter() - self._accepted_at
+                )
+                self._accepted_at = 0.0
             self.resume("utterance")
             self.daemon.end_wake_turn()
             print("omikomorebi: wake heard nothing", flush=True)
             return
         if kind == "error":
+            self.daemon.stats.count("wake.error")
             self._last_error = str(event.get("error") or "")[:200]
             print(f"omikomorebi: wake worker error ({self._last_error})", flush=True)
             with self._lock:
@@ -455,23 +470,38 @@ class Wake:
                 pass
 
     def _on_wake(self, event: dict) -> None:
+        started = time.perf_counter()
+        stats = self.daemon.stats
         if not self._allowed(config.config()):
+            stats.count("wake.drop")
+            stats.count("wake.drop.not_allowed")
             self._send({"op": "drop"})
             print("omikomorebi: wake dropped (not allowed now)", flush=True)
             return
         # A turn needs an idle companion: a wake while thinking or speaking
         # would fight the turn that is already in flight.
         if self.daemon.state not in ("idle", "error"):
+            stats.count("wake.drop")
+            stats.count("wake.drop.state")
             self._send({"op": "drop"})
             print(
                 f"omikomorebi: wake dropped (state {self.daemon.state})", flush=True
             )
             return
         if not self.daemon.begin_wake_turn():
+            stats.count("wake.drop")
+            stats.count("wake.drop.busy")
             self._send({"op": "drop"})
             print("omikomorebi: wake dropped (a turn is in flight)", flush=True)
             return
         self._send({"op": "accept"})
+        stats.count("wake.accept")
+        try:
+            score = float(event.get("score") or 0.0)
+        except (TypeError, ValueError):
+            score = 0.0
+        stats.measure("wake.decision", time.perf_counter() - started, score=score)
+        self._accepted_at = time.perf_counter()
         # The command is being captured on the same stream: no second wake
         # until it is handed over.
         self.pause("utterance")
@@ -491,6 +521,18 @@ class Wake:
 
     def _on_utterance(self, event: dict) -> None:
         """Hand the command clip to the daemon's transcription."""
+        stats = self.daemon.stats
+        stats.count("wake.utterance")
+        if self._accepted_at:
+            stats.measure(
+                "wake.detect_to_vad", time.perf_counter() - self._accepted_at
+            )
+            self._accepted_at = 0.0
+        for name, key in (("wake.capture", "total_ms"), ("wake.speech", "speech_ms")):
+            try:
+                stats.measure(name, float(event.get(key) or 0) / 1000.0)
+            except (TypeError, ValueError):
+                pass
         self.resume("utterance")
         path = str(event.get("wav") or "")
         handler = getattr(self.daemon, "take_utterance", None)

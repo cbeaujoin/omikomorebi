@@ -8,7 +8,7 @@
 // frame can collapse below one device pixel at a small size. These checks run
 // the official player over every mode, one full loop of its own animations,
 // and the morph in and out of it, then map every rect exactly the way
-// `qml/plugins/omi/Paint.js` maps it on screen.
+// `qml/plugins/avatar/Paint.js` maps it on screen.
 //
 // The sizes are the ones the app really uses: the bar face (22, with the
 // thicker frame), the Settings preview (64), and the overlay's presets and
@@ -21,7 +21,7 @@ const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 
 // The shared paint code is a QML library: strip the pragma to load it here.
 const paintSource = fs
-  .readFileSync(path.join(root, "qml/plugins/omi/Paint.js"), "utf8")
+  .readFileSync(path.join(root, "qml/plugins/avatar/Paint.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
 const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect, isHole };")();
 

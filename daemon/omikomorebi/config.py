@@ -121,7 +121,7 @@ DEFAULTS = {
     },
     "ink": "#9ece6a",  # the Omarchy preset; "theme" follows the shell accent
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
-    # The Kokoro-ONNX provider (docs/tts-kokoro-onnx.md): a worker process, so
+    # The Kokoro-ONNX provider (docs/voice/tts/tts-kokoro-onnx.md): a worker process, so
     # none of these are read until the provider registers. The block exists
     # now so the settings shape and the defaults are stable before the code.
     "kokoro": {
@@ -140,7 +140,7 @@ DEFAULTS = {
         "threads": 0,  # 0 = let the worker decide
         "chunking": "sentence",
     },
-    # The wake word (docs/wakeword-openwakeword.md): a worker process with its
+    # The wake word (docs/voice/wake/wakeword-openwakeword.md): a worker process with its
     # own model. Off by default; disabled means no process, no mic, no ONNX.
     "wakeword": {
         "enabled": False,

@@ -5,7 +5,7 @@
 //
 // Writes one contact sheet with every mode at rest, and one strip per mode
 // with five frames across its own loop. The rects go through
-// `qml/plugins/omi/Paint.js`, the same mapping the shell uses, so a sheet is
+// `qml/plugins/avatar/Paint.js`, the same mapping the shell uses, so a sheet is
 // what the canvas draws rather than an idealised version of the kit.
 //
 // Nothing is committed: the default folder is outside the repository. Pass
@@ -19,7 +19,7 @@ const root = path.resolve(__dirname, "../..");
 const Omi = require(path.join(root, "vendor/avatars/lib/omi.js"));
 
 const paintSource = fs
-  .readFileSync(path.join(root, "qml/plugins/omi/Paint.js"), "utf8")
+  .readFileSync(path.join(root, "qml/plugins/avatar/Paint.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
 const Paint = new Function(paintSource + "\n;return { cellSize, layout, rect, isHole };")();
 

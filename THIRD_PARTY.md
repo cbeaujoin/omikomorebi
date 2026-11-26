@@ -50,7 +50,7 @@ is vendored, as the generated file `vendor/a2ui/a2ui.js`:
 - **@a2ui/web_core**, pinned at **0.15.0** —
   [a2ui-project/a2ui](https://github.com/a2ui-project/a2ui), **Apache-2.0**,
   copyright © Google LLC and the A2UI contributors. The bundle carries the
-  version and a body checksum in its header; `tools/a2ui/build.js` rebuilds it
+  version and a body checksum in its header; `agent/tools/a2ui/build.js` rebuilds it
   from the pinned npm package and fails if the source moved.
   
   The file is transformed, not modified in spirit: syntax is lowered for Qt's
@@ -119,9 +119,9 @@ wake engine's built-in models after the same check.
   end of a command.
 - **LiveKit-WakeWord** (Apache-2.0, `livekit/livekit-wakeword`) — the second
   wake engine. Its v2 streaming contract (`chunk` + state tensors, 80 ms
-  steps) is reimplemented in `tools/voice/wake_worker.py`; nothing of its
+  steps) is reimplemented in `tools/voice/wake/wakeword/wake_worker.py`; nothing of its
   client or trainer is vendored. Its pretrained encoders are used only by the
-  out-of-repo training harness (`docs/wakeword-livekit.md`).
+  out-of-repo training harness (`docs/voice/wake/wakeword-livekit.md`).
 - **Training data**, for the optional custom wake word only: the openWakeWord
   precomputed ACAV100M features (`davidscripka/openwakeword_features`,
   **CC-BY-NC-SA-4.0**), the MIT McDermott Lab impulse responses

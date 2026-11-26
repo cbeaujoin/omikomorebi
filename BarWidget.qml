@@ -19,7 +19,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "vendor/avatars/kits.js" as Kits
-import "qml/plugins/omi"
+import "qml/plugins/avatar"
 
 BarWidget {
   id: root

@@ -15,9 +15,10 @@ import subprocess
 import threading
 
 from . import schema
-from .chat import agentchat, agents
+from .agent import agentchat, agents
 from . import avatars
 from . import config as configmod
+from . import probe
 from . import skills
 from .desktop import clipboard
 from .voice import ear
@@ -472,7 +473,10 @@ def handle(daemon, line: str) -> dict:
         return {"ok": False, "error": "bad json"}
     if not isinstance(message, dict):
         return {"ok": False, "error": "bad json"}
-    verb = _VERBS.get(str(message.get("cmd") or ""))
+    cmd = str(message.get("cmd") or "")
+    # Dev-only verbs come from tools/voice/bench/; Omi's own table stays
+    # untouched by the bench.
+    verb = _VERBS.get(cmd) or probe.verb(cmd)
     if verb is None:
         return {"ok": False, "error": f"unknown command {str(message.get('cmd') or '')!r}"}
     return verb(daemon, message)

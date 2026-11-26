@@ -13,7 +13,7 @@ import pytest
 
 from omikomorebi import config as configmod
 from omikomorebi import skills
-from omikomorebi.chat import agentchat
+from omikomorebi.agent import agentchat
 
 
 @pytest.fixture(autouse=True)
@@ -99,8 +99,8 @@ def test_heal_leaves_someone_elses_link(home, sandbox):
 
 
 def test_heal_repoints_a_link_to_another_copy_of_our_skill(home, sandbox):
-    """The dev checkout and the installed plugin are both `omikomorebi/skills/…`."""
-    other = sandbox / "omikomorebi" / "skills" / "omikomorebi"
+    """The dev checkout and the installed plugin are both `omikomorebi/agent/skills/…`."""
+    other = sandbox / "omikomorebi" / "agent" / "skills" / "omikomorebi"
     other.mkdir(parents=True)
     link = home / ".agents" / "skills" / "omikomorebi"
     link.symlink_to(other)

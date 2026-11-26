@@ -30,10 +30,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops, schema, skills
+from . import commands, config, loops, probe, schema, skills
 from . import avatars
-from .chat import agentchat, policy
-from .chat.brain import Brain
+from .agent import agentchat, policy
+from .agent.brain import Brain
 from .desktop import activity, hyprland, placement, roaming
 from .state import write
 from .voice import ear, ptt, speak
@@ -66,6 +66,11 @@ class Daemon:
         self.socket_path = sock or socket_path()
         self.state_path = state or None
         self.brain = Brain()
+        # The voice bench is dev tooling under tools/voice/bench/, not an Omi
+        # feature. The loader binds its meter here; it stays disabled until
+        # the bench environment is set, and the gate is refreshed in `start()`
+        # and on every `_apply_config`. Providers share the same meter.
+        self.stats = probe.load()
         # The wake ear; it owns its worker and learns policy from config.
         self.wake = Wake(self)
         self._clients: list[socket.socket] = []
@@ -125,6 +130,7 @@ class Daemon:
         self.stop_event.clear()
         if not config.config_path().exists():
             config.update({"onboarded": False})
+        self.stats.configure(config.config())  # the tool's gate, not a setting
         try:
             self.socket_path.unlink()
         except FileNotFoundError:
@@ -312,6 +318,9 @@ class Daemon:
 
     def _apply_config(self, settings: dict) -> None:
         """Live-apply the parts the avatar and the loop care about."""
+        # Refresh the bench gate here, never from a span, so a disabled
+        # daemon records nothing.
+        self.stats.configure(settings)
         size = config.normalize_size(settings.get("size"))
         self.push(f"size {size}")
         self.push("ink " + str(settings.get("ink") or "theme"))
@@ -534,12 +543,25 @@ class Daemon:
             settings = config.config()
             language = str((settings.get("listen") or {}).get("language") or "")
             self.set_state("transcribing")
+            started = time.perf_counter()
             try:
                 text = ear.transcribe(wav, language)
             except Exception as error:  # noqa: BLE001 - reported to the bubble
+                self.stats.measure(
+                    "transcribe", time.perf_counter() - started, ok=False
+                )
+                self.stats.count("transcribe.error")
                 self.set_state("error")
                 self.set_bubble("I cannot hear: " + str(error)[:160])
                 return {"ok": False, "error": str(error)}
+            else:
+                self.stats.measure(
+                    "transcribe",
+                    time.perf_counter() - started,
+                    ok=True,
+                    chars=len(text),
+                )
+                self.stats.count("transcribe.ok")
             finally:
                 try:
                     os.unlink(wav)
@@ -838,14 +860,25 @@ class Daemon:
         plays, so a slow engine never leaves a gap between sentences. A failed
         later chunk stops the line and keeps what was already heard.
         """
+        started = time.perf_counter()
         settings = config.config()
         engine = speak.provider(settings)
         if engine is None:
+            self.stats.measure("speak.preflight", time.perf_counter() - started, ok=False)
             print("omikomorebi: voice off for this line (voice output is off)", flush=True)
             return
         pieces = speak.chunk_texts(text, engine.id)
         if not pieces:
+            self.stats.measure(
+                "speak.preflight", time.perf_counter() - started, ok=True, pieces=0
+            )
             return
+        self.stats.measure(
+            "speak.preflight",
+            time.perf_counter() - started,
+            ok=True,
+            pieces=len(pieces),
+        )
         # One line per spoken turn: two of these for one answer means two
         # turns reached the voice, not a playback problem. No text, only shape.
         print(
@@ -861,14 +894,30 @@ class Daemon:
             self.wake.pause("tts")
         produced: list[str] = []
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts-synth")
-        future = pool.submit(speak.synthesize, pieces[0], settings)
+
+        # One wrapper around the provider call: the timing lives here, in the
+        # synth thread, so a slow clip is attributed to synthesis and not to
+        # the playback it was queued behind.
+        def timed_synthesize(piece: str):
+            chunk_started = time.perf_counter()
+            clip = speak.synthesize(piece, settings)
+            self.stats.measure(
+                "speak.synth",
+                time.perf_counter() - chunk_started,
+                chars=len(piece),
+            )
+            return clip
+
+        future = pool.submit(timed_synthesize, pieces[0])
         try:
             chunk = future.result()
         except Exception as error:  # noqa: BLE001 - voice is optional
             pool.shutdown(wait=True, cancel_futures=True)
+            self.stats.count("speak.error")
             print(f"omikomorebi: voice off for this line ({error})", flush=True)
             return
         produced.append(chunk.wav)
+        self.stats.measure("speak.first_chunk", time.perf_counter() - started)
         try:
             self.set_state("speaking")
             total = len(pieces)
@@ -877,6 +926,7 @@ class Daemon:
                     try:
                         chunk = future.result()
                     except Exception as error:  # noqa: BLE001 - partial is fine
+                        self.stats.count("speak.chunk_error")
                         print(
                             f"omikomorebi: voice chunk skipped ({error})", flush=True
                         )
@@ -885,9 +935,7 @@ class Daemon:
                 if index + 1 < total:
                     # One slot of look-ahead: the worker stamps the next clip
                     # while this one is audible.
-                    future = pool.submit(
-                        speak.synthesize, pieces[index + 1], settings
-                    )
+                    future = pool.submit(timed_synthesize, pieces[index + 1])
                 self.push(
                     "tts:play "
                     + json.dumps(
@@ -902,11 +950,26 @@ class Daemon:
                         }
                     )
                 )
-                self._tts_process = speak.play(chunk.wav)
-                if self._tts_process is not None:
-                    self._tts_process.wait()
+                play_started = time.perf_counter()
+                process = speak.play(chunk.wav)
+                self._tts_process = process
+                if index == 0:
+                    # Time to first audio: the gap a user actually hears.
+                    self.stats.measure("speak.ttfa", time.perf_counter() - started)
+                if process is not None:
+                    process.wait()
+                self.stats.measure(
+                    "speak.playback",
+                    time.perf_counter() - play_started,
+                    audio=round(chunk.duration, 2),
+                    seq=index + 1,
+                    played=process is not None,
+                )
+                self.stats.count("speak.chunk")
                 if self.cancel_event.is_set():
                     break
+            self.stats.measure("speak.total", time.perf_counter() - started)
+            self.stats.count("speak.line")
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
             # A chunk that was prefetched but never played is still ours.

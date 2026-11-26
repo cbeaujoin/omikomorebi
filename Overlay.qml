@@ -33,12 +33,12 @@ import Quickshell.Wayland
 import qs.Commons
 import "vendor/avatars/kits.js" as Kits
 import "qml/plugins"
-import "qml/plugins/omi"
+import "qml/plugins/avatar"
 import "qml/plugins/cards"
 import "qml/plugins/PanelLayout.js" as PanelLayout
 import "qml/plugins/BubbleLayout.js" as BubbleLayout
 import "qml/plugins/Size.js" as Size
-import "qml/plugins/omi/Gaze.js" as Gaze
+import "qml/plugins/avatar/Gaze.js" as Gaze
 
 Item {
   id: root

@@ -101,6 +101,16 @@ class Worker:
     def alive(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
+    @property
+    def pid(self) -> int | None:
+        """The live child's pid, or None; used only for a /proc RSS read."""
+        process = self._process
+        return (
+            process.pid
+            if process is not None and process.poll() is None
+            else None
+        )
+
     def close(self, timeout: float = 5.0) -> None:
         process = self._process
         self._process = None

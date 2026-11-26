@@ -5,14 +5,14 @@
 // Every case here is a way the mouth has actually been hidden by mistake:
 // hovering while media gives Ghostmi another face, the Settings cog replacing
 // the face, a gallery playback while Settings is open, mute, and the moment a
-// mood hands back to idle. `qml/plugins/omi/Face.js` owns the rules; this file
+// mood hands back to idle. `qml/plugins/avatar/Face.js` owns the rules; this file
 // holds them to the outcomes.
 const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "../..");
 const source = fs
-  .readFileSync(path.join(root, "qml/plugins/omi/Face.js"), "utf8")
+  .readFileSync(path.join(root, "qml/plugins/avatar/Face.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
 const Face = new Function(source + "\n;return { hideMouth, hoverLook, showDiamond };")();
 

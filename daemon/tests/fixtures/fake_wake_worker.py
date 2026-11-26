@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for `tools/voice/wake_worker.py`: same protocol, no capture.
+"""A stand-in for `tools/voice/wake/wakeword/wake_worker.py`: same protocol, no capture.
 
 The daemon tests drive the events they need with `{"op":"simulate", ...}`,
 which echoes the given event back — so a wake, an utterance or a crash can be

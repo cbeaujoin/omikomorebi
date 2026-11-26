@@ -31,5 +31,5 @@ To add a pack:
 3. Add it to `index.json`.
 4. Run `node tools/avatars/build.js` and `node tools/avatars/check.js`.
 
-Do not edit `kits.js` by hand. `mise run avatars` regenerates it; `mise run
+Do not edit `kits.js` by hand. `mise run vendor:avatars:build` regenerates it; `mise run
 check-avatars` validates every pack, the bundle, and the official conformance.
