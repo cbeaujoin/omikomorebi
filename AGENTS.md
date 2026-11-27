@@ -163,6 +163,7 @@ Editing the checkout does **not** change the running shell until
 | Build the dev venv | `mise run setup` | once per checkout |
 | All tests | `mise run test` | after Python changes |
 | Daemon tests only | `mise run daemon:test` | after a daemon-only change |
+| Social preview GIF | `mise run preview:gif` | after changing the storyboard or brand copy |
 | Voice-bench tests only | `mise run voice:test` | after a bench-only change |
 | Marketplace gate | `mise run qml:lint` | after QML/manifest changes |
 | Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
@@ -411,5 +412,7 @@ Editing the checkout does **not** change the running shell until
   — the mouth and gaze scenarios; `preview.js` — the sheets.
 - `tools/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings
   search index and the anchor checks.
+- `tools/preview/` — the generator for the root `preview.gif` social/marketplace
+  card.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
   4 Hz) next to the desktop, activity, media and listen loops.

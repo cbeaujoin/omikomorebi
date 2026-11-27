@@ -139,6 +139,11 @@ description = "Run the daemon test suite (sandboxed: no live config touched)"
 depends = ["setup"]
 run = "uv run --python {{vars.venv}}/bin/python pytest daemon/tests -q"
 
+[tasks."preview:gif"]
+description = "Rebuild the root preview.gif social/marketplace card"
+alias = ["preview"]
+run = "node tools/preview/build-gif.js"
+
 [tasks."qml:bubble:check"]
 description = "Check the speech bubble's top/bottom/right/left placement"
 alias = ["check-bubble"]

@@ -126,6 +126,11 @@ wake engine's built-in models are checked the same way.
   CC0). Other sources in that repository are VCTK and Alba MacKenna (CC BY 4.0)
   or Expresso and EARS (CC BY-NC 4.0); they are deliberately not shipped.
   No package, model, tokenizer or voice file is vendored here.
+- **[agent-voice](https://github.com/duaneoca/agent-voice)** by duaneoca
+  (MIT) — **inspiration, no code**. Its careful handling of mic consent,
+  per-agent permissions, measured wake-word thresholds and the split between
+  a shell widget and a separately installed voice engine informed this
+  project's voice work. Nothing from it is vendored or copied here.
 - **espeak-ng** (GPL-3.0) — reached through `espeakng-loader` inside the
   Kokoro worker process, the same way piper is invoked as a program.
 - **openWakeWord** (Apache-2.0) — the wake-word engine, its bundled

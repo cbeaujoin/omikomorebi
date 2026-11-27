@@ -1,6 +1,10 @@
 # Omikomorebi
 
 <p align="center">
+  <img src="docs/assets/hero.png" alt="Omikomorebi on the Omarchy desktop, greeting bubble open" width="960">
+</p>
+
+<p align="center">
   <strong>A companion for the shell you already shaped.</strong><br>
   An Omarchy shell plugin: Omi or Ghostmi follows your windows,
   chats through your default agent, and speaks locally when you ask.
@@ -9,7 +13,7 @@
 <p align="center">
   <a href="https://omarchy.org"><img src="https://img.shields.io/badge/Omarchy-shell_plugin-2f6fed?style=flat-square" alt="Omarchy plugin"></a>
   <img src="https://img.shields.io/badge/version-0.32.0-blue?style=flat-square" alt="Version 0.32.0">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/code-Ghostmi_MIT-green?style=flat-square" alt="MIT code and Ghostmi"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
   <a href="THIRD_PARTY.md"><img src="https://img.shields.io/badge/Omi-design_reserved-orange?style=flat-square" alt="Omi design license note"></a>
   <a href="#how-to-contribute"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
 </p>
@@ -57,54 +61,41 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 
 ## 30-second tour
 
-<p align="center">
-  <em>Demo coming soon — a short recording and screenshots will live here.</em>
-</p>
-
-<!--
-When the assets exist, replace the note above with a two-column table:
-
 <table>
   <tr>
     <td align="center" valign="top">
-      <img src="docs/assets/demo.gif" alt="Ghostmi on the desktop: breathing, listening, thinking, and answering in a bubble" width="480"><br>
-      <sub>Ghostmi on the Hyprland desktop</sub>
+      <img src="docs/assets/omi-idle.png" alt="Omi at idle with the greeting bubble" width="300"><br>
+      <sub>Omi — official Omarchy mascot, idle</sub>
     </td>
     <td align="center" valign="top">
-      <img src="docs/assets/chat.png" alt="Ghostmi's chat panel open beside it" width="360"><br>
-      <sub>One conversation, in the character's own agent session</sub>
+      <img src="docs/assets/ghostmi-idle.png" alt="Ghostmi at idle with the greeting bubble" width="300"><br>
+      <sub>Ghostmi — original MIT character, idle</sub>
     </td>
   </tr>
 </table>
--->
 
-## The pitch
+Both open with a greeting bubble and use the default idle motion. The stills
+are rendered from the same kit data and paint mapping the shell uses; a full
+screen recording will follow.
 
-The companion is not another app window. It is an **Omarchy shell plugin** —
-an overlay and a bar widget — drawn in the same QML the shell already runs. No
-Electron, no renderer process, no image assets: every face is rectangles in
-your theme's ink.
+## What it is
 
-It is native to the stack you already have:
+Omikomorebi is a small companion that lives in the Omarchy shell: an overlay
+on Hyprland and a face in your bar, drawn by the same QML your desktop runs.
+The Python daemon behind it is stdlib-only, and every face is rectangles in
+your theme's ink — no Electron, no renderer process, no image assets at
+runtime.
 
-- **voxtype hears you.** The STT plugin Omarchy ships turns speech into text;
-  it never uploads audio and needs no cloud key.
-- **Your default agent thinks.** It reads Omarchy's default agent
-  (OpenCode, Claude, Codex, Crush, …) and adopts it on first use; OpenCode
-  gets a real session, the others answer headlessly. A TUI-only agent is never
-  a dead end: the chat's **terminal** button hands the draft to Omarchy's own
-  launcher. It gets one dedicated session in its own workspace, so chat,
-  dictation and voice turns are one conversation. The same session can run the
-  `omarchy` commands and skills you already use.
-- **Hyprland places it.** Through `hyprctl` it follows the active window (or
-  its frame stop nearest the cursor), parks in whitespace, walks a window or
-  screen rim, and steps aside for fullscreen or video.
-- **The shell draws it.** Theme-aware ink, a bar widget that wears its face,
-  and panels that sit beside it instead of in the middle of the screen.
-- **MPRIS speaks to it.** Music gives it the party face; video and fullscreen
-  make it vanish until it ends.
-- **Voice is optional.** Off by default; piper, Kokoro-ONNX and Pocket TTS all
-  run locally on the CPU.
+It uses what you already chose:
+
+- **voxtype** turns speech into text locally, with no cloud key.
+- **Your default agent** holds one dedicated conversation for chat, dictation
+  and voice turns. TUI-only agents get a hand-off through Omarchy's launcher.
+- **Hyprland** places the character around your windows and steps aside for
+  fullscreen and video.
+- **MPRIS** gives it a party face when music is on.
+- **Local voices** speak only when you ask: piper, Kokoro-ONNX or Pocket TTS,
+  all on CPU.
 
 What you get:
 
@@ -146,50 +137,27 @@ the stored style is kept for the next character.
 
 ## Requirements
 
-- **Omarchy with the Quattro shell** on Hyprland.
-- **voxtype** for hearing (the Omarchy STT plugin). Without it Omi still chats
-  and draws, but `listen` and Always listen cannot transcribe.
-- **An agent Omarchy can drive** for chat and voice turns. Without one, Omi
-  falls back to a configured OpenAI-compatible endpoint; otherwise he stays a
-  silent pet.
-- **Optional voice out:** [piper](https://github.com/OHF-Voice/piper1-gpl) —
-  local, CPU-only, one ~60 MB voice (`omarchy install app 'Piper TTS'
-  piper-tts`, or the card's **install piper** button), Kokoro-ONNX — a worker
-  with a 326 MB model and 54 voices (`omikomorebi-wire voice setup`) — or
-  [Pocket TTS](https://github.com/kyutai-labs/pocket-tts), a CPU worker with a
-  pinned 219 MB English model and six CC0 voices
-  (`omikomorebi-wire voice pocket setup`).
-- **Optional hands-free wake word:** a wake worker, off by default; *Settings ›
-  Voice › Hands-free listening* picks *wake word* or *always listen* (one at a
-  time — they share the microphone), and `omikomorebi-ctl wake on` /
-  `wake test` arm it and show the live scores. The worker runs two engines and
-  detects which one a file needs: **openWakeWord** (the built-ins `alexa`,
-  `hey_jarvis`, … plus the project's first trainer, `mise run voice:wake:train`) and
-  **LiveKit-WakeWord v2** streaming models (self-contained encoder, 80 ms
-  steps, ~7 MB). Any trained model is installed with
-  `omikomorebi-wire wakeword install <dir>`; the v2 engine and the training
-  harness are in `docs/voice/wake/wakeword-livekit.md`, the openWakeWord method and the
-  bespoke "Ghostmi" head in `docs/voice/wake/wakeword-ghostmi-metrics.md`. A wake runs
-  the same turn as a manual listen: utterance → voxtype → agent → bubble and
-  speech. Nothing captures the mic while it is off, muted, or asleep, and the
-  ear is paused while Omi speaks.
-- **Optional push to talk:** the fourth hands-free mode, alongside wake word
-  and always listen. Hold the key or mouse button chosen in Settings — press
-  **record** and then press it; F8 is the default — to open the mic, release
-  to send the phrase to the agent. The binding is installed in Hyprland at
-  runtime, never written into `~/.config/hypr`, and voxtype's own dictation
-  keys and config are untouched.
-- **Python 3 and systemd --user** — both already on Omarchy. The daemon is
+### You need
+
+- **Omarchy Quattro on Hyprland.** If `omarchy plugin add` works here, this
+  works.
+- **Python 3 and `systemd --user`** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
-### External dependencies
+### External dependencies, only if you use them
 
-The plugin itself needs only Omarchy/Quattro, Hyprland, Python 3 and
-`systemd --user`. Optional surfaces bring their own dependencies: voxtype for
-hearing, your chosen Omarchy agent for thinking, and the provisioned voice
-venv for piper, Kokoro-ONNX or Pocket TTS. Heavy engines run in worker
-processes, never inside the stdlib daemon. Full provenance and licences are in
-[THIRD_PARTY.md](THIRD_PARTY.md).
+| If you want… | You need… | Where it comes from |
+| --- | --- | --- |
+| Chat and voice turns | An agent Omarchy can drive | Omarchy's default agent, adopted on first use; an OpenAI-compatible endpoint can be configured instead |
+| Dictation and listen | [voxtype](https://voxtype.io) | Omarchy's STT plugin; **Settings → Language & Voice** offers the installer |
+| Spoken replies | piper, Kokoro-ONNX or Pocket TTS | `omarchy install app 'Piper TTS' piper-tts`, `omikomorebi-wire voice setup`, or `omikomorebi-wire voice pocket setup` |
+| Hands-free wake word | A wake worker and model | **Settings → Voice → Hands-free listening**; `omikomorebi-ctl wake on` / `wake test`. [openWakeWord](docs/voice/wake/wakeword-ghostmi-metrics.md) and [LiveKit-WakeWord v2](docs/voice/wake/wakeword-livekit.md), one at a time because they share the mic |
+| Push to talk | No extra package | A runtime Hyprland key, F8 by default; nothing is written into `~/.config/hypr` and voxtype's own keys stay untouched |
+
+Everything voice-related is off until you choose it. Without an agent or
+voxtype, Omi stays a silent, theme-aware pet that still moves and reacts to
+music. Heavy engines run in worker processes, never inside the stdlib daemon.
+Provenance and licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## First run
 
@@ -1174,6 +1142,11 @@ Support is optional; code and feedback matter more.
   settings search, a popout window, quiet sleep, and eyes that follow the
   pointer — shaped this project's roadmap. No Pawmpt code is vendored here;
   Pawmpt is MIT.
+- **[agent-voice](https://github.com/duaneoca/agent-voice)** by
+  [duaneoca](https://github.com/duaneoca): another Omarchy voice extension.
+  Its mic consent, per-agent permission and measured wake-word work was
+  improvement inspiration for this project's voice path. No code is vendored;
+  agent-voice is MIT.
 - **[Mocchi](https://github.com/signaldirective/mocchi)** by
   [Signal Directive](https://github.com/signaldirective): the **optional**
   desktop triage skill this plugin can link into `~/.agents/skills`, and the

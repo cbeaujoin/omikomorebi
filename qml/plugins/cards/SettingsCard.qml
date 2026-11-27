@@ -1417,6 +1417,12 @@ Item {
                   + "No code is vendored"
           url: "https://github.com/qempexe/omarchy-pawmpt"
         }
+        CreditLine { dialect: root;
+          who: "agent-voice"
+          detail: "duaneoca's voice extension; mic consent and wake-word work "
+                  + "informed this voice path. No code is vendored"
+          url: "https://github.com/duaneoca/agent-voice"
+        }
         CreditLine { dialect: root; 
           who: "Mocchi"
           detail: "Signal Directive's optional triage skill pack, installed "
