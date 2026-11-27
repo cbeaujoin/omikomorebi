@@ -324,7 +324,7 @@ Item {
 
   function showBubble() {
     bubbleTimer.stop()
-    if (root.bubbleText === "" || root.chatOpen) {
+    if (root.bubbleText === "") {
       root.bubbleOpacity = 0
       return
     }
@@ -376,7 +376,10 @@ Item {
   }
 
   function finishSetup(skipped) {
-    client.setConfig({onboarded: true})
+    // `onboarded` is read-only in `config set`; the daemon owns the flag and
+    // records the plugin version with it, so setup returns only after an
+    // actual update — not on every shell restart.
+    client.setupDone()
     root.setupOpen = false
     if (!skipped) root.openChat()
   }
@@ -442,18 +445,14 @@ Item {
   function openChat() {
     menuOpen = false
     chatOpen = true
-    // The chat is the expanded bubble: put the line aside for the collapse.
-    bubbleTimer.stop()
-    root.bubbleOpacity = 0
+    // The chat is a panel, not the bubble's owner: the reply and its clock
+    // stay as they are, so the bubble is still there when the panel closes.
   }
 
   function closeChat() {
-    // Closing the chat closes the conversation view; it does not resurrect a
-    // bubble. Only a new spoken reply brings the bubble back.
+    // Closing the panel neither revives an expired reply nor ends a live one.
     chatOpen = false
     chatPopout = false
-    bubbleTimer.stop()
-    root.bubbleOpacity = 0
   }
 
   // The chat actions, shared by the docked card and the popout window.
@@ -622,6 +621,24 @@ Item {
     chatOpen: root.chatOpen && !root.chatPopout,
     settingsOpen: root.settingsOpen
   })
+
+  // Cards are sibling overlay-layer windows, so a bubble behind one cannot be
+  // raised with `z`. Keep it clear of whichever panels are mapped instead; the
+  // wizard reuses the settings frame. The popout is a normal window below the
+  // overlay, so it needs no avoidance.
+  readonly property var bubbleBlockers: {
+    const boxes = []
+    const add = (open, x, y, w, h) => {
+      if (open) boxes.push({x: x, y: y, w: w, h: h})
+    }
+    add(root.settingsOpen || root.setupOpen,
+        root.panelLayout.settingsX, root.panelLayout.settingsY,
+        root.panelLayout.settingsW, root.panelLayout.settingsH)
+    add(root.chatOpen && !root.chatPopout,
+        root.panelLayout.chatX, root.panelLayout.chatY,
+        root.panelLayout.chatW, root.panelLayout.chatH)
+    return boxes
+  }
 
   PanelWindow {
     id: win
@@ -863,11 +880,13 @@ Item {
       width: Math.min(root.omiSize - 16, Math.max(64, bubbleText.implicitWidth + 28))
       height: bubbleText.implicitHeight + 20
       // Top first, then bottom, right, left; the top clears the shell bar.
+      // Open cards are overlay-layer siblings, so avoid their screen boxes
+      // instead of relying on a z that cannot cross windows.
       readonly property var placement: BubbleLayout.place(
         { x: omi.x, y: omi.y, w: omi.width, h: omi.height },
         { w: root.screenW, h: root.screenH },
         { w: width, h: height },
-        { gap: 10, edge: 8, topEdge: 60 })
+        { gap: 10, edge: 8, topEdge: 60, avoid: root.bubbleBlockers })
       x: placement.x
       y: placement.y
       radius: 10
@@ -1004,6 +1023,7 @@ Item {
       agents: client.agents
       voices: client.voices
       voxtype: client.voxtype
+      voxtypeLanguage: client.voxtypeLanguage
       ptt: client.ptt
       piperInstalled: client.piperInstalled
       voxtypeInstalled: client.voxtypeInstalled
@@ -1085,6 +1105,7 @@ Item {
       agents: client.agents
       voices: client.voices
       voxtype: client.voxtype
+      voxtypeLanguage: client.voxtypeLanguage
       ptt: client.ptt
       piperInstalled: client.piperInstalled
       voxtypeInstalled: client.voxtypeInstalled

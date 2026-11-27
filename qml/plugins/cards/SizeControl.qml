@@ -31,6 +31,19 @@ Column {
                 host.dialect.sizeRequested(Math.round(value))
               }
             }
+            // The wheel over the slider uses the same step as the wheel over
+            // the character, and is swallowed here so the page does not scroll.
+            MouseArea {
+              anchors.fill: parent
+              acceptedButtons: Qt.NoButton
+              hoverEnabled: true
+              onWheel: function (wheel) {
+                wheel.accepted = true
+                var next = Size.next(sizeSlider.value, wheel.angleDelta.y)
+                sizeSlider.value = next
+                host.dialect.sizeRequested(next)
+              }
+            }
             // One command per drag frame is wasteful; 30 ms still feels live.
             Timer {
               id: sizeTimer

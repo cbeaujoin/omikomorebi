@@ -17,6 +17,7 @@ Item {
   property var agents: []
   property var voices: []
   property var voxtype: ({})
+  property var voxtypeLanguage: ({})
   property var ptt: ({})
   property bool piperInstalled: false
   property bool voxtypeInstalled: false
@@ -91,6 +92,7 @@ Item {
   // Every shared row sees the same dialect: read through cfg(), write through
   // patch(), and style through these three colours.
   readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
+  readonly property bool replySpeaks: root.cfg("reply.speak", true) === true
   readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
   readonly property bool engineIsPocket: root.cfg("tts", "off") === "pocket"
   readonly property bool voicePlaying: root.daemonState === "speaking"
@@ -320,12 +322,16 @@ Item {
       if (opts[i].id === String(value)) return i
     return 0
   }
+  // Same full-catalog, marked-subset contract as Settings: the wizard must
+  // offer every pinned voice whatever the chosen reply/hearing language.
   function pocketVoiceOptions() {
     var list = root.pocketVoices || []
     var out = []
     for (var i = 0; i < list.length; i++) {
       var row = list[i] || ({})
-      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+      var label = String(row.text || row.id || "")
+      if (row.available !== true) label += "  (not installed)"
+      out.push({ id: String(row.id || ""), text: label })
     }
     return out
   }
@@ -475,6 +481,7 @@ Item {
           dialect: root
           label: "back"
           enabled: root.step > 0
+          tip: root.step > 0 ? "" : "This is the first step of setup."
           onClicked: root.step -= 1
         }
         ChoiceBtn {
@@ -576,13 +583,13 @@ Item {
         wrapMode: Text.WordWrap
         color: root.foreground
         font.pixelSize: 12
-        text: "Choose how I answer and how you reach me. You can change every one of these later."
+        text: "Choose how I hear you and speak back. You can change every one of these later."
       }
-      SectionLabel { dialect: root; text: "Reply language"; width: parent.width }
-      LanguagePicker { dialect: root; mode: "reply"; openDown: false }
       SectionLabel { dialect: root; text: "Hearing language"; width: parent.width }
-      LanguagePicker { dialect: root; mode: "hearing"; openDown: false }
+      LanguagePicker { dialect: root; mode: "hearing" }
       InstallPicker { dialect: root; target: "voxtype" }
+      SectionLabel { dialect: root; text: "Agent replies"; width: parent.width }
+      ReplyPicker { dialect: root }
       SectionLabel { dialect: root; text: "Voice"; width: parent.width }
       VoicePicker { dialect: root }
       SectionLabel { dialect: root; text: "Hands-free listening"; width: parent.width }
@@ -601,10 +608,12 @@ Item {
         wrapMode: Text.WordWrap
         color: root.foreground
         font.pixelSize: 12
-        text: "Last thing: who should I think with, and what may they do?"
+        text: "Last thing: who should I think with, which language should I answer in, and what may they do?"
       }
       SectionLabel { dialect: root; text: "Chat agent"; width: parent.width }
       AgentPicker { dialect: root }
+      SectionLabel { dialect: root; text: "Reply language"; width: parent.width }
+      LanguagePicker { dialect: root; mode: "reply" }
       SectionLabel { dialect: root; text: "Ask before acting"; width: parent.width }
       AgentAskPicker { dialect: root }
       SectionLabel { dialect: root; text: "Skills"; width: parent.width }

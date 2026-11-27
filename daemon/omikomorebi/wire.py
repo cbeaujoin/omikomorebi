@@ -241,17 +241,23 @@ POCKET_ASSETS = {
         "f498428e1eafee50492f7be13dc9bfafcfc12e508cd0eb1b01c92ecd5d8c6687",
         "tokenizer.json",
     ),
-    "marius": (
-        "languages/english/embeddings/marius.safetensors",
+    "alba": (
+        "languages/english/embeddings/alba.safetensors",
         6244152,
-        "05621a1fa88bfe110063dd6fd206d0262891e374a36a04edc309317e961f14c9",
-        "voices/marius.safetensors",
+        "5850f417028fb2bf6de31e5e395e56ee7a21ac0e52ef31aebd4a6a2847d72e9c",
+        "voices/alba.safetensors",
     ),
-    "javert": (
-        "languages/english/embeddings/javert.safetensors",
-        6145848,
-        "2bfe465c053195e9650cbdee889de3c941971ced3f2c69f71ad3e91cde202948",
-        "voices/javert.safetensors",
+    "anna": (
+        "languages/english/embeddings/anna.safetensors",
+        7620408,
+        "626a19a37e3cbf5cac1e6893748c3f0dd2081b26b1ce787ae0deb42cb1ddb7f6",
+        "voices/anna.safetensors",
+    ),
+    "azelma": (
+        "languages/english/embeddings/azelma.safetensors",
+        7178040,
+        "3073cbb90cd659fbfe15aa38449ddd4588c6d6c1a1de64fa36422bbb95f96b4e",
+        "voices/azelma.safetensors",
     ),
     "bill_boerst": (
         "languages/english/embeddings/bill_boerst.safetensors",
@@ -265,11 +271,125 @@ POCKET_ASSETS = {
         "90309a130521328aa79f33b5ccc6008ba26163f621967455c0ed5c7b9e2854fd",
         "voices/caro_davy.safetensors",
     ),
+    "charles": (
+        "languages/english/embeddings/charles.safetensors",
+        6195000,
+        "007c66f069aa3a564139974e5d4e1e1902ae95d91e76963bee64f4309a75cf8f",
+        "voices/charles.safetensors",
+    ),
+    "cosette": (
+        "languages/english/embeddings/cosette.safetensors",
+        6244152,
+        "5f0a7ce2562a9320f026bd0694c8cc18f14e8140795f46e08eddb4f1fd410aed",
+        "voices/cosette.safetensors",
+    ),
+    "daan": (
+        "languages/english/embeddings/daan.safetensors",
+        3884848,
+        "7e9ecbae4bb8ec35e0b7ae2f29fa3e1791c53d6435c2033bce63c490ba0cdc18",
+        "voices/daan.safetensors",
+    ),
+    "eponine": (
+        "languages/english/embeddings/eponine.safetensors",
+        6932280,
+        "ea923ff050147966af1c7ebd0978fd16f099ead813dfcd1fd2f927d709307f50",
+        "voices/eponine.safetensors",
+    ),
+    "estelle": (
+        "languages/english/embeddings/estelle.safetensors",
+        7571256,
+        "20c008682e0ffff57fc642fa8c61f711b1789bd0f42c50d0d0c5e55ae09fbc67",
+        "voices/estelle.safetensors",
+    ),
+    "eve": (
+        "languages/english/embeddings/eve.safetensors",
+        6145848,
+        "4444e6c2671a068ce385bba95fa6dd079e6432e51979ad1bfccd48d618363412",
+        "voices/eve.safetensors",
+    ),
+    "fantine": (
+        "languages/english/embeddings/fantine.safetensors",
+        6440760,
+        "2c3cde0d2324a9bf4d77dc28f9bfb9fe78e8e1f8c29a412f035fb4855b09fda3",
+        "voices/fantine.safetensors",
+    ),
+    "george": (
+        "languages/english/embeddings/george.safetensors",
+        5900088,
+        "566330f66e20f95efd4fbea1e399e26dd84cf8e3ab1606e0114604e473dbc9fd",
+        "voices/george.safetensors",
+    ),
+    "giovanni": (
+        "languages/english/embeddings/giovanni.safetensors",
+        4130608,
+        "8a5c588994534e440928faf89b441167edcfecd627b5c2198b89202c7968a45f",
+        "voices/giovanni.safetensors",
+    ),
+    "jane": (
+        "languages/english/embeddings/jane.safetensors",
+        7325496,
+        "f802b7b0ce91578dc5448e1cdf4827695e64a34cc6b2f95989dc335082522887",
+        "voices/jane.safetensors",
+    ),
+    "javert": (
+        "languages/english/embeddings/javert.safetensors",
+        6145848,
+        "2bfe465c053195e9650cbdee889de3c941971ced3f2c69f71ad3e91cde202948",
+        "voices/javert.safetensors",
+    ),
+    "jean": (
+        "languages/english/embeddings/jean.safetensors",
+        6096696,
+        "61a8e5b72bdffc69d58b6dc070e0b2e46ad9fc70c420916ab19f40fe111287ec",
+        "voices/jean.safetensors",
+    ),
+    "juergen": (
+        "languages/english/embeddings/juergen.safetensors",
+        6096696,
+        "9ef4461c8ba702d1928ae5e75272035a7117efccf6c9fa2378b1da92b252f78f",
+        "voices/juergen.safetensors",
+    ),
+    "lola": (
+        "languages/english/embeddings/lola.safetensors",
+        5457720,
+        "52cd47116d987f6d938ae2450eacaeda93ac26d897325939d6db806383bfd19a",
+        "voices/lola.safetensors",
+    ),
+    "marius": (
+        "languages/english/embeddings/marius.safetensors",
+        6244152,
+        "05621a1fa88bfe110063dd6fd206d0262891e374a36a04edc309317e961f14c9",
+        "voices/marius.safetensors",
+    ),
+    "mary": (
+        "languages/english/embeddings/mary.safetensors",
+        5949240,
+        "fc75f7c7cefa8c0b1957ac564037dfaac053dd067ceeffff27982f87314b5a35",
+        "voices/mary.safetensors",
+    ),
+    "michael": (
+        "languages/english/embeddings/michael.safetensors",
+        7128888,
+        "9f6538650ed3b664ab847d05244f51f04db22ce7ea00e2b285f51d91d6308ce0",
+        "voices/michael.safetensors",
+    ),
+    "paul": (
+        "languages/english/embeddings/paul.safetensors",
+        6833976,
+        "940ebd4c051aec0a9f7802f5ba36f3265be68029f5ae01c4b1322d50cfb4e03d",
+        "voices/paul.safetensors",
+    ),
     "peter_yearsley": (
         "languages/english/embeddings/peter_yearsley.safetensors",
         3639088,
         "f0eb3f23bb8e2ce5203a27ee4369ebeba07eda564cecebd84ccbdb4d9507cbca",
         "voices/peter_yearsley.safetensors",
+    ),
+    "rafael": (
+        "languages/english/embeddings/rafael.safetensors",
+        6244152,
+        "3d9879cf9bf95984ad6de1518e48de5a1165385690c0e98f075210cab61a2296",
+        "voices/rafael.safetensors",
     ),
     "stuart_bell": (
         "languages/english/embeddings/stuart_bell.safetensors",
@@ -277,12 +397,36 @@ POCKET_ASSETS = {
         "5f1131db588c711127179a65f9eaaeb23b1ff0f5d460352e066c447858abdeb8",
         "voices/stuart_bell.safetensors",
     ),
+    "vera": (
+        "languages/english/embeddings/vera.safetensors",
+        6686520,
+        "fe136ebb9c88b65803e73ab8fc04fcc7faaa5aa790559bdab3d2382826eea44a",
+        "voices/vera.safetensors",
+    ),
 }
-# The catalog is deliberately limited to CC0 voice donations and LibriVox
-# voices; CC BY / NC sources need attribution or are non-commercial.
+# Every upstream voice is pinned, including the three under non-commercial
+# terms (cosette/Expresso, jean/EARS CC BY-NC and rafael/TEDx CC BY-NC-ND);
+# their exact terms and attribution live in THIRD_PARTY.md. Nothing is
+# vendored here: setup downloads the pinned files into the user's data dir.
 POCKET_VOICES = tuple(
     name for name in POCKET_ASSETS if name not in ("model", "tokenizer")
 )
+# Upstream tags a few voices with their source language. Pocket still
+# synthesizes through the pinned English checkpoint, so this is a display
+# label, not a selectable text-language switch; everything else is English.
+POCKET_VOICE_LANGUAGES = {
+    "daan": "Dutch",
+    "estelle": "French",
+    "giovanni": "Italian",
+    "juergen": "German",
+    "lola": "Spanish",
+    "rafael": "Portuguese",
+}
+
+
+def pocket_voice_label(name: str) -> str:
+    """The picker's `name (language)` text for a pinned voice id."""
+    return f"{name} ({POCKET_VOICE_LANGUAGES.get(name, 'English')})"
 
 
 def _data_home() -> Path:
@@ -676,6 +820,25 @@ def pocket_status() -> dict:
     }
 
 
+def _pocket_space_needed(python: Path) -> int:
+    """Bytes a Pocket setup may write: missing pins plus a fresh-venv budget.
+
+    The flat 5 GB preflight was sized for a first install, but it also refused
+    a refresh on a disk that already held the venv, weights and most voices.
+    Only the files that are absent (or have the wrong size) need room; a fresh
+    install additionally needs CPU torch in the shared venv.
+    """
+    needed = 256 * (1 << 20)  # .part downloads, the worker and the YAML
+    if not python.is_file():
+        needed += 2 * (1 << 30)  # CPU torch and the rest of the pins
+    root = _pocket_dir()
+    for _label, (_name, size, _digest, relative) in POCKET_ASSETS.items():
+        dest = root / relative
+        if not dest.is_file() or dest.stat().st_size != size:
+            needed += size
+    return needed
+
+
 def pocket_setup(
     *, from_dir: str = "", mirror: str = "", smoke: bool = True
 ) -> int:
@@ -686,10 +849,16 @@ def pocket_setup(
     try:
         root = voice_root()
         root.mkdir(parents=True, exist_ok=True)
-        free = shutil.disk_usage(root).free
-        if free < 5 * (1 << 30):
-            return _report([f"not enough disk under {root}: {free / 1e9:.1f} GB free (need 5 GB)"])
         python = voice_python()
+        free = shutil.disk_usage(root).free
+        needed = _pocket_space_needed(python)
+        if free < needed:
+            return _report(
+                [
+                    f"not enough disk under {root}: {free / 1e9:.1f} GB free "
+                    f"(need {needed / 1e9:.1f} GB for missing Pocket files)"
+                ]
+            )
         if not python.is_file():
             created = run([uv, "venv", "--python", "3.13", str(root / "venv")], timeout=300)
             if created.returncode != 0:

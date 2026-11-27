@@ -13,9 +13,14 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   between lines behind a bounded keep-warm setting.
 - `omikomorebi-wire voice pocket status|setup|verify|remove` installs CPU-only
   torch from PyTorch's index, refuses any `nvidia-*` wheel, and pins the
-  English model, tokenizer and six voice embeddings by size and sha256. The
-  generated local YAML keeps synthesis offline; the card offers only the
-  license-checked catalog and never clones an arbitrary voice.
+  English model, tokenizer and all 27 upstream voice embeddings by size and
+  sha256. The generated local YAML keeps synthesis offline; the card offers
+  every pinned voice as `name (language)` and never clones an arbitrary voice.
+  The picker no longer depends on the last setup's manifest or the reply/hearing
+  language: an undownloaded embedding stays selectable with a `(not installed)`
+  marker. Pocket's disk preflight now charges only the missing pinned files
+  (plus a fresh-venv budget), so a refresh is no longer refused by Kokoro's
+  flat 5 GB rule on a disk that already holds the venv and model.
 - `mise run voice:tts:pocket:check|setup|verify` mirrors the tool tree. Tests
   use a fake NDJSON worker in a sandbox: no torch, model download, mic, live
   config or desktop. The dev bench stays opt-in with a `pocket.rss` span and a
@@ -25,11 +30,30 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   templating a nonexistent `{{args}}` variable; both task descriptions and the
   bench README now use the working form.
 - README, AGENTS.md, THIRD_PARTY.md and the in-app About card name Pocket's MIT
-  code, CC BY 4.0 model and the per-voice CC0 notices. `tts-pocket.md` carries a
-  manual handoff with the exact bench/restore commands; no release version or
-  live spoken-turn measurement is claimed here.
+  code, CC BY 4.0 model and the per-voice CC0/CC BY notices; the three upstream
+  non-commercial voices are pinned with their CC BY-NC / CC BY-NC-ND terms
+  spelled out. `tts-pocket.md` carries a manual handoff
+  with the exact bench/restore commands; no release version or live
+  spoken-turn measurement is claimed here.
+- Settings and the wizard no longer deadlock speech: **speak replies** stays
+  clickable while Voice is off (the valid ready-but-silent state), and the
+  provider voice/model rows hide until a provider is chosen. All four engine
+  buttons become available as soon as speech is enabled.
+- The wizard now inherits the Settings dropdown placement: no card pins a
+  popup side, the picker re-clamps after its height changes, and a page scroll
+  closes an open list instead of leaving it stranded outside the frame.
+- Finishing or skipping setup uses a companion-owned `setup done` verb, not a
+  rejected `config set` patch. It records the manifest version, so setup opens
+  on the first run and once after a plugin update — never on every shell
+  restart or reinstall of the same version.
+- The TTS sample is no longer stuck in English. Settings, the wizard and
+  `omikomorebi-ctl tts test` speak "Hello, I am Omi." from a 20-language table
+  in `voice/welcome.py`: reply language first, hearing language when replies
+  match the user, English otherwise. The ctl reply and CLI print the chosen
+  line and language. A test keeps that table in step with the language picker;
+  no config key or runtime dependency is added.
 
-Tests: 529 (516 daemon, 13 bench).
+Tests: 562 (549 daemon, 13 bench).
 
 ## 0.32.0 — 2026-11-27
 

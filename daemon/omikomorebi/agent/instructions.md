@@ -111,7 +111,7 @@ fitting mood.
 | sleep / wake | `omikomorebi-ctl set sleeping` / `omikomorebi-ctl set idle` |
 | mute or unmute | `omikomorebi-ctl mute listen\|unlisten\|voice\|unvoice\|all\|none` |
 | grow or shrink | `omikomorebi-ctl size <px>` (160–320) |
-| change the voice provider | `omikomorebi-ctl tts off\|piper` |
+| change the voice provider | `omikomorebi-ctl tts off\|piper\|kokoro\|pocket` |
 | sit at a screen point | `omikomorebi-ctl place <x> <y>` |
 | show, hide, or open the settings | `omikomorebi-ctl show\|hide\|toggle\|settings` |
 
@@ -138,15 +138,15 @@ The settings and their values (the layer names are how the user says them):
 - `motion_on` — `true` or `false`: animated transit or instant jumps
 - `size` — 160–320 px
 - `language` — a display name such as "Français"; empty matches the user
-- `tts` — `off`, `piper`
+- `tts` — `off`, `piper`, `kokoro`, `pocket`
 - `muted` — `{"listen": true|false, "voice": true|false}`
 - `start_hidden` — `true` or `false`
 - `ink` — `"theme"` or a color
 - `agent` — an id from the catalogue that `omikomorebi-ctl config` prints
 
-`agent_dir` and `onboarded` are read-only; never send them. Use `forget` only
-when the user asks for it: `omikomorebi-ctl forget` starts a fresh
-conversation.
+`agent_dir`, `onboarded` and `onboarding_version` are read-only; never send
+them. Use `forget` only when the user asks for it: `omikomorebi-ctl forget`
+starts a fresh conversation.
 
 ## Omarchy actions
 

@@ -37,11 +37,14 @@ packages. There is no `torch-cpu` or `pytorch-cpu` package on PyPI — the
 special *index* is the mechanism.
 
 Two licensing limits shape the config: the model weights are CC BY 4.0, and
-voice licenses differ by source (CC0 donations and LibriVox readings here;
-CC BY VCTK/CML-TTS and CC BY-NC Expresso/EARS exist upstream). The plugin
-offers a **pinned, license-checked subset** of the catalog. Arbitrary voice
-cloning from a path or URL is deliberately unsupported: upstream prohibits
-cloning without consent, and this plugin has no consent UI.
+voice licenses differ by source. The plugin pins **all 27 upstream voices**,
+with per-source attribution and terms in `THIRD_PARTY.md`: 24 CC0 or CC BY 4.0
+voices plus three under non-commercial terms (`cosette`, `jean`, `rafael`). The
+non-commercial voices are selectable but carry CC BY-NC / CC BY-NC-ND
+restrictions; check those terms before commercial use. Nothing is vendored —
+setup downloads the pinned files into the user's own data directory. Arbitrary
+voice cloning from a path or URL is deliberately unsupported: upstream
+prohibits cloning without consent, and this plugin has no consent UI.
 
 ## 2. The provider, as implemented
 
@@ -54,7 +57,7 @@ same contract as `kokoro.py`:
 | `venv_python()`, `worker_script()` | the shared voice venv and `…/voice/pocket_worker.py` |
 | `installed()` | venv + worker script + pinned config/model/tokenizer + chosen voice embedding |
 | `health()` | `voice doctor` / settings note: python, worker, model, voice, language, quantization, voice count, worker alive |
-| `voices()` | the pinned catalog as `[{id, text, current}]`; the configured voice always leads |
+| `voices()` | the pinned catalog as `[{id, text: "name (language)", current}]`; the configured voice always leads |
 | `synthesize(text, opts)` | one NDJSON request to the worker; returns `base.Synth`; raises on any failure |
 
 `tools/voice/tts/pocket/pocket_worker.py` reuses
@@ -76,6 +79,25 @@ plain local paths, so inference never reaches Hugging Face. The worker also
 accepts embeddings only as local `.safetensors` files; it never fetches a URL
 or clones a voice from an audio prompt.
 
+**What "pinned to English" means.** It is a model/tokenizer pin, not a voice
+count alone: the installed `english.yaml`, weights and tokenizer come from the
+upstream English checkpoint, and all 27 embeddings are the English-checkpoint
+versions. The picker always lists the whole catalog, whatever the reply or
+hearing language is: a missing embedding is marked `(not installed)` but stays
+selectable, so a setup made before a catalog expansion cannot trap the choice.
+`pocket.language` is metadata for health and the worker contract; the
+worker does not select a model from it. Setting Omi's reply language to French
+therefore changes the agent's answer but does not give Pocket a French
+tokenizer — the English model would mispronounce it. The picker shows each
+voice as `name (language)`, using upstream's source-language tag: `daan (Dutch)`,
+`estelle (French)`, `giovanni (Italian)`, `juergen (German)`,
+`lola (Spanish)` and `rafael (Portuguese)`; the rest are English. That label describes the voice, not a
+selected text language. Upstream also publishes non-English checkpoints with
+their own embeddings, but provisioning five more ~219 MB models would need a
+separate asset and worker-selection phase. Until then there is deliberately no
+"TTS text language" option here: it would be a control with no asset behind it.
+The catalog is pinned files, not arbitrary voice paths or cloning.
+
 **Sentence chunks, like Kokoro.** A warm worker makes process startup a
 non-issue, so `speak.chunk_texts` keeps its normal sentence split for Pocket;
 the daemon can play the first sentence while the rest is synthesized. Phase 8
@@ -88,9 +110,10 @@ state handling stay in `speak.py` / `server.py`, unchanged.
 `omikomorebi-wire voice pocket status|setup|verify|remove` extends the existing
 wire helper without changing the daemon's install path:
 
-1. Check free disk (the existing setup refuses under 5 GB; there is ~5.9 GB
-   free here, so the wheel, its installed footprint and the ~219 MB model are
-   possible but tight).
+1. Check free disk against what is actually missing: absent pinned files plus
+   a 256 MB copy headroom, and a 2 GB budget for CPU torch when the shared venv
+   does not exist yet. A refresh that only adds embeddings therefore runs with
+   a few hundred MB free; it no longer inherits Kokoro's flat 5 GB preflight.
 2. Install into the **same** venv with one uv call, using the CPU index as an
    extra index rather than replacing PyPI (the CPU index has torch's own
    dependencies but not Pocket's `einops`/`typer`):
@@ -112,17 +135,16 @@ wire helper without changing the daemon's install path:
 4. Download and verify size + sha256 for the pinned English weights and
    tokenizer from `kyutai/pocket-tts-without-voice-cloning` at revision
    `a7056f505a4a8ca72d8b5fb1440071d6f1a35739`: the 219,029,196-byte
-   `model.safetensors`, the 245,020-byte `tokenizer.json`, and six voice
-   embeddings (3.6–6.5 MB each). All eight pins, with their hashes and
-   destinations, live in `wire.py`'s `POCKET_ASSETS`. The catalog is
-   `marius`, `javert`, `bill_boerst`, `caro_davy`, `peter_yearsley` and
-   `stuart_bell`, mapped upstream to CC0 voice donations and LibriVox
-   (`voice-zero`) readings. `setup --from-dir DIR` copies the same files from
-   a local mirror for offline installs; the model card is gated, so accept
-   its terms and download once if a plain fetch asks for credentials.
-   `verify` re-checks every size/hash plus the generated YAML; `remove`
-   deletes only Pocket's own files and manifest keys, leaving Kokoro, wake
-   and any user-dropped voice alone.
+   `model.safetensors`, the 245,020-byte `tokenizer.json`, and 27 voice
+   embeddings (3.6–7.6 MB each). All 29 pins, with their hashes and
+   destinations, live in `wire.py`'s `POCKET_ASSETS`; the hashes come from the
+   pinned tree's LFS OIDs. The catalog covers every upstream voice, including
+   the three non-commercial ones, and `pocket_voice_label()` adds the language
+   tag. `setup --from-dir DIR` copies the same files from a local mirror for
+   offline installs; accept the model card's terms once if a plain fetch asks
+   for credentials. `verify` re-checks every size/hash plus the generated
+   YAML; `remove` deletes only Pocket's own files and manifest keys, leaving
+   Kokoro, wake and any user-dropped voice alone.
 
 No cargo, cmake, AUR install or symlinks inside the plugin root.
 
@@ -130,7 +152,7 @@ No cargo, cmake, AUR install or symlinks inside the plugin root.
 
 | Surface | Change |
 | --- | --- |
-| `config.py` | `pocket` in the closed `tts` enum and `set_provider()`; a bounded `pocket` block (`voice`, `language` = `english`, `quantize`, `keep_warm_s` 0–3600) |
+| `config.py` | `pocket` in the closed `tts` enum and `set_provider()`; a bounded `pocket` block (`voice`, `language` = `english`, `quantize`, `keep_warm_s` 0–3600) with a default voice from the pinned catalog |
 | `qml/plugins/cards/VoicePicker.qml`, `SettingsCard.qml`, `SetupCard.qml` | a third choice button, a pinned voice picker, full/int8 weight buttons, install note, wizard summary and search anchor; all driven by `pocketReady` / `pocketVoices` / `pocketNote` in the config reply |
 | `commands.py` / `bin/omikomorebi-ctl` | no new verb: `tts off\|piper\|kokoro\|pocket\|status\|test` covers it, exactly as for Kokoro |
 | `bin/omikomorebi-wire` / `wire.py` | `voice pocket …` provisioning, sandbox-testable |
@@ -152,7 +174,7 @@ To record the numbers that phase 8 leaves open, on the real desktop:
 systemctl --user set-environment OMIKOMOREBI_VOICE_BENCH=1
 systemctl --user restart omikomorebi
 bin/omikomorebi-ctl tts pocket
-bin/omikomorebi-ctl tts test          # fixed "Hello, I am Omi." sentence
+bin/omikomorebi-ctl tts test          # localized "Hello, I am Omi." line
 mise run voice:bench:read --json      # speak.ttfa + pocket.rss, and live worker RSS
 bin/omikomorebi-ctl tts off           # restore the usual quiet default
 systemctl --user unset-environment OMIKOMOREBI_VOICE_BENCH

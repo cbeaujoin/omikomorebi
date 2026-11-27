@@ -233,9 +233,11 @@ Editing the checkout does **not** change the running shell until
    and an already-present new key always wins over a mapped legacy value.
 3. Add the row in `SettingsCard.qml` (and `SetupCard.qml` for a first-run
    choice).
-4. `commands._config_set` rejects keys not in `DEFAULTS` and the two read-only
-   keys (`agent_dir`, `onboarded`); keep that gate. A key with a closed value
-   set (like `avatar`) also validates its value.
+4. `commands._config_set` rejects keys not in `DEFAULTS` and the three
+   companion-owned keys (`agent_dir`, `onboarded`, `onboarding_version`); keep
+   that gate. The wizard writes the last two only through the `setup done`
+   verb, which also records the manifest version so a restart does not reopen
+   setup. A key with a closed value set (like `avatar`) also validates its value.
 5. Add a test in `daemon/tests/test_config.py` (and `test_commands.py` if the
    value is validated).
 

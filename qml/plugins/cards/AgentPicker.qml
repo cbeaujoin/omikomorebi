@@ -73,6 +73,9 @@ Column {
               label: String(modelData.name || modelData.id)
               active: String(host.dialect.cfg("agent", "")) === String(modelData.id)
               enabled: modelData.drivable === true && modelData.installed === true
+              tip: modelData.installed !== true
+                ? "Not installed yet: Omarchy installs this agent on first use."
+                : "No headless mode: Omi cannot drive this agent from chat."
               onClicked: host.dialect.patch(host.dialect.nested("agent", String(modelData.id)))
             }
           }

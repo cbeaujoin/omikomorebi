@@ -61,23 +61,15 @@ Column {
   }
 
   SectionLabel { dialect: host.dialect; text: "Roaming"; objectName: "sec-roaming" }
-  Row {
-    spacing: 6
+  // Smart follow has no clock and no roaming choice; its full rule is already
+  // in "Where it sits" above, so this section only points back to it.
+  Text {
+    width: parent.width
+    wrapMode: Text.WordWrap
     visible: host.dialect.placementMode === "smart_follow"
-    Rectangle {
-      width: 104
-      height: host.dialect.buttonHeight
-      radius: 6
-      color: Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.22)
-      border.width: 1
-      border.color: host.dialect.accent
-      Text {
-        anchors.centerIn: parent
-        text: "cursor-steered"
-        color: host.dialect.accent
-        font.pixelSize: 11
-      }
-    }
+    color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
+    font.pixelSize: 10
+    text: "Cursor-steered — see “Where it sits” above. There is no clock."
   }
   Flow {
     visible: host.dialect.placementMode !== "smart_follow"
@@ -87,24 +79,36 @@ Column {
       label: "off"
       active: String(host.dialect.cfg("motion_profile", "normal")) === "off"
       enabled: host.dialect.placementRoams(host.dialect.placementMode)
+      tip: host.dialect.placementMode === "free_placement"
+        ? "Manual: only you move him; there is no roaming clock."
+        : "Smart follow is cursor-steered; see “Where it sits”."
       onClicked: host.dialect.patch(host.dialect.nested("motion_profile", "off"))
     }
     ChoiceBtn { dialect: host.dialect;
       label: "calm 60 s"
       active: String(host.dialect.cfg("motion_profile", "normal")) === "calm"
       enabled: host.dialect.placementRoams(host.dialect.placementMode)
+      tip: host.dialect.placementMode === "free_placement"
+        ? "Manual: only you move him; there is no roaming clock."
+        : "Smart follow is cursor-steered; see “Where it sits”."
       onClicked: host.dialect.patch(host.dialect.nested("motion_profile", "calm"))
     }
     ChoiceBtn { dialect: host.dialect;
       label: "normal 20 s"
       active: String(host.dialect.cfg("motion_profile", "normal")) === "normal"
       enabled: host.dialect.placementRoams(host.dialect.placementMode)
+      tip: host.dialect.placementMode === "free_placement"
+        ? "Manual: only you move him; there is no roaming clock."
+        : "Smart follow is cursor-steered; see “Where it sits”."
       onClicked: host.dialect.patch(host.dialect.nested("motion_profile", "normal"))
     }
     ChoiceBtn { dialect: host.dialect;
       label: "energetic 8 s"
       active: String(host.dialect.cfg("motion_profile", "normal")) === "energetic"
       enabled: host.dialect.placementRoams(host.dialect.placementMode)
+      tip: host.dialect.placementMode === "free_placement"
+        ? "Manual: only you move him; there is no roaming clock."
+        : "Smart follow is cursor-steered; see “Where it sits”."
       onClicked: host.dialect.patch(host.dialect.nested("motion_profile", "energetic"))
     }
   }
@@ -123,29 +127,35 @@ Column {
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
     font.pixelSize: 10
     text: host.dialect.placementMode === "smart_follow"
-      ? "Cursor-steered: the pointer moves it inside the active window; there is no clock."
+      ? "Cursor-steered — see “Where it sits” above. There is no clock."
       : "Manual: only you move him; there is no second spot."
   }
 
-  SectionLabel { dialect: host.dialect; text: "Follow window switches"; objectName: "sec-follow" }
+  // Screen-based and manual placements never react to a window switch; the
+  // whole block disappears instead of showing a dead pair of buttons.
+  SectionLabel { dialect: host.dialect;
+    text: "Follow window switches"
+    objectName: "sec-follow"
+    visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
+  }
   Row {
     spacing: 6
+    visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
     ChoiceBtn { dialect: host.dialect;
       label: "on"
       active: host.dialect.cfg("follow_active", true) === true
-      enabled: host.dialect.placementFollowsWindows(host.dialect.placementMode)
       onClicked: host.dialect.patch(host.dialect.nested("follow_active", true))
     }
     ChoiceBtn { dialect: host.dialect;
       label: "off"
       active: host.dialect.cfg("follow_active", true) === false
-      enabled: host.dialect.placementFollowsWindows(host.dialect.placementMode)
       onClicked: host.dialect.patch(host.dialect.nested("follow_active", false))
     }
   }
   Text {
     width: parent.width
     wrapMode: Text.WordWrap
+    visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
     font.pixelSize: 10
     text: host.dialect.followHelp

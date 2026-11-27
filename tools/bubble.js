@@ -28,6 +28,13 @@ function checkBubble(fail) {
     cases++;
     if (got !== want) fail(`bubble: ${name}: expected ${want}, got ${got}`);
   };
+  const overlaps = (a, b) =>
+    a.x < b.x + b.w && a.x + a.w > b.x
+    && a.y < b.y + b.h && a.y + a.h > b.y;
+  const clearOf = (name, got, box) => {
+    cases++;
+    if (overlaps(got, box)) fail(`bubble: ${name}: covered by an open card`);
+  };
 
   // Default: above, centered.
   eq("a centered character puts it on top", place(OMI).side, "top");
@@ -50,6 +57,18 @@ function checkBubble(fail) {
   cases++;
   if (nearTop.y < OPTS.topEdge) fail(`bubble: top overlaps the bar: y=${nearTop.y}`);
 
+  // An open card is a sibling overlay window: the bubble must pick a clear
+  // side rather than hide behind it (or rely on a z across windows).
+  const topCard = { x: 780, y: 280, w: 300, h: 140 }
+  const pastTopCard = place(OMI, null, { ...OPTS, avoid: [topCard] })
+  eq("a card over the top moves the bubble below", pastTopCard.side, "bottom")
+  clearOf("the top card", pastTopCard, topCard)
+
+  const rightCard = { x: 1050, y: 60, w: 380, h: 500 }
+  const pastRightCard = place(tight, null, { ...OPTS, avoid: [rightCard] })
+  eq("a card on the right moves a side bubble left", pastRightCard.side, "left")
+  clearOf("the right card", pastRightCard, rightCard)
+
   // Everything tight: still on screen.
   const huge = { ...OMI, y: 60, h: 980 }
   const fallback = Bubble.place(huge, SCREEN, { w: 900, h: 900 }, OPTS)
@@ -58,6 +77,13 @@ function checkBubble(fail) {
       || fallback.x + fallback.w > SCREEN.w
       || fallback.y + fallback.h > SCREEN.h)
     fail("bubble: the fallback leaves the screen")
+
+  // Even the clamped fallback prefers a side a card does not cover.
+  const fallbackCard = { x: 1020, y: 100, w: 900, h: 900 }
+  const fallbackClear = Bubble.place(huge, SCREEN, { w: 900, h: 900 },
+    { ...OPTS, avoid: [fallbackCard] })
+  eq("fallback skips a covered side", fallbackClear.side, "left")
+  clearOf("the fallback card", fallbackClear, fallbackCard)
 
   return cases;
 }

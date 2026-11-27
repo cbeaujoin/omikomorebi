@@ -21,8 +21,10 @@ card. Two facts decide how Omikomorebi uses it:
   language with a per-call config: `voxtype -c <file>` *replaces* the user's
   config (built-in defaults fill the gaps), so copying it first keeps the
   model and threads — and lets the companion swap an English-only model for
-  its multilingual sibling, which the flag alone would not do. See
-  Transcription below.
+  its multilingual sibling, which the flag alone would not do. The key is
+  `<active engine>.language`, not a hardcoded `[whisper]`: voxtype 1.2 also
+  exposes `voxtype config schema --json`, which the settings card reads for
+  the engine's choices and open-ended values. See Transcription below.
 
 So: **the companion captures its own microphone and calls `voxtype transcribe`
 on the capture** (`daemon/ear.py`). Reuse without a second model, and no fork
@@ -72,15 +74,16 @@ whisper `base` spike only when a phrase is actually detected.
 1. **voxtype** — `voxtype transcribe <wav>`. When the user set a language
    (`listen.language`, from the wizard or Settings), the companion builds a
    *per-call* config: a copy of the user's `~/.config/voxtype/config.toml`
-   with the `[whisper]` `language` line forced (a minimal `[whisper]
-   language = "…"` file when the user has no config), passed with
-   `voxtype -c <file> transcribe <wav>`, and unlinked afterwards. Copying is
-   essential: `-c` replaces the user's config, so a bare `language = "fr"`
-   file would silently downgrade their model to the built-in default. The
-   user's model, threads, and push-to-talk setup are never touched — and
-   because it is per call, nothing needs a daemon restart. Its log lines mix
-   into stdout, so the transcriber keeps the last plain line and drops status
-   lines.
+   with the `language` line in the active engine's section forced —
+   `[whisper]` by default, `[sensevoice]`, `[cohere]`, `[gguf]` or `[openvino]`
+   when that is the engine — and the matching minimal section when the user
+   has no config. It is passed with `voxtype -c <file> transcribe <wav>` and
+   unlinked afterwards. Copying is essential: `-c` replaces the user's
+   config, so a bare `language = "fr"` file would silently downgrade their
+   model to the built-in default. The user's model, threads, and push-to-talk
+   setup are never touched — and because it is per call, nothing needs a
+   daemon restart. Its log lines mix into stdout, so the transcriber keeps the
+   last plain line and drops status lines.
 2. **system whisper** — the `whisper` or `whisper-cli` binary, `--model base`
    (plus `--language <code>` when set).
 3. **a whisper API** — a `WHISPER_API_BASE` (+ `WHISPER_API_KEY`)
@@ -93,14 +96,15 @@ clear `RuntimeError` — the caller reports it, it is not swallowed.
 
 ## What stays out of our scope
 
-- Any STT model choice, language bias, or hotword config. Those are voxtype's
-  settings; `voxtype-ctl` owns them. The only thing we pin is the `language`
-  the user picked for Omi, and only for the duration of our own `transcribe`
-  call (the per-call `-c` file above) — we never write the user's config. The
-  per-call copy may point at the multilingual sibling of an installed `.en`
-  model (see Transcription), but the user's own model is untouched. The
-  settings card's voxtype button just launches the machine's own voxtype
-  config app.
+- Any STT model choice, engine choice, or hotword config. Those are voxtype's
+  settings; its own config app owns them. The only thing we pin is the
+  `language` the user picked for Omi, written to whichever `<engine>.language`
+  key voxtype reports as active and only for the duration of our own
+  `transcribe` call (the per-call `-c` file above) — we never write the user's
+  config. The per-call copy may point at the multilingual sibling of an
+  installed `.en` whisper model (see Transcription), but the user's own model
+  is untouched. The settings card's voxtype button just launches the machine's
+  own voxtype config app.
 - **Push to talk** is Omi's own key or mouse button (F8 by default, captured in Settings), not
   voxtype's: the plugin installs a runtime Hyprland press/release binding,
   records through `ear.py`, and sends the phrase as a chat turn. voxtype's own dictation keys and config

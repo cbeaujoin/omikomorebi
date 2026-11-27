@@ -151,11 +151,34 @@ def _voxtype_model_line(lines: list[str]) -> str:
     return ""
 
 
+def _voxtype_engine(lines: list[str]) -> str:
+    """The active engine from the user's top-level config (`whisper` default).
+
+    voxtype's schema reads the same file; parsing it here keeps a transcription
+    from spending another process just to learn which section owns `language`.
+    """
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("["):
+            break  # engine is a top-level key, before the first section
+        match = re.match(
+            r"^engine\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([A-Za-z0-9_-]+))", line
+        )
+        if match:
+            value = next((group for group in match.groups() if group), "")
+            if value:
+                return value
+    return "whisper"
+
+
 def voxtype_model() -> dict:
     """What voxtype is configured with, for the settings card.
 
     `english_only` is the fact the language picker needs: a `.en` whisper model
-    cannot transcribe another language at all, whatever `language` says.
+    cannot transcribe another language at all, whatever `language` says. It is
+    only relevant while whisper is the active engine.
     """
     try:
         with open(_voxtype_config_path(), "r", encoding="utf-8") as user:
@@ -164,7 +187,70 @@ def voxtype_model() -> dict:
         return {"model": "", "english_only": False}
     model = _voxtype_model_line(lines)
     name = model.rsplit("/", 1)[-1]
-    return {"model": model, "english_only": name.endswith(".en") or name.endswith(".en.bin")}
+    english = name.endswith(".en") or name.endswith(".en.bin")
+    return {
+        "model": model,
+        "english_only": english and _voxtype_engine(lines) == "whisper",
+    }
+
+
+def voxtype_language() -> dict:
+    """The active engine's language key, as voxtype itself describes it.
+
+    voxtype 1.2 exposes `config schema --json` for exactly this: it names the
+    active engine, the `<engine>.language` key, its choices and whether the
+    value is open-ended. The settings picker consumes that instead of assuming
+    every engine has a `[whisper]` section. A missing/broken schema still gives
+    the card a whisper-shaped fallback, so Settings never fails to open.
+    """
+    result = {
+        "installed": available(),
+        "engine": "whisper",
+        "key": "whisper.language",
+        "section": "whisper",
+        "value": "",
+        "choices": [],
+        "open": False,
+        "available": False,
+        "label": "Language",
+    }
+    if not result["installed"]:
+        return result
+    try:
+        reply = subprocess.run(
+            ["voxtype", "config", "schema", "--json"],
+            capture_output=True, text=True, timeout=10,
+        )
+        schema = json.loads(reply.stdout)
+        if not isinstance(schema, dict):
+            return result
+        engine = str(schema.get("engine") or "whisper").strip() or "whisper"
+        key = engine + ".language"
+        info = {}
+        keys = schema.get("keys")
+        if isinstance(keys, list):
+            for row in keys:
+                if isinstance(row, dict) and str(row.get("key") or "") == key:
+                    info = row
+                    break
+        choices = info.get("choices")
+        result.update({
+            "installed": True,
+            "engine": engine,
+            "key": key,
+            "section": engine,
+            "value": str(info.get("value") or info.get("file_value") or ""),
+            "choices": (
+                [str(item).strip() for item in choices if str(item).strip()]
+                if isinstance(choices, list) else []
+            ),
+            "open": info.get("open") is True,
+            "available": bool(info),
+            "label": str(info.get("label") or "Language"),
+        })
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return result
 
 
 _MULTILINGUAL_WARNED = False
@@ -221,8 +307,8 @@ def _multilingual_model(model: str, language: str) -> str:
 
 
 def _voxtype_config(language: str) -> str:
-    """The per-call voxtype config: the user's config with the [whisper]
-    language forced to the one the user picked. `voxtype -c` replaces the
+    """The per-call voxtype config: the user's config with the active engine's
+    `language` forced to the one the user picked. `voxtype -c` replaces the
     user's config instead of layering on it, so it is copied first to keep
     their model and threads. Returns a temp path the caller must unlink.
     """
@@ -231,9 +317,11 @@ def _voxtype_config(language: str) -> str:
             lines = user.read().splitlines()
     except OSError:
         lines = []
+    engine = _voxtype_engine(lines)
+    section = "[%s]" % engine
 
-    def is_whisper(line: str) -> bool:
-        return line.strip().lower() == "[whisper]"
+    def is_engine(line: str) -> bool:
+        return line.strip().lower() == section.lower()
 
     def is_language(line: str) -> bool:
         return re.match(r"^\s*language\s*=", line) is not None
@@ -241,40 +329,43 @@ def _voxtype_config(language: str) -> str:
     def is_model(line: str) -> bool:
         return re.match(r"^\s*model\s*=", line) is not None
 
-    # An English-only `.en` model ignores `language`: use the multilingual
-    # sibling when it is there (see _multilingual_model).
-    model = _multilingual_model(_voxtype_model_line(lines), language)
-    rewrite_model = model != _voxtype_model_line(lines)
+    # Only whisper has an English-only `.en` model whose multilingual sibling
+    # can be swapped for this one call (see _multilingual_model).
+    model = (
+        _multilingual_model(_voxtype_model_line(lines), language)
+        if engine == "whisper" else ""
+    )
+    rewrite_model = bool(model) and model != _voxtype_model_line(lines)
 
     out = []
-    in_whisper = False
+    in_engine = False
     replaced = False
     model_replaced = False
     for line in lines:
         if line.strip().startswith("["):
-            in_whisper = is_whisper(line)
-        elif in_whisper and is_language(line) and not replaced:
+            in_engine = is_engine(line)
+        elif in_engine and is_language(line) and not replaced:
             out.append('language = "%s"' % language)
             replaced = True
             continue
-        elif in_whisper and rewrite_model and is_model(line) and not model_replaced:
+        elif in_engine and rewrite_model and is_model(line) and not model_replaced:
             out.append('model = "%s"' % model)
             model_replaced = True
             continue
         out.append(line)
     if not replaced:
-        # No language line in a [whisper] section: insert one right after the
+        # No language line in the active section: insert one right after its
         # header, or append a minimal section when the user has no config.
         inserted = False
         for index, line in enumerate(out):
-            if is_whisper(line):
+            if is_engine(line):
                 out.insert(index + 1, 'language = "%s"' % language)
                 inserted = True
                 break
         if not inserted:
             if out:
                 out.append("")
-            out += ["[whisper]", 'language = "%s"' % language]
+            out += [section, 'language = "%s"' % language]
 
     fd, override = tempfile.mkstemp(prefix="voxtype-omikomorebi-", suffix=".toml")
     with os.fdopen(fd, "w", encoding="utf-8") as handle:

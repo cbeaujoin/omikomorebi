@@ -262,6 +262,33 @@ def test_voice_remove_only_touches_its_own_files(sandbox):
     assert stranger.is_file()
 
 
+def test_pocket_catalog_covers_every_upstream_voice():
+    names = set(wire.POCKET_VOICES)
+    assert len(wire.POCKET_VOICES) == 27
+    assert {
+        "alba",
+        "cosette",
+        "daan",
+        "estelle",
+        "giovanni",
+        "jean",
+        "juergen",
+        "lola",
+        "rafael",
+    } <= names
+    # Each catalog id has a pinned asset hash and destination.
+    assert set(wire.POCKET_ASSETS) == {"model", "tokenizer"} | names
+
+
+def test_pocket_voice_labels_carry_the_upstream_language():
+    assert wire.pocket_voice_label("marius") == "marius (English)"
+    assert wire.pocket_voice_label("giovanni") == "giovanni (Italian)"
+    assert wire.pocket_voice_label("estelle") == "estelle (French)"
+    assert wire.pocket_voice_label("daan") == "daan (Dutch)"
+    assert wire.pocket_voice_label("rafael") == "rafael (Portuguese)"
+    assert wire.pocket_voice_label("cosette") == "cosette (English)"
+
+
 def _tiny_pocket_assets(sandbox, monkeypatch):
     """Replace the real ~225 MB pins with three tiny, hash-checked files."""
     source = sandbox / "pocket-download"
@@ -310,6 +337,25 @@ def test_pocket_status_on_a_fresh_machine(sandbox):
     assert info["modelSize"] == 0
     assert info["worker"] is False
     assert info["voices"] == []
+
+
+def test_pocket_space_preflight_counts_only_missing_files(sandbox, monkeypatch):
+    _tiny_pocket_assets(sandbox, monkeypatch)
+    root = wire.voice_root()
+    (root / "venv" / "bin").mkdir(parents=True)
+    python = root / "venv" / "bin" / "python"
+    python.write_text("")
+    # An existing venv needs only the copy headroom and absent tiny pins.
+    assert wire._pocket_space_needed(python) < 1 << 30
+    pocket = wire._pocket_dir()
+    for _label, (_name, size, _digest, relative) in wire.POCKET_ASSETS.items():
+        dest = pocket / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"x" * size)
+    assert wire._pocket_space_needed(python) == 256 * (1 << 20)
+    # A machine without the venv also budgets for CPU torch.
+    python.unlink()
+    assert wire._pocket_space_needed(python) >= 2 * (1 << 30)
 
 
 def test_pocket_setup_refuses_without_uv(sandbox, capsys):

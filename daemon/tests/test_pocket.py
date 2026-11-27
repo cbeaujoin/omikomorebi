@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from omikomorebi import config
+from omikomorebi import config, wire
 from omikomorebi.voice import paths
 from omikomorebi.voice.providers import pocket
 from omikomorebi.voice.providers.worker import Worker, WorkerError
@@ -165,11 +165,27 @@ def test_shutdown_is_idempotent(sandbox):
 
 def test_voices_come_from_the_pinned_catalog(sandbox):
     install_fake()
-    write_manifest(["marius", "javert"])
+    # A stale setup manifest must not hide catalog entries added afterwards.
+    write_manifest(["marius"])
     config.update({"pocket": {"voice": "javert"}})
     rows = pocket.voices()
-    assert [row["id"] for row in rows] == ["javert", "marius"]
-    assert [row["current"] for row in rows] == [True, False]
+    assert [row["id"] for row in rows] == ["javert"] + [
+        name for name in wire.POCKET_VOICES if name != "javert"
+    ]
+    assert [row["current"] for row in rows] == [True] + [False] * (len(rows) - 1)
+    assert rows[0]["text"] == "javert (English)"
+    assert [row["text"] for row in rows if row["id"] == "estelle"] == ["estelle (French)"]
+    # Only the two embeddings install_fake() wrote are marked available.
+    assert {row["id"] for row in rows if row["available"]} == {"marius", "javert"}
+
+
+def test_full_catalog_is_selectable_regardless_of_language(sandbox):
+    install_fake()
+    write_manifest(["marius"])
+    config.update({"pocket": {"voice": "marius"}, "language": "Français"})
+    ids = [row["id"] for row in pocket.voices()]
+    assert set(ids) == set(wire.POCKET_VOICES)
+    assert {"cosette", "jean", "rafael", "estelle", "giovanni"} <= set(ids)
 
 
 def test_health_reports_what_is_missing(sandbox):

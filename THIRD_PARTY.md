@@ -118,14 +118,24 @@ wake engine's built-in models are checked the same way.
   `pocket-tts-without-voice-cloning` English weights are
   [CC BY 4.0](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning)
   and prohibit voice impersonation or cloning without explicit lawful consent.
-  The plugin installs CPU-only torch from PyTorch's index and offers only six
-  pinned embeddings, never an arbitrary audio prompt or URL:
-  `marius` and `javert` come from the Unmute voice donations (CC0), while
-  `bill_boerst`, `caro_davy`, `peter_yearsley` and `stuart_bell` come from
-  Voice-Zero's LibriVox readings ([kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices),
-  CC0). Other sources in that repository are VCTK and Alba MacKenna (CC BY 4.0)
-  or Expresso and EARS (CC BY-NC 4.0); they are deliberately not shipped.
-  No package, model, tokenizer or voice file is vendored here.
+  The plugin installs CPU-only torch from PyTorch's index and offers all 27
+  pinned upstream embeddings, never an arbitrary audio prompt or URL. CC0 sources are the Unmute
+  voice donations (`marius`, `javert`), Voice-Zero's LibriVox readings
+  (`bill_boerst`, `caro_davy`, `peter_yearsley`, `stuart_bell`), Mozilla Common
+  Voice (`giovanni`, `lola`), Unmute's own recording (`estelle`) and the
+  maintainer-confirmed CC0 clip behind `juergen`
+  ([kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices)). CC BY 4.0
+  sources are Voice Cloning Toolkit / VCTK
+  (https://datashare.ed.ac.uk/handle/10283/3443: `anna`, `azelma`, `charles`,
+  `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`,
+  `vera`), `alba` (voice-acted by Alba MacKenna) and `daan` (CML-TTS,
+  [OpenSLR 146](https://www.openslr.org/146/), CEIA/UFG). Three voices carry
+  **non-commercial terms**: `cosette` (Expresso, CC BY-NC 4.0), `jean` (EARS,
+  CC BY-NC 4.0) and `rafael` (a TEDx talk, CC BY-NC-ND 4.0). They are pinned
+  and downloadable like the rest, but are not licensed for commercial use, and
+  `rafael` forbids derivatives; check those terms before using them in that
+  context. No package, model, tokenizer or voice file is vendored here: setup
+  downloads the pinned files into the user's own data directory.
 - **[agent-voice](https://github.com/duaneoca/agent-voice)** by duaneoca
   (MIT) — **inspiration, no code**. Its careful handling of mic consent,
   per-agent permissions, measured wake-word thresholds and the split between

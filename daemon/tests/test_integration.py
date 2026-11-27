@@ -151,6 +151,30 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     conn.close()
 
 
+def test_setup_done_persists_onboarding_over_the_socket(daemon):
+    conn, stream = open_client(hello=True)
+    read_lines(stream, len(HELLO_LINES))
+    conn.sendall(b'{"cmd": "setup done"}\n')
+    # Same live push as any other config write, then the JSON reply.
+    assert stream.readline().strip() == "size 240"
+    assert read_lines(stream, 8) == [
+        "ink #9ece6a",
+        "avatar omi",
+        "mute listen 0",
+        "mute voice 0",
+        "motion calm",
+        "motionon 1",
+        "always 0",
+        "musicmode party",
+    ]
+    reply = json.loads(stream.readline())
+    assert reply["ok"] is True
+    assert reply["config"]["onboarded"] is True
+    assert reply["config"]["onboarding_version"] == config.ONBOARDING_VERSION
+    assert config.config()["onboarded"] is True
+    conn.close()
+
+
 def test_config_set_avatar_pushes_the_live_avatar(daemon):
     conn, stream = open_client(hello=True)
     read_lines(stream, len(HELLO_LINES))

@@ -149,7 +149,7 @@ the stored style is kept for the next character.
 | If you want… | You need… | Where it comes from |
 | --- | --- | --- |
 | Chat and voice turns | An agent Omarchy can drive | Omarchy's default agent, adopted on first use; an OpenAI-compatible endpoint can be configured instead |
-| Dictation and listen | [voxtype](https://voxtype.io) | Omarchy's STT plugin; **Settings → Language & Voice** offers the installer |
+| Dictation and listen | [voxtype](https://voxtype.io) | Omarchy's STT plugin; **Settings → Voice → Hearing (voxtype)** offers the installer |
 | Spoken replies | piper, Kokoro-ONNX or Pocket TTS | `omarchy install app 'Piper TTS' piper-tts`, `omikomorebi-wire voice setup`, or `omikomorebi-wire voice pocket setup` |
 | Hands-free wake word | A wake worker and model | **Settings → Voice → Hands-free listening**; `omikomorebi-ctl wake on` / `wake test`. [openWakeWord](docs/voice/wake/wakeword-ghostmi-metrics.md) and [LiveKit-WakeWord v2](docs/voice/wake/wakeword-livekit.md), one at a time because they share the mic |
 | Push to talk | No extra package | A runtime Hyprland key, F8 by default; nothing is written into `~/.config/hypr` and voxtype's own keys stay untouched |
@@ -163,7 +163,8 @@ Provenance and licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 A fresh install has no settings file yet: the daemon writes the defaults with
 `onboarded: false`, and the overlay opens a five-page setup card the first time
-Omi appears.
+Omi appears. The wizard uses the same controls as Settings, including the
+dropdown that picks the side with room instead of hanging off the card.
 
 The wizard is a conversation, one question per page, and every choice applies
 to the live pet as you pick it:
@@ -172,19 +173,20 @@ to the live pet as you pick it:
    and the transit style (the styles Omi's design forbids stay disabled).
 2. **Movement** — where it sits, whether window switches follow, and roaming.
 3. **Behavior** — idle mood, the sleep timer, and visible or hidden at startup.
-4. **Language & Voice** — reply and hearing languages, piper, Kokoro or Pocket,
-   the hands-free mode, and the Omarchy installers for voxtype and piper.
-   Kokoro, Pocket and the wake models keep their `omikomorebi-wire` guidance
-   (`voice setup`, `voice pocket setup`) because Omarchy has no installer for
-   them yet.
-5. **Agent** — Omarchy's default or a specific agent, ask-before-acting (on by
-   default), and the optional skills.
+4. **Voice** — the hearing language, piper, Kokoro or Pocket, the hands-free
+   mode, and the Omarchy installers for voxtype and piper. Kokoro, Pocket and
+   the wake models keep their `omikomorebi-wire` guidance (`voice setup`,
+   `voice pocket setup`) because Omarchy has no installer for them yet.
+5. **Agent** — Omarchy's default or a specific agent, the reply language,
+   ask-before-acting (on by default), and the optional skills.
 
 **Finish** opens the chat with the character's first session. **skip setup** marks the
-wizard done; **Esc** closes it without marking it, so it returns next start.
-Everything stays in Settings. An existing settings file counts as onboarded;
-to preview the wizard again, set `"onboarded": false` in
-`~/.config/omikomorebi/config.json` and restart the shell.
+wizard done for this plugin version; **Esc** closes it without marking it, so
+it returns next start. Everything stays in Settings. A restart of the same
+version never reopens setup — finishing records the manifest version beside
+`onboarded`. A real plugin update offers the wizard once more, because the
+questions may have changed. To preview it again on the current version, set
+`"onboarded": false` in `~/.config/omikomorebi/config.json` and restart the shell.
 
 > **Screenshot coming soon.** The setup card will go here.
 
@@ -365,9 +367,9 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — what voxtype transcribes, not what Omi answers in; a non-English language needs a multilingual whisper model, since voxtype's `base.en` default is English-only); **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key — captured by pressing it, or a mouse button, just below the mode — and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro/pocket, a play/stop button for the sample, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; **Pocket** voice, full/int8 weights and install note; whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — written to voxtype's active engine key for our capture only; the choices come from voxtype's own schema, and an English-only whisper model still needs a multilingual sibling for other languages); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key — captured by pressing it, or a mouse button, just below the mode — and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro/pocket, a play/stop button that speaks a localized welcome line — reply language, then hearing language, else English — and a picker of the voices found on the machine, hidden while Voice is off and greyed when the engine is not installed); **Kokoro** voice and speed; **Pocket** voice, full/int8 weights and install note (all 27 pinned voices shown as `name (language)`; three carry non-commercial terms); whether agent replies are spoken or bubble-only (speech can be enabled before a provider is chosen). |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
-| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), **draw controls** (native A2UI surfaces under an answer, or text only), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
+| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn; it does not switch TTS engines), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), **draw controls** (native A2UI surfaces under an answer, or text only), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character, and a play/stop control replays or stops it (stop returns the current face). |
 | **About** | The version, the author credit, and the character/kit note. |
 
@@ -485,7 +487,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (160–320, clamped). |
-| `tts off\|piper\|kokoro\|pocket\|status\|test` | Voice provider. |
+| `tts off\|piper\|kokoro\|pocket\|status\|test` | Voice provider; `test` speaks the localized welcome line from `voice/welcome.py`. |
 | `voice doctor` | Every engine's health: binary/worker, assets, voices, device. |
 | `wake on\|off\|status\|test` | The hands-free ear: arm it, release the mic, read its state, or log live scores for 30 s. |
 | `cancel` | Stops the current turn and speech. |
@@ -707,8 +709,8 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | Module | Behaviour |
 | --- | --- |
 | `server.py` | The `Daemon`: owns the unix socket (`$XDG_RUNTIME_DIR/omikomorebi.sock`) and its clients, replays the full state to an avatar on `hello` (including `avatar`), and holds the shared state. `ask` sends the turn into the character's agent session and delivers the reply as the bubble (`_speak` runs voice-out on its own thread); `listen` runs the ears and then `ask`. |
-| `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
-| `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` gates the first-run wizard. The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
+| `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `setup done`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
+| `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` plus `onboarding_version` gate the first-run wizard (written only by `setup done`, so a restart of the same version stays quiet and a plugin update offers setup once). The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
 | `avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
 | `loops.py` | The five background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, no phrase is in flight, no ear-blocking panel is open (settings, setup, the menu — the chat does not count), and the wake ear is not armed (one capture loop, one microphone). `ptt_loop`: reapplies the runtime push-to-talk key every 30 s, so a compositor reload that dropped it heals. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
 | `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
@@ -717,7 +719,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `agent/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
 | `agent/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. It also carries an answer's optional `ui` block (A2UI) through to the panel, size-capped, and only while `chat.a2ui` is on. |
 | `agent/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
-| `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
+| `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` with a per-call config that writes the language to voxtype's active engine key (`config schema --json` supplies the picker's choices), then falls back to `whisper`/`whisper-cli` and a `WHISPER_API_BASE` endpoint. |
 | `voice/ptt.py` | Push to talk: the held-key capture state machine. `start()` takes the shared busy slot and records; `stop()` (the key's release) transcribes and asks. It refuses while the wake ear is armed, another turn holds the slot, or Omi is thinking/speaking, and the chat's cancel drops the phrase. It also owns the key's lifecycle: `tick()` installs/removes it and `shutdown()` takes it back. |
 | `voice/speak.py` | Voice-out facade: the provider seam (`provider()`, `chunk_texts()`, `synthesize()`), the shared `envelope()` mouth curve and `play()` sink. Everything raises on failure; the caller skips. |
 | `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe), `kokoro.py` and `pocket.py` (worker clients, assets, keep-warm), `worker.py` (the NDJSON child-process client the worker engines share) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
@@ -768,7 +770,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │           ├── A2uiNode.qml        # one resolved component (recursive)
 │           ├── A2uiEngine.js       # A2UI protocol/binding adapter (singleton)
 │           ├── SettingsCard.qml    # the section menu + Look/Movement/Behavior/Voice/Media/Agent/Animations/About
-│           ├── SetupCard.qml       # the six-page first-run wizard
+│           ├── SetupCard.qml       # the five-page first-run wizard
 │           └── ColorPicker.qml     # the ink picker
 ├── daemon/                         # the Python bridge daemon (separate process)
 │   ├── run.py                      # entry: from omikomorebi.server import Daemon
@@ -795,6 +797,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
 │       │   ├── ptt.py              # the held-key capture: start/stop, key lifecycle
 │       │   ├── speak.py            # the provider seam, chunker, envelope, playback
+│       │   ├── welcome.py          # localized welcome lines for the TTS sample
 │       │   ├── paths.py            # the voice data dir (models, venv, wakewords)
 │       │   ├── wake.py             # the wake ear: arm/pause/backoff + events
 │       │   ├── providers/          # one module per TTS engine
@@ -993,8 +996,9 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
   working install and a voice file, Kokoro and Pocket need
   `omikomorebi-wire voice setup` / `voice pocket setup`. **Settings → Voice**
   lists the `.onnx` voices in `~/.local/share/piper/voices` and the pinned
-  Pocket catalog, says so when an engine is not installed, and greys the
-  picker while Voice is off.
+  Pocket catalog, says so when an engine is not installed, and hides those
+  voice rows while Voice is off. “Speak replies” can be turned on first; then
+  the off/piper/kokoro/pocket buttons all become available.
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
 - **Listening does nothing** — voxtype must be installed and working; the

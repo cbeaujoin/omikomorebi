@@ -61,6 +61,9 @@ Column {
                          && skillRow.modelData.installed === true
                          && skillRow.modelData.linked !== true
                 enabled: !host.dialect.skillsBusy
+                tip: host.dialect.skillsBusy
+                  ? "A skill install or link change is in progress; wait for it to finish."
+                  : ""
                 onClicked: host.dialect.skillsLinkRequested(String(skillRow.modelData.id))
               }
               ChoiceBtn { dialect: host.dialect; 
@@ -68,6 +71,9 @@ Column {
                 visible: skillRow.modelData.managed === true
                          && skillRow.modelData.linked === true
                 enabled: !host.dialect.skillsBusy
+                tip: host.dialect.skillsBusy
+                  ? "A skill install or link change is in progress; wait for it to finish."
+                  : ""
                 onClicked: host.dialect.skillsUnlinkRequested(String(skillRow.modelData.id))
               }
               ChoiceBtn { dialect: host.dialect; 
@@ -75,6 +81,9 @@ Column {
                 visible: String(skillRow.modelData.id) === "mocchi"
                          && skillRow.modelData.installed !== true
                 enabled: !host.dialect.skillsBusy
+                tip: host.dialect.skillsBusy
+                  ? "A skill install or link change is in progress; wait for it to finish."
+                  : ""
                 onClicked: {
                   host.dialect.skillsBusy = true
                   host.dialect.skillsInstallRequested()

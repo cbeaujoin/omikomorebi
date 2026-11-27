@@ -4,6 +4,14 @@
 owned by the daemon. The settings card is a pure view that emits patches over
 the socket, and ctl speaks the same dialect — everything lands in `update()`.
 
+Voice has one invariant: a stored `reply.speak: false` means `tts: off`, and
+choosing a provider turns speaking back on. `reply.speak: true` with `tts: off`
+is a valid ready-but-silent state.
+
+Onboarding is companion-owned: `onboarded` is only written by the `setup done`
+verb together with the plugin version that the wizard was built for. A new
+plugin version offers the wizard once; an ordinary restart never does.
+
 The display settings are `position_mode` (where the character can sit),
 `follow_active` (whether window switches re-anchor the window placements),
 `motion_profile` (whether and how often it roams), `motion_style` (the visual
@@ -22,6 +30,9 @@ from . import avatars
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
 
+# The closed provider enum; anything else is silence.
+TTS_PROVIDERS = ("off", "piper", "kokoro", "pocket")
+
 # The old position names, mapped to the six position modes.
 POSITION_ALIASES = {
     "auto": "smart_follow",
@@ -39,6 +50,24 @@ PROFILE_SECONDS = {"calm": 60.0, "normal": 20.0, "energetic": 8.0}
 SIZE_MIN = 160
 SIZE_MAX = 320
 SIZE_STEP = 40
+
+# The wizard is tied to the installed plugin version, not to a Boolean that a
+# config patch can accidentally leave false forever. Bumping the manifest
+# version therefore offers the setup card once after a real plugin update;
+# reinstalling the same version does not.
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+
+
+def plugin_version() -> str:
+    """The manifest version, or "" when the manifest cannot be read."""
+    try:
+        manifest = json.loads((PLUGIN_ROOT / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    return str(manifest.get("version") or "")
+
+
+ONBOARDING_VERSION = plugin_version()
 
 
 def normalize_size(value, fallback: int = 240) -> int:
@@ -75,9 +104,11 @@ DEFAULTS = {
     # Omi's reply language (a display name, e.g. "Français"); empty means
     # "match the user". The first-run wizard sets it with the STT language.
     "language": "",
-    # False until the first-run wizard is finished or skipped. A settings
-    # file written before the wizard existed counts as onboarded.
+    # False until the first-run wizard is finished or skipped. Both this flag
+    # and the version are owned by the `setup done` verb, never by a config
+    # patch; the effective value is `onboarded_at_version()` below.
     "onboarded": False,
+    "onboarding_version": "",  # manifest version that completed setup
     "start_hidden": False,  # show Omi when the shell starts; true = hide
     # `ptt` is the fourth hands-free mode: hold F8, record through Omi's ear,
     # release to ask. It shares the microphone with `always` and `wakeword`,
@@ -142,9 +173,10 @@ DEFAULTS = {
     },
     # Pocket TTS (docs/voice/tts/tts-pocket.md): a worker in the same venv as
     # Kokoro, with pinned local weights/tokenizer/embeddings. CC BY model and
-    # per-voice licenses; only the license-checked catalog may be selected.
+    # per-voice licenses; the picker offers the whole pinned catalog.
     "pocket": {
         "voice": "marius",  # pinned CC0 embedding from kyutai/tts-voices
+        # Describes the pinned English assets, not a selectable TTS language.
         "language": "english",
         "quantize": False,  # int8 weights: smaller RSS, slightly slower
         "keep_warm_s": 120,  # 0 = unload just after the line
@@ -173,6 +205,35 @@ DEFAULTS = {
         "echo_guard": "always",
     },
 }
+
+
+def _couple_voice(settings: dict, *, provider_wins: bool = False) -> None:
+    """Keep the two voice settings coherent, in place.
+
+    A load or a normal merge lets `reply.speak: false` silence the provider; an
+    explicit provider pick turns speaking back on. `tts: off` never touches
+    `reply.speak`, so "ready but silent" survives every path.
+    """
+    if settings.get("tts", "off") == "off":
+        return
+    reply = settings.get("reply")
+    if not isinstance(reply, dict):
+        reply = {}
+        settings["reply"] = reply
+    if provider_wins:
+        reply["speak"] = True
+    elif not bool(reply.get("speak", True)):
+        settings["tts"] = "off"
+
+
+def _provider_selected(patch: dict) -> bool:
+    """Whether a patch is an explicit provider pick rather than a mute."""
+    reply = patch.get("reply")
+    # "Stop speaking" is the stronger, visible choice: it wins even if the
+    # same patch carries a provider.
+    if isinstance(reply, dict) and "speak" in reply and not bool(reply["speak"]):
+        return False
+    return patch.get("tts") in TTS_PROVIDERS and patch["tts"] != "off"
 
 
 def _nearest_profile(seconds) -> str:
@@ -217,7 +278,22 @@ def _migrate(stored: dict) -> dict:
             migrated["motion_style"] = str(motion["style"])
         if "motion_on" not in migrated and motion.get("on") is not None:
             migrated["motion_on"] = bool(motion["on"])
+    # A migrated config is a config: carry the voice invariant into the merge.
+    _couple_voice(migrated)
     return migrated
+
+
+def onboarded_at_version(settings: dict) -> bool:
+    """Whether this exact plugin version has completed the wizard.
+
+    Comparing versions (rather than trusting a Boolean alone) is what stops a
+    shell restart from reopening setup, while still showing it once after a
+    plugin update that may have changed the questions.
+    """
+    return (
+        settings.get("onboarded") is True
+        and str(settings.get("onboarding_version", "")) == ONBOARDING_VERSION
+    )
 
 
 def config() -> dict:
@@ -225,23 +301,28 @@ def config() -> dict:
     try:
         raw = json.loads(config_path().read_text())
     except (OSError, ValueError):
-        return merged
+        raw = {}
     if not isinstance(raw, dict):
-        return merged
+        raw = {}
     for key, value in _migrate(raw).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
         else:
             merged[key] = value
-    # An existing install predates the wizard; only a file written by this
-    # version (which always carries the flag) can be "setup pending".
-    if "onboarded" not in raw and raw:
+    # An existing install predates the wizard, so it was onboarded once — but
+    # without a matching version it still gets the new wizard after an update.
+    if raw and "onboarded" not in raw:
         merged["onboarded"] = True
+    merged["onboarded"] = onboarded_at_version(merged)
+    merged["onboarding_version"] = str(merged.get("onboarding_version", ""))
     # A hand-edited or removed pack never leaves the daemon without a face.
     merged["avatar"] = avatars.normalize(merged.get("avatar"))
-    # The provider enum is closed: anything unregistered is silence.
-    if merged.get("tts") not in ("off", "piper", "kokoro", "pocket"):
+    # The provider enum is closed: anything unregistered is silence. The
+    # coupling runs after that, so an unknown provider cannot leave a stale
+    # "speak" flag behind.
+    if merged.get("tts") not in TTS_PROVIDERS:
         merged["tts"] = "off"
+    _couple_voice(merged)
     # The Kokoro knobs are bounded here, like the size: a hand-edited config
     # (or an agent) cannot push the worker out of the library's own range.
     kokoro = merged.get("kokoro")
@@ -316,6 +397,9 @@ def config() -> dict:
 
 
 def save(settings: dict) -> None:
+    # Nothing reaches disk with a provider on and replies silenced, even if a
+    # caller bypassed update()/set_provider().
+    _couple_voice(settings)
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -334,15 +418,19 @@ def update(patch: dict) -> dict:
             current[key].update(value)
         else:
             current[key] = value
+    _couple_voice(current, provider_wins=_provider_selected(patch))
     save(current)
     return current
 
 
 def set_provider(name: str) -> dict:
-    if name not in ("off", "piper", "kokoro", "pocket"):
+    if name not in TTS_PROVIDERS:
         raise ValueError(f"unknown tts provider {name!r}")
     current = config()
     current["tts"] = name
+    # Selecting a provider is the explicit opposite of muting replies: it
+    # turns speaking back on instead of silencing the newly chosen engine.
+    _couple_voice(current, provider_wins=True)
     save(current)
     return current
 

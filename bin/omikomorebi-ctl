@@ -82,6 +82,12 @@ def show(reply: dict) -> int:
         print(reply["bubble"])
         if reply.get("mood"):
             print(f"(mood: {reply['mood']})")
+    elif "source" in reply and "text" in reply:
+        # `tts test` now names the localized line it asked the engine to speak.
+        print("saying: " + str(reply["text"]))
+        print("language: " + str(reply.get("language") or "default")
+              + " (" + str(reply.get("code") or "en") + ", "
+              + str(reply["source"]) + ")")
     elif "backend" in reply:
         print(reply["backend"] or "(none resolved)")
     elif "tts" in reply:

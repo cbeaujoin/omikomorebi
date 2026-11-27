@@ -1,8 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 
 
 // The capture button: a record dot while idle, a stop square while listening.
+// `tip` explains a caller's reason for greying it out; the default covers the
+// common gate (no voxtype to transcribe with).
 
 Rectangle {
   id: host
@@ -10,6 +13,8 @@ Rectangle {
   // the pure-view dialect; the control never writes config itself.
   property var dialect: null
     property bool recording: false
+    property string tip: host.enabled ? ""
+      : "voxtype is not installed: install it above to test the microphone."
     signal clicked()
     height: host.dialect.buttonHeight
     width: host.dialect.buttonHeight
@@ -62,9 +67,14 @@ Rectangle {
         NumberAnimation { from: 0.6; to: 0.0; duration: 900 }
       }
     }
+    HoverHandler { id: recHover; enabled: host.tip !== "" }
+    ToolTip.visible: recHover.hovered && host.tip !== ""
+    ToolTip.delay: 350
+    ToolTip.text: host.tip
     MouseArea {
       anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
+      enabled: host.enabled
+      cursorShape: host.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
       onClicked: host.clicked()
     }
 }

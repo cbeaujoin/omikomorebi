@@ -24,6 +24,7 @@ from .desktop import clipboard
 from .voice import ear
 from .voice import speak
 from .voice import providers
+from .voice import welcome
 
 
 # ----------------------------------------------------------------------- verbs
@@ -102,10 +103,11 @@ def _config_reply(settings: dict, daemon=None) -> dict:
         "pocket_ready": pocket.installed(),
         "pocket_health": pocket.health(),
         "pocket_voices": pocket.voices(),
-        # The hearing picker's other half: voxtype's own whisper model. An
-        # English-only `.en` model cannot transcribe another language, and no
-        # `language` value changes that.
+        # The hearing picker's other half: voxtype's own model and the active
+        # engine's language key. An English-only `.en` whisper model cannot
+        # transcribe another language, and no `language` value changes that.
         "voxtype": ear.voxtype_model(),
+        "voxtype_language": ear.voxtype_language(),
         # The first-run wizard offers the Omarchy installer when the binary is
         # missing; the settings card uses the same fact to show that action.
         "voxtype_installed": shutil.which("voxtype") is not None,
@@ -122,9 +124,10 @@ def _config_reply(settings: dict, daemon=None) -> dict:
     return reply
 
 
-# Everything in DEFAULTS may be patched, except the two keys that belong to
-# the companion itself: the agent's folder and the first-run flag.
-_READ_ONLY = ("agent_dir", "onboarded")
+# Everything in DEFAULTS may be patched, except the keys that belong to the
+# companion itself: the agent's folder and the onboarding bookkeeping, which
+# only the `setup done` verb writes.
+_READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 
 
 def _config_set(daemon, message: dict) -> dict:
@@ -151,6 +154,21 @@ def _config_set(daemon, message: dict) -> dict:
     # window is open (the gear is a face the QML side draws, not a state),
     # so closing the window returns to the sleeping face. Only a real turn
     # (ask, a successful listen) wakes him.
+    return _config_reply(settings, daemon)
+
+
+def _setup_done(daemon, message: dict) -> dict:
+    """Finish or skip the wizard for this plugin version.
+
+    The QML card may only emit this intent: `config set` cannot write the
+    companion-owned onboarding keys, which is exactly why a failed patch used
+    to leave the wizard pending on every shell restart.
+    """
+    settings = configmod.update({
+        "onboarded": True,
+        "onboarding_version": configmod.ONBOARDING_VERSION,
+    })
+    daemon._apply_config(settings)
     return _config_reply(settings, daemon)
 
 
@@ -358,10 +376,15 @@ def _voice(daemon, message: dict) -> dict:
 
 
 def _tts_test(daemon, message: dict) -> dict:
+    # The sample follows the chosen language: reply first, then hearing when
+    # replies are set to "match the user". The catalog lives in voice/welcome.py
+    # so Settings and the CLI probe the same table without a new config key.
+    line = welcome.sample()
     threading.Thread(
-        target=daemon._speak, args=("Hello, I am Omi.",), name="tts-test", daemon=True
+        target=daemon._speak, args=(line["text"],), name="tts-test", daemon=True
     ).start()
-    return {"ok": True}
+    return {"ok": True, "text": line["text"], "language": line["language"],
+            "code": line["code"], "source": line["source"]}
 
 
 def _status(daemon, message: dict) -> dict:
@@ -449,6 +472,7 @@ _VERBS = {
     "say": _say,
     "config": _config,
     "config set": _config_set,
+    "setup done": _setup_done,
     "agent pick": _agent_pick,
     "skills": _skills,
     "mute": _mute,

@@ -3,10 +3,12 @@
 One frame is 30 ms of 16 kHz s16 mono = 480 samples = 960 bytes.
 """
 
+import json
 import os
 import time
 import wave
 from array import array
+from types import SimpleNamespace
 
 import omikomorebi.voice.ear as ear
 
@@ -369,3 +371,90 @@ def test_voxtype_model_reports_english_only(monkeypatch, tmp_path):
     config, models = _voxtype_config_fixture(tmp_path)
     monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
     assert ear.voxtype_model() == {"model": "base.en", "english_only": True}
+
+
+def test_voxtype_model_does_not_warn_about_a_foreign_engine(tmp_path, monkeypatch):
+    config = tmp_path / "config.toml"
+    config.write_text(
+        'engine = "sensevoice"\n\n[whisper]\nmodel = "base.en"\nlanguage = "en"\n'
+    )
+    monkeypatch.setattr(ear, "_voxtype_config_path", lambda: str(config))
+    assert ear.voxtype_model()["english_only"] is False
+
+
+def test_voxtype_language_reads_the_active_engine_schema(monkeypatch):
+    schema = {
+        "engine": "sensevoice",
+        "keys": [{
+            "key": "sensevoice.language",
+            "label": "Language",
+            "value": "zh",
+            "file_value": "auto",
+            "choices": ["auto", "zh", "en", "yue"],
+            "open": False,
+        }],
+    }
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(list(command))
+        return SimpleNamespace(stdout=json.dumps(schema), returncode=0)
+
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "voxtype" else None
+    )
+    monkeypatch.setattr(ear.subprocess, "run", fake_run)
+    info = ear.voxtype_language()
+    assert calls == [["voxtype", "config", "schema", "--json"]]
+    assert info == {
+        "installed": True,
+        "engine": "sensevoice",
+        "key": "sensevoice.language",
+        "section": "sensevoice",
+        "value": "zh",
+        "choices": ["auto", "zh", "en", "yue"],
+        "open": False,
+        "available": True,
+        "label": "Language",
+    }
+
+
+def test_voxtype_language_falls_back_without_voxtype(monkeypatch):
+    monkeypatch.setattr(ear.shutil, "which", lambda name: None)
+    info = ear.voxtype_language()
+    assert info["installed"] is False
+    assert info["engine"] == "whisper"
+    assert info["key"] == "whisper.language"
+    assert info["choices"] == []
+    assert info["open"] is False
+
+
+def test_voxtype_config_writes_the_active_engine_language(tmp_path, monkeypatch):
+    xdg = user_config_dir(
+        tmp_path,
+        'engine = "sensevoice"\n\n[whisper]\nmodel = "tiny"\nlanguage = "en"\n\n'
+        '[sensevoice]\nlanguage = "zh"\n',
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("fr")
+    try:
+        text = open(override, encoding="utf-8").read()
+    finally:
+        os.unlink(override)
+    assert '[sensevoice]\nlanguage = "fr"' in text
+    assert 'language = "zh"' not in text
+    assert '[whisper]\nmodel = "tiny"\nlanguage = "en"' in text
+
+
+def test_voxtype_config_appends_the_active_engine_section(tmp_path, monkeypatch):
+    xdg = user_config_dir(
+        tmp_path, 'engine = "cohere"\n\n[whisper]\nlanguage = "en"\n'
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    override = ear._voxtype_config("de")
+    try:
+        lines = open(override, encoding="utf-8").read().splitlines()
+    finally:
+        os.unlink(override)
+    assert lines[-2:] == ["[cohere]", 'language = "de"']
+    assert 'language = "en"' in lines

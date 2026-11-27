@@ -18,7 +18,7 @@ import os
 import threading
 from pathlib import Path
 
-from ... import config, probe
+from ... import config, probe, wire
 from .. import paths
 from . import worker as workers
 from .base import Synth, clip
@@ -123,12 +123,29 @@ def health(opts: dict | None = None) -> dict:
 
 
 def voices(opts: dict | None = None) -> list[dict]:
-    """The pinned, license-checked catalog the provisioner recorded."""
+    """Every pinned voice, whatever the last setup recorded or the language.
+
+    The picker is a voice choice, not a language switch: all embeddings were
+    extracted with the pinned English checkpoint, and the language tag is
+    upstream's source metadata. Reply/hearing language never filters the list.
+    `available` says whether this machine has that embedding yet, so a setup
+    that predates a catalog expansion still shows the new voices honestly.
+    """
     opts = options() if opts is None else opts
-    names = [str(name) for name in (manifest().get("pocket_voices") or [])]
     configured = str(opts.get("voice") or "")
-    ordered = [configured] + [name for name in names if name != configured] if configured else names
-    return [{"id": name, "text": name, "current": name == configured} for name in ordered]
+    voice_root = data_dir() / "voices"
+    names = ([configured] if configured else []) + [
+        name for name in wire.POCKET_VOICES if name != configured
+    ]
+    return [
+        {
+            "id": name,
+            "text": wire.pocket_voice_label(name),
+            "current": name == configured,
+            "available": (voice_root / f"{name}.safetensors").is_file(),
+        }
+        for name in names
+    ]
 
 
 # ----------------------------------------------------------------- the worker

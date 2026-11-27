@@ -76,6 +76,9 @@ Item {
   // voxtype's own whisper model: the hearing language can only work if that
   // model is multilingual (a `.en` one is English-only).
   property var voxtype: ({})
+  // The active voxtype engine's language key, choices and open flag, from the
+  // same reply. The hearing picker shows what this engine can actually hear.
+  property var voxtypeLanguage: ({})
   // Whether voxtype's binary exists: the cards offer Omarchy's dictation
   // installer while it is missing, and the language picker says why it
   // cannot transcribe a non-English phrase yet.
@@ -138,6 +141,9 @@ Item {
   // Settings card helpers: the daemon answers JSON on this same connection.
   function requestConfig() { return send(JSON.stringify({cmd: "config"})) }
   function setConfig(patch) { return send(JSON.stringify({cmd: "config set", patch: patch})) }
+  // Onboarding is companion-owned: a config patch cannot write it. The wizard
+  // finishes through this verb so a restart does not reopen setup.
+  function setupDone() { return send(JSON.stringify({cmd: "setup done"})) }
   // Open Omarchy's menu on the default-agent rows; the pick is made there.
   function pickAgent() { return send(JSON.stringify({cmd: "agent pick"})) }
   // The skill links: status, connect/disconnect, install Mocchi's pack.
@@ -320,6 +326,7 @@ Item {
             root.settings = reply.config
             if (reply.config.ink) root.ink = String(reply.config.ink)
             root.voxtype = reply.voxtype || ({})
+            root.voxtypeLanguage = reply.voxtype_language || ({})
             if (reply.voxtype_installed !== undefined)
               root.voxtypeInstalled = reply.voxtype_installed === true
             if (reply.config.avatar) root.avatar = String(reply.config.avatar)

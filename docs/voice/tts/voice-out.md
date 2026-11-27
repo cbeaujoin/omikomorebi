@@ -67,6 +67,21 @@ wizard or Settings set one); a reply outside the envelope is shown as plain text
 and re-arms the contract for the next turn. There is no second model call.
 `reply.speak` (Settings → Voice → Agent replies) can keep replies bubble-only.
 
+### The sample line
+
+The play button in Voice settings and the wizard, and `omikomorebi-ctl tts
+test`, speak a welcome line rather than a fixed English sentence.
+`voice/welcome.py` holds "Hello, I am Omi." in the same 20 languages the reply
+and hearing pickers offer; the resolver accepts display names (`Français`),
+English keys (`French`), codes (`fr`) and region hints (`fr-CA`). The reply
+language wins because it shapes spoken answers; when it is empty ("Match the
+user"), the hearing language is the next best hint, and with neither set the
+sample stays English. The `tts test` reply names the line and its language, so
+the CLI can show what was requested. This is only a probe — no config key is
+added, and real replies still speak the agent's `say` field. Pocket's pinned
+English checkpoint may mispronounce non-English lines; the picker's language
+tags still describe the voice's source, not a text-language switch.
+
 The gate is `Daemon._voice_on()` plus `reply.speak`: voice is on only when
 `tts` is not `off`, `reply.speak` is true, **and** the effective voice mute is
 off — a sleep or media hold counts as a mute even when the config baseline
@@ -124,7 +139,7 @@ knobs belong to the provider the user chose, not to the product:
 | `kokoro.voice` / `kokoro.blend` | a style name (`af_heart`), or a weighted blend (`af_bella:60,af_sky:40`) that wins over `voice` |
 | `kokoro.speed` / `kokoro.lang` | 0.5–2.0; a language, filled from the voice prefix when empty |
 | `kokoro.keep_warm_s` | how long the worker stays loaded; 0 unloads just after the line |
-| `pocket.voice` / `pocket.language` / `pocket.quantize` | a pinned CC0 catalog voice, supported language (`english`) and int8 weights, plus `pocket.keep_warm_s` (0–3600); see `tts-pocket.md` |
+| `pocket.voice` / `pocket.language` / `pocket.quantize` | any pinned catalog voice shown as `name (language)` (three carry non-commercial terms), the pinned asset language (`english`) and int8 weights, plus `pocket.keep_warm_s` (0–3600); see `tts-pocket.md` |
 
 ## Lip-sync
 

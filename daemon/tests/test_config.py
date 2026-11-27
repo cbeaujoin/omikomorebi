@@ -56,6 +56,7 @@ def test_defaults_when_no_file(sandbox):
     assert settings["reply"] == {"speak": True}
     assert settings["language"] == ""
     assert settings["onboarded"] is False
+    assert settings["onboarding_version"] == ""
     assert settings["avatar"] == "omi"
 
 
@@ -119,6 +120,54 @@ def test_a_stored_sovits_choice_becomes_silence(sandbox):
     assert "sovits" not in settings
 
 
+# A provider is never persisted with replies silenced. The two directions use
+# different precedences: a stored mute wins on load, an explicit pick wins on
+# write; `speak: true` with `tts: off` is a valid state in both.
+
+
+def test_a_stored_speak_off_silences_a_provider(sandbox):
+    write_stored({"tts": "piper", "reply": {"speak": False}})
+    settings = config.config()
+    assert settings["tts"] == "off"
+    assert settings["reply"]["speak"] is False
+    # The next write persists the normalized pair, not just the in-memory one.
+    config.update({})
+    raw = json.loads(config.config_path().read_text())
+    assert raw["tts"] == "off"
+    assert raw["reply"]["speak"] is False
+
+
+def test_turning_speak_off_silences_an_existing_provider(sandbox):
+    config.update({"tts": "kokoro"})
+    assert config.config()["tts"] == "kokoro"
+    settings = config.update({"reply": {"speak": False}})
+    assert settings["tts"] == "off"
+    assert settings["reply"]["speak"] is False
+    assert config.config()["tts"] == "off"
+
+
+def test_selecting_a_provider_turns_speak_back_on(sandbox):
+    config.update({"reply": {"speak": False}})
+    assert config.config()["tts"] == "off"
+    settings = config.update({"tts": "pocket"})
+    assert settings["tts"] == "pocket"
+    assert settings["reply"]["speak"] is True
+    assert config.config()["reply"]["speak"] is True
+    # The dedicated provider verb obeys the same rule.
+    config.update({"reply": {"speak": False}})
+    assert config.set_provider("piper")["reply"]["speak"] is True
+    assert config.config()["tts"] == "piper"
+
+
+def test_speak_true_with_no_provider_is_preserved(sandbox):
+    write_stored({"tts": "off", "reply": {"speak": True}})
+    assert config.config()["reply"]["speak"] is True
+    settings = config.update({"reply": {"speak": True}})
+    assert settings["tts"] == "off"
+    assert settings["reply"]["speak"] is True
+    assert config.config() == settings
+
+
 def test_enabled_matrix(sandbox):
     assert config.enabled() is False  # voice is off by default
     config.set_provider("piper")
@@ -131,13 +180,36 @@ def test_enabled_matrix(sandbox):
     assert config.enabled() is False
 
 
-def test_an_existing_config_counts_as_onboarded(sandbox):
-    write_stored({"size": 300})
+def test_an_upgraded_config_gets_the_wizard_once(sandbox):
+    # An older file predates the wizard, but it has no version stamp for this
+    # one: show setup once, then let `setup done` write both fields.
+    write_stored({"size": 300, "onboarded": True})
+    assert config.config()["onboarded"] is False
+
+
+def test_a_current_version_stays_onboarded_across_restarts(sandbox):
+    write_stored({
+        "onboarded": True,
+        "onboarding_version": config.ONBOARDING_VERSION,
+    })
     assert config.config()["onboarded"] is True
 
 
+def test_a_plugin_update_reopens_setup_once(sandbox, monkeypatch):
+    write_stored({
+        "onboarded": True,
+        "onboarding_version": config.ONBOARDING_VERSION,
+    })
+    assert config.config()["onboarded"] is True
+    monkeypatch.setattr(config, "ONBOARDING_VERSION", "newer")
+    assert config.config()["onboarded"] is False
+
+
 def test_an_explicit_setup_flag_is_honoured(sandbox):
-    write_stored({"onboarded": False})
+    write_stored({
+        "onboarded": False,
+        "onboarding_version": config.ONBOARDING_VERSION,
+    })
     assert config.config()["onboarded"] is False
 
 

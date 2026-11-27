@@ -6,12 +6,13 @@ are stubbed — no network, no model, no mic.
 
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from omikomorebi import commands, config
+from omikomorebi import commands, config, wire
 from omikomorebi.server import Daemon
 
 
@@ -148,6 +149,38 @@ def test_config_set_refuses_the_companion_owned_keys(d):
         "ok": False,
         "error": "setting 'onboarded' is read-only",
     }
+    assert call(d, {"cmd": "config set", "patch": {"onboarding_version": "x"}}) == {
+        "ok": False,
+        "error": "setting 'onboarding_version' is read-only",
+    }
+
+
+def test_setup_done_is_a_companion_verb_not_a_config_patch(d):
+    reply = call(d, {"cmd": "setup done"})
+    assert reply["ok"] is True
+    assert reply["config"]["onboarded"] is True
+    settings = config.config()
+    assert settings["onboarded"] is True
+    assert settings["onboarding_version"] == config.ONBOARDING_VERSION
+    # A restart of the same version stays quiet.
+    assert call(d, {"cmd": "config"})["config"]["onboarded"] is True
+
+
+def test_config_set_couples_reply_speak_and_tts(d):
+    config.update({"tts": "piper"})
+    reply = call(d, {"cmd": "config set", "patch": {"reply": {"speak": False}}})
+    assert reply["ok"] is True
+    assert reply["config"]["tts"] == "off"
+    assert config.config()["tts"] == "off"
+
+    reply = call(d, {"cmd": "config set", "patch": {"tts": "kokoro"}})
+    assert reply["ok"] is True
+    assert reply["config"]["reply"]["speak"] is True
+    assert config.config()["reply"]["speak"] is True
+
+    config.update({"reply": {"speak": False}})
+    assert call(d, {"cmd": "tts", "provider": "pocket"})["ok"] is True
+    assert config.config()["reply"]["speak"] is True
 
 
 def test_mute_updates_the_config_and_pushes(d):
@@ -589,9 +622,20 @@ def test_config_replies_carry_the_voice_catalogue(d, sandbox, monkeypatch):
 
 def test_config_reports_whether_voxtype_can_be_installed(d, monkeypatch):
     monkeypatch.setattr(commands.shutil, "which", lambda name: None)
+    monkeypatch.setattr(
+        commands.ear, "voxtype_language", lambda: {"engine": "whisper", "choices": []}
+    )
     assert call(d, {"cmd": "config"})["voxtype_installed"] is False
     monkeypatch.setattr(commands.shutil, "which", lambda name: "/usr/bin/voxtype")
-    assert call(d, {"cmd": "config"})["voxtype_installed"] is True
+    monkeypatch.setattr(
+        commands.ear,
+        "voxtype_language",
+        lambda: {"engine": "sensevoice", "choices": ["auto", "zh", "en"]},
+    )
+    reply = call(d, {"cmd": "config"})
+    assert reply["voxtype_installed"] is True
+    assert reply["voxtype_language"]["engine"] == "sensevoice"
+    assert reply["voxtype_language"]["choices"] == ["auto", "zh", "en"]
 
 
 def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):
@@ -611,8 +655,44 @@ def test_forget_and_reset_clear_the_one_conversation(d, monkeypatch):
     assert len(calls) == 2
 
 
-def test_tts_test_acknows_and_never_fails_the_call(d):
-    assert call(d, {"cmd": "tts test"}) == {"ok": True}
+def test_tts_test_speaks_the_welcome_line_for_the_reply_language(d, monkeypatch):
+    config.update({"language": "Français", "listen": {"language": "de"}})
+    spoken = []
+    done = threading.Event()
+
+    def fake_speak(text):
+        spoken.append(text)
+        done.set()
+
+    monkeypatch.setattr(d, "_speak", fake_speak)
+    reply = call(d, {"cmd": "tts test"})
+    assert reply == {
+        "ok": True,
+        "text": "Bonjour, je suis Omi.",
+        "language": "Français",
+        "code": "fr",
+        "source": "reply",
+    }
+    assert done.wait(2)
+    assert spoken == ["Bonjour, je suis Omi."]
+
+
+def test_tts_test_falls_back_from_matching_to_the_hearing_language(d, monkeypatch):
+    config.update({"language": "", "listen": {"language": "ja"}})
+    spoken = []
+    done = threading.Event()
+
+    def fake_speak(text):
+        spoken.append(text)
+        done.set()
+
+    monkeypatch.setattr(d, "_speak", fake_speak)
+    reply = call(d, {"cmd": "tts test"})
+    assert reply["text"] == "こんにちは、オミです。"
+    assert reply["code"] == "ja"
+    assert reply["source"] == "hearing"
+    assert done.wait(2)
+    assert spoken == ["こんにちは、オミです。"]
 
 
 # ----------------------------------------------------------------------- chat
@@ -779,9 +859,13 @@ def test_config_replies_carry_the_kokoro_state(d, sandbox):
 def test_config_replies_carry_the_pocket_state(d, sandbox):
     reply = call(d, {"cmd": "config"})
     assert reply["pocket_ready"] is False
-    # The configured voice leads the picker even before setup records a catalog.
-    assert [row["id"] for row in reply["pocket_voices"]] == ["marius"]
-    assert reply["pocket_voices"][0]["current"] is True
+    # The full pinned catalog is offered before setup; the configured voice
+    # leads it and every not-yet-downloaded embedding says so.
+    rows = reply["pocket_voices"]
+    assert rows[0]["id"] == "marius"
+    assert rows[0]["current"] is True
+    assert set(row["id"] for row in rows) == set(wire.POCKET_VOICES)
+    assert all(row["available"] is False for row in rows)
     assert reply["pocket_health"]["engine"] == "pocket"
 
 

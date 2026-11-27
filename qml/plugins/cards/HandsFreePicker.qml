@@ -9,6 +9,11 @@ Column {
   id: host
   // A pure row set: the host card supplies the config dialect and the theme.
   property var dialect: null
+  // The mode, the model list and the live-score test all need a model; the
+  // help text below spells out the install command.
+  readonly property string noWakeModelTip: host.dialect.wakeModelOptions().length === 0
+    ? "No wake model is installed: run `omikomorebi-wire voice setup` in a terminal first."
+    : ""
   width: parent.width
   spacing: host.dialect.rowGap
         Grid {
@@ -24,9 +29,10 @@ Column {
           }
           ChoiceBtn { dialect: host.dialect; 
             width: (listeningModes.width - listeningModes.spacing) / 2
-            label: "wake word (experimental)"
+            label: "wake word"
             active: host.dialect.wakeOn
             enabled: host.dialect.wakeModelOptions().length > 0
+            tip: host.noWakeModelTip
             onClicked: host.dialect.setListening("wake")
           }
           ChoiceBtn { dialect: host.dialect; 
@@ -144,9 +150,9 @@ Column {
             Picker { dialect: host.dialect; 
               width: parent.width - wakeTestBtn.width - 6
               enabled: host.dialect.wakeModelOptions().length > 0
+              tip: host.noWakeModelTip
               options: host.dialect.wakeModelOptions()
               currentIndex: host.dialect.wakeModelIndex(String(host.dialect.cfg("wakeword.model", "")))
-              openDown: false
               onActivated: function (index) {
                 var opts = host.dialect.wakeModelOptions()
                 if (index < 0 || index >= opts.length) return
@@ -156,9 +162,13 @@ Column {
             // An action, not a mode: play streams the ear's live scores to the
             // journal for 30 s (the summary appears under the sliders); the
             // same control shows a stop square while the window is open.
+            // Without a model there are no live scores to stream, so the
+            // test greys out alongside the picker instead of failing later.
             PlayBtn { dialect: host.dialect; 
               id: wakeTestBtn
               running: host.dialect.wakeTesting
+              enabled: host.dialect.wakeModelOptions().length > 0
+              tip: host.noWakeModelTip
               onClicked: host.dialect.wakeTesting
                 ? host.dialect.wakeTestStopRequested()
                 : host.dialect.wakeTestRequested()

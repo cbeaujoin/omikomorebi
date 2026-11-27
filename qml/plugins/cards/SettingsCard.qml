@@ -30,6 +30,8 @@ Item {
   property var voices: []
   // voxtype's whisper model, from the daemon: {model, english_only}.
   property var voxtype: ({})
+  // The active engine's language key and choices: {engine, key, choices, open}.
+  property var voxtypeLanguage: ({})
   // The push-to-talk key's live state: {enabled, key, bound}.
   property var ptt: ({})
   property bool piperInstalled: false
@@ -71,6 +73,9 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Shared pickers close themselves when this page scrolls, so a popup never
+  // keeps the coordinates it had when the page was at a different offset.
+  property alias pageScroll: contentScroll
 
   signal closeRequested()
   signal patch(var value)      // a config patch object
@@ -114,6 +119,7 @@ Item {
   // Voice output is off, piper, kokoro or pocket; the model/voice row only
   // means something when an engine is on (and when that engine can run).
   readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
+  readonly property bool replySpeaks: root.cfg("reply.speak", true) === true
   readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
   readonly property bool engineIsPocket: root.cfg("tts", "off") === "pocket"
   property bool pickerOpen: false
@@ -322,31 +328,6 @@ Item {
     { id: "about", title: "About", glyph: "󰋽" }
   ]
 
-  // One list, two vocabularies: the ears take voxtype's code, the mouth the
-  // reply language's display name.
-  readonly property var languages: [
-    { code: "en", name: "English" },
-    { code: "fr", name: "Français" },
-    { code: "de", name: "Deutsch" },
-    { code: "es", name: "Español" },
-    { code: "it", name: "Italiano" },
-    { code: "pt", name: "Português" },
-    { code: "nl", name: "Nederlands" },
-    { code: "pl", name: "Polski" },
-    { code: "sv", name: "Svenska" },
-    { code: "da", name: "Dansk" },
-    { code: "fi", name: "Suomi" },
-    { code: "no", name: "Norsk" },
-    { code: "tr", name: "Türkçe" },
-    { code: "ru", name: "Русский" },
-    { code: "uk", name: "Українська" },
-    { code: "ar", name: "العربية" },
-    { code: "hi", name: "हिन्दी" },
-    { code: "zh", name: "中文" },
-    { code: "ja", name: "日本語" },
-    { code: "ko", name: "한국어" }
-  ]
-
   function pttKey() {
     var key = String(root.cfg("listen.ptt_key", "F8")).trim()
     return key === "" ? "F8" : key
@@ -503,28 +484,6 @@ Item {
     if (root.capturingKey) root.endKeyCapture()
   }
 
-  function hearingLanguages() {
-    var out = [{ id: "", text: "Auto (voxtype's default)" }]
-    for (var i = 0; i < root.languages.length; i++) {
-      var l = root.languages[i]
-      out.push({ id: l.code, text: l.name + "  (" + l.code + ")" })
-    }
-    return out
-  }
-
-  function replyLanguages() {
-    var out = [{ id: "", text: "Match the user" }]
-    for (var i = 0; i < root.languages.length; i++)
-      out.push({ id: root.languages[i].name, text: root.languages[i].name })
-    return out
-  }
-
-  function languageIndex(list, value) {
-    for (var i = 0; i < list.length; i++)
-      if (String(list[i].id) === String(value)) return i
-    return 0
-  }
-
   // The piper voices, as {id, text} for the shared Select. The daemon puts the
   // configured model first (marked "(missing)" when the file is gone), so the
   // picker always has a row and can never hide the model in use.
@@ -564,14 +523,17 @@ Item {
     return 0
   }
 
-  // Pocket's embeddings are pinned by the provisioner; the configured voice
-  // leads the list, so selecting a new engine never shows an empty picker.
+  // The daemon sends the whole pinned catalog, not just the last setup's
+  // subset: a language choice never filters voices. An embedding this machine
+  // has not downloaded yet stays selectable but says so, as wake models do.
   function pocketVoiceOptions() {
     var list = root.pocketVoices || []
     var out = []
     for (var i = 0; i < list.length; i++) {
       var row = list[i] || ({})
-      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+      var label = String(row.text || row.id || "")
+      if (row.available !== true) label += "  (not installed)"
+      out.push({ id: String(row.id || ""), text: label })
     }
     return out
   }
@@ -1075,12 +1037,16 @@ Item {
             label: "mute listening"
             enabled: root.listeningOn
             active: root.cfg("muted.listen", false) === true
+            tip: root.listeningOn ? ""
+              : "Listening is off: choose wake word, always listen or push-to-talk below first."
             onClicked: root.mute({listen: !(root.cfg("muted.listen", false) === true)})
           }
           ChoiceBtn { dialect: root; 
             label: "mute voice"
             enabled: root.voiceOn
             active: root.cfg("muted.voice", false) === true
+            tip: root.voiceOn ? ""
+              : "Voice is off: choose piper, Kokoro or Pocket below first."
             onClicked: root.mute({voice: !(root.cfg("muted.voice", false) === true)})
           }
         }
@@ -1146,6 +1112,15 @@ Item {
         }
         LanguagePicker { dialect: root; mode: "hearing"; openDown: true }
         Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "The choice is written into voxtype's active engine ("
+                + String(root.voxtypeLanguage.engine || "whisper")
+                + ") for our capture only; voxtype's own settings stay untouched."
+        }
+        Text {
           // An English-only whisper model ignores the language entirely: the
           // picker would look like it works while voxtype keeps hearing the
           // wrong language. Say which model is in the way.
@@ -1162,9 +1137,6 @@ Item {
                 + "this picker starts working."
         }
 
-        SectionLabel { dialect: root;  text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
-        LanguagePicker { dialect: root; mode: "reply"; openDown: false }
-
         SectionLabel { dialect: root;  text: "Hands-free listening"; objectName: "sec-listening"; width: parent.width }
         // Four modes, two per line: at this card's width the four labels do
         // not fit on one line, and half-width buttons stay comfortably tappable.
@@ -1176,13 +1148,13 @@ Item {
           visible: root.pttOn
         }
 
+        SectionLabel { dialect: root;  text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
+        ReplyPicker { dialect: root }
+
         SectionLabel { dialect: root;  text: "Voice"; objectName: "sec-voice"; width: parent.width }
         VoicePicker { dialect: root }
         SectionLabel { dialect: root;  text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
         SectionLabel { dialect: root;  text: "Pocket"; objectName: "sec-pocket"; width: parent.width; visible: root.engineIsPocket }
-
-        SectionLabel { dialect: root;  text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
-        ReplyPicker { dialect: root }
 
       }
 
@@ -1236,6 +1208,16 @@ Item {
 
         SectionLabel { dialect: root;  text: "Chat agent"; objectName: "sec-chat-agent"; width: parent.width }
         AgentPicker { dialect: root }
+
+        SectionLabel { dialect: root;  text: "Reply language"; objectName: "sec-reply-language"; width: parent.width }
+        LanguagePicker { dialect: root; mode: "reply" }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "This shapes the agent's answer before it reaches the bubble or any voice. It does not switch TTS engines; a voice provider may still pronounce it with its own language."
+        }
 
         SectionLabel { dialect: root;  text: "Workspace"; objectName: "sec-workspace"; width: parent.width }
         Field { dialect: root; 
@@ -1396,7 +1378,7 @@ Item {
         CreditLine { dialect: root;
           who: "Pocket TTS"
           detail: "Kyutai's optional CPU engine; MIT code, CC BY 4.0 model and "
-                  + "a pinned voice catalog with per-voice licenses. Never vendored"
+                  + "27 pinned voices (three non-commercial). Never vendored"
           url: "https://github.com/kyutai-labs/pocket-tts"
         }
         CreditLine { dialect: root; 

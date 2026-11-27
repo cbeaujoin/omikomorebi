@@ -1,36 +1,50 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 
 
 // A choice, rendered the same way in Settings and in the first-run wizard.
+// `tip` explains a visible-but-disabled control (or spells out a squeezed
+// label); the row's help text stays the fuller explanation.
 
 Rectangle {
   id: host
   // The host card (Settings or the setup wizard) supplies the theme and
   // the pure-view dialect; the control never writes config itself.
   property var dialect: null
-    property string label: ""
-    property bool active: false
-    signal clicked()
-    height: host.dialect.buttonHeight
-    width: Math.max(44, labelText.implicitWidth + 20)
-    radius: 6
-    opacity: enabled ? 1 : 0.38
-    color: host.active ? Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.22)
-                      : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.06)
-    border.width: 1
-    border.color: host.active ? host.dialect.accent : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.25)
+  property string label: ""
+  property bool active: false
+  property string tip: ""
+  signal clicked()
+  height: host.dialect.buttonHeight
+  width: Math.max(44, labelText.implicitWidth + 20)
+  radius: 6
+  opacity: enabled ? 1 : 0.38
+  color: host.active ? Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.22)
+                     : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.06)
+  border.width: 1
+  border.color: host.active ? host.dialect.accent : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.25)
 
-    Text {
-      id: labelText
-      anchors.centerIn: parent
-      text: host.label
-      color: host.active ? host.dialect.accent : host.dialect.foreground
-      font.pixelSize: 11
-    }
-    MouseArea {
-      anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: host.clicked()
-    }
+  Text {
+    id: labelText
+    anchors.centerIn: parent
+    // A fixed-width button (the four listening modes use a two-column grid)
+    // must clip rather than spill its label over the frame.
+    width: Math.min(implicitWidth, host.width - 16)
+    horizontalAlignment: Text.AlignHCenter
+    elide: Text.ElideRight
+    text: host.label
+    color: host.active ? host.dialect.accent : host.dialect.foreground
+    font.pixelSize: 11
+  }
+  HoverHandler { id: choiceHover; enabled: host.tip !== "" }
+  ToolTip.visible: choiceHover.hovered && host.tip !== ""
+  ToolTip.delay: 350
+  ToolTip.text: host.tip
+  MouseArea {
+    anchors.fill: parent
+    enabled: host.enabled
+    cursorShape: host.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    onClicked: host.clicked()
+  }
 }
