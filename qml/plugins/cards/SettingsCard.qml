@@ -39,6 +39,11 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  // Pocket is another worker + downloaded assets: the same reply carries its
+  // pinned, license-checked catalog and whatever the provisioner reported.
+  property var pocketVoices: []
+  property bool pocketReady: false
+  property string pocketNote: ""
   // The wake ear, as the daemon reports it (enabled/armed/running/…), and the
   // models it can offer: a custom one under wakewords/, or a builtin name.
   property var wake: ({})
@@ -106,10 +111,11 @@ Item {
 
   readonly property int buttonHeight: 26
   readonly property int rowGap: 8
-  // Voice output is off, piper, or kokoro; the model/voice row only means
-  // something when an engine is on (and when that engine can run).
+  // Voice output is off, piper, kokoro or pocket; the model/voice row only
+  // means something when an engine is on (and when that engine can run).
   readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
   readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
+  readonly property bool engineIsPocket: root.cfg("tts", "off") === "pocket"
   property bool pickerOpen: false
 
   // The service wiring: the plugin links the user unit and the CLI on first
@@ -553,6 +559,25 @@ Item {
 
   function kokoroVoiceIndex(value) {
     var opts = root.kokoroVoiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+
+  // Pocket's embeddings are pinned by the provisioner; the configured voice
+  // leads the list, so selecting a new engine never shows an empty picker.
+  function pocketVoiceOptions() {
+    var list = root.pocketVoices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+
+  function pocketVoiceIndex(value) {
+    var opts = root.pocketVoiceOptions()
     for (var i = 0; i < opts.length; i++)
       if (opts[i].id === String(value)) return i
     return 0
@@ -1154,6 +1179,7 @@ Item {
         SectionLabel { dialect: root;  text: "Voice"; objectName: "sec-voice"; width: parent.width }
         VoicePicker { dialect: root }
         SectionLabel { dialect: root;  text: "Kokoro"; objectName: "sec-kokoro"; width: parent.width; visible: root.engineIsKokoro }
+        SectionLabel { dialect: root;  text: "Pocket"; objectName: "sec-pocket"; width: parent.width; visible: root.engineIsPocket }
 
         SectionLabel { dialect: root;  text: "Agent replies"; objectName: "sec-agent-replies"; width: parent.width }
         ReplyPicker { dialect: root }
@@ -1366,6 +1392,12 @@ Item {
           who: "voxtype"
           detail: "the local STT CLI Omi calls; MIT, never vendored"
           url: "https://voxtype.io"
+        }
+        CreditLine { dialect: root;
+          who: "Pocket TTS"
+          detail: "Kyutai's optional CPU engine; MIT code, CC BY 4.0 model and "
+                  + "a pinned voice catalog with per-voice licenses. Never vendored"
+          url: "https://github.com/kyutai-labs/pocket-tts"
         }
         CreditLine { dialect: root; 
           who: "Ghostty"

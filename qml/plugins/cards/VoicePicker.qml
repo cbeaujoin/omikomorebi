@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 
-// Voice engine, model and Kokoro rows, shared with the wizard.
+// Voice engine, model, Kokoro and Pocket rows, shared with the wizard.
 
 Column {
   id: host
@@ -19,6 +19,11 @@ Column {
             active: host.dialect.engineIsKokoro
             onClicked: host.dialect.patch(host.dialect.nested("tts", "kokoro"))
           }
+          ChoiceBtn { dialect: host.dialect;
+            label: "pocket"
+            active: host.dialect.engineIsPocket
+            onClicked: host.dialect.patch(host.dialect.nested("tts", "pocket"))
+          }
           // Playing a provider that is off (or absent) does nothing: grey it
           // with the picker instead of leaving a dead button. While the sample
           // plays, the control is a stop square that cancels it.
@@ -26,13 +31,15 @@ Column {
             running: host.dialect.voicePlaying
             visible: host.dialect.voiceOn
             enabled: host.dialect.voiceOn
-              && (host.dialect.engineIsKokoro ? host.dialect.kokoroReady : host.dialect.piperInstalled)
+              && (host.dialect.engineIsKokoro ? host.dialect.kokoroReady
+                  : host.dialect.engineIsPocket ? host.dialect.pocketReady
+                  : host.dialect.piperInstalled)
             onClicked: host.dialect.voicePlaying ? host.dialect.cancelRequested() : host.dialect.testVoice()
           }
         }
         Picker { dialect: host.dialect; 
           width: parent.width
-          visible: !host.dialect.engineIsKokoro
+          visible: !host.dialect.engineIsKokoro && !host.dialect.engineIsPocket
           // Only meaningful with voice on and a piper to run: the list is what
           // this machine has (nothing is installed or downloaded here).
           enabled: host.dialect.voiceOn && host.dialect.piperInstalled
@@ -47,7 +54,7 @@ Column {
         }
         Text {
           width: parent.width
-          visible: !host.dialect.engineIsKokoro
+          visible: !host.dialect.engineIsKokoro && !host.dialect.engineIsPocket
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
           font.pixelSize: 10
@@ -108,6 +115,50 @@ Column {
                ? "Kokoro runs in its own CPU worker (24 kHz); 0.8 is slower, 1.2 faster. Play speaks a sample."
                : "Kokoro is not installed: run `omikomorebi-wire voice setup` in a terminal, then reopen this card."
                  + (host.dialect.kokoroNote ? " (" + host.dialect.kokoroNote + ")" : ""))
+        }
+        Picker { dialect: host.dialect;
+          width: parent.width
+          visible: host.dialect.engineIsPocket
+          enabled: host.dialect.pocketReady
+          options: host.dialect.pocketVoiceOptions()
+          currentIndex: host.dialect.pocketVoiceIndex(String(host.dialect.cfg("pocket.voice", "marius")))
+          openDown: false
+          onActivated: function (index) {
+            var opts = host.dialect.pocketVoiceOptions()
+            if (index < 0 || index >= opts.length) return
+            host.dialect.patch(host.dialect.nested("pocket.voice", String(opts[index].id)))
+          }
+        }
+        Row {
+          spacing: 6
+          visible: host.dialect.engineIsPocket
+          ChoiceBtn { dialect: host.dialect;
+            label: "full weights"
+            enabled: host.dialect.pocketReady
+            active: host.dialect.cfg("pocket.quantize", false) === false
+            onClicked: host.dialect.patch(host.dialect.nested("pocket.quantize", false))
+          }
+          ChoiceBtn { dialect: host.dialect;
+            label: "int8 weights"
+            enabled: host.dialect.pocketReady
+            active: host.dialect.cfg("pocket.quantize", false) === true
+            onClicked: host.dialect.patch(host.dialect.nested("pocket.quantize", true))
+          }
+        }
+        Text {
+          width: parent.width
+          visible: host.dialect.engineIsPocket
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: !host.dialect.voiceOn
+            ? "Turn Voice on (pocket) to pick a voice."
+            : (host.dialect.pocketReady
+               ? "Pocket runs in a CPU worker in the shared voice venv (24 kHz). "
+                 + "int8 uses less memory; the voice list is pinned and license-checked. Play speaks a sample."
+               : "Pocket is not installed: run `omikomorebi-wire voice pocket setup` "
+                 + "in a terminal, then reopen this card."
+                 + (host.dialect.pocketNote ? " (" + host.dialect.pocketNote + ")" : ""))
         }
         InstallPicker { dialect: host.dialect; target: "piper" }
 }

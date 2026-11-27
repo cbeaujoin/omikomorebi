@@ -1,12 +1,12 @@
 """Voice output: the provider seam, the chunker, and the shared playback.
 
 The daemon decides *when* to speak (`Daemon._speak`); a provider decides
-*how* the audio is made. `piper` is the shipped provider; `kokoro` is
-specified in `docs/voice/tts/tts-kokoro-onnx.md` and will register in
-`voice/providers/` without the daemon learning its name.
+*how* the audio is made. `piper`, `kokoro` and `pocket` register in
+`voice/providers/` without the daemon learning their names (see
+`docs/voice/tts/tts-kokoro-onnx.md` and `docs/voice/tts/tts-pocket.md`).
 
-Everything in this module is stdlib-only. piper is driven as a binary; an
-engine that needs numpy/onnxruntime runs in a worker process instead (see
+Everything in this module is stdlib-only. piper is driven as a binary; engines
+that need heavy libraries run in a worker process instead (see
 `docs/voice/pipeline/voice-pipeline-architecture.md`).
 
 The envelope, duration and playback helpers stay here because they are

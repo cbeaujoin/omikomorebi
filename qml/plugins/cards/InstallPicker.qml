@@ -4,8 +4,8 @@ import QtQuick
 
 // The installers that exist in Omarchy as shell commands. The card stays a
 // pure view: it emits an intent and the overlay launches the floating
-// terminal. Kokoro and the wake models have no Omarchy installer, so those
-// keep their `omikomorebi-wire voice setup` terminal guidance in the rows.
+// terminal. Kokoro, Pocket and the wake models have no Omarchy installer, so
+// those keep their `omikomorebi-wire voice ...` terminal guidance in the rows.
 Row {
   id: host
   property var dialect: null

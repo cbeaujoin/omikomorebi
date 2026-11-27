@@ -194,14 +194,31 @@ description = "Check every generated bundle (avatars + A2UI)"
 depends = ["vendor:avatars:check", "agent:a2ui:check"]
 
 [tasks."voice:bench:read"]
-description = "Read the voice bench counters from a running daemon: mise run voice:bench:read [-- --json]"
+description = "Read the voice bench counters from a running daemon: mise run voice:bench:read [--json]"
 alias = ["voice-bench"]
-run = "{{vars.venv}}/bin/python tools/voice/bench/stats.py {{args}}"
+run = "{{vars.venv}}/bin/python tools/voice/bench/stats.py"
 
 [tasks."voice:test"]
 description = "Run the voice-bench test suite (sandboxed)"
 depends = ["setup"]
 run = "uv run --python {{vars.venv}}/bin/python pytest tools/voice/bench/tests -q"
+
+[tasks."voice:tts:pocket:check"]
+description = "Check the Pocket worker source and its sandboxed tests (no torch, no downloads)"
+depends = ["setup"]
+run = '''
+set -e
+{{vars.venv}}/bin/python -c 'compile(open("tools/voice/tts/pocket/pocket_worker.py").read(), "pocket_worker.py", "exec")'
+uv run --python {{vars.venv}}/bin/python pytest daemon/tests/test_pocket.py -q
+'''
+
+[tasks."voice:tts:pocket:setup"]
+description = "Install Pocket TTS into the shared voice venv: mise run voice:tts:pocket:setup [--from-dir DIR | --no-smoke]"
+run = "bin/omikomorebi-wire voice pocket setup"
+
+[tasks."voice:tts:pocket:verify"]
+description = "Check the pinned Pocket assets and config without loading torch"
+run = "bin/omikomorebi-wire voice pocket verify"
 
 [tasks."voice:wake:setup"]
 description = "Create the wake-word training venv (~/.venvs/omikomorebi-wakeword)"

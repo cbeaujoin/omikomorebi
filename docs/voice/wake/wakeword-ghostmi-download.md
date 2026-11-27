@@ -1,13 +1,20 @@
 # wakeword-ghostmi-download.md — publishing Ghostmi as a hash-pinned download
 
-**Status: plan only (written 2026-11-22 for 0.27.0, still not shipped as of
-0.30.0 — that release went to the second wake engine instead).** No download
-is wired into the daemon: a fresh install still needs a locally trained or
-built-in model. This is the build order for shipping the trained model so a
-fresh install has the default wake word without running the 25–35 min
-pipeline. The artefact and its terms are in
+**Status: plan only (written 2026-11-22 for 0.27.0, still not shipped after
+0.32.0 and the unreleased phase-8 Pocket work).** No download is wired into the
+daemon: a fresh install still needs a locally trained or built-in model. This
+is the build order for shipping the trained model so a fresh install has the
+default wake word without running the 25–35 min pipeline. The artefact and its
+terms are in
 [`wakeword-ghostmi-metrics.md`](wakeword-ghostmi-metrics.md); the method is
 [`wakeword-openwakeword.md`](wakeword-openwakeword.md) §8.
+
+**Phase-8 handoff (2026-11-27):** a Hugging Face model search found no published
+Ghostmi artefact, so the pinned constants and `wakeword fetch` verb below are
+still unimplemented. `bin/omikomorebi-wire wakeword install <dir>` remains the
+local path. Publishing the five files and recording their served-byte hashes
+(§3) is the blocker before §§4–8 can become code; do not invent pins or wire a
+download to an unverified URL.
 
 ## 1. Why a download
 

@@ -103,12 +103,36 @@ def test_voice_stats_is_a_tool_owned_read_only_verb(bench, monkeypatch):
     reply = bench.voice_stats(Daemon(), {})
     assert reply["ok"] is True
     assert reply["tts"] == "off"
-    assert set(reply["providers"]) == {"piper", "kokoro"}
+    assert set(reply["providers"]) == {"piper", "kokoro", "pocket"}
     assert reply["stats"]["measures"]["speak.ttfa"]["samples"] == 1
     assert reply["stats"]["counts"]["wake.accept"] == 1
     assert reply["rss"]["daemon"] and reply["rss"]["daemon"] > 0
     assert reply["rss"]["workers"] == {}
     assert bench.VERBS["voice-stats"] is bench.voice_stats
+
+
+def test_live_rss_includes_every_resident_worker(bench, monkeypatch):
+    from omikomorebi.voice.providers import kokoro, pocket
+
+    pids = {1111: 310.5, 2222: 178.25, 3333: 42.75}
+    monkeypatch.setattr(kokoro, "worker_pid", lambda: 1111)
+    monkeypatch.setattr(pocket, "worker_pid", lambda: 2222)
+    monkeypatch.setattr(bench, "rss_mib", lambda pid=None: pids.get(pid, 25.5))
+
+    class Wake:
+        def worker_pid(self):
+            return 3333
+
+    class Daemon:
+        stats = bench.Meter()
+        wake = Wake()
+
+    reply = bench.voice_stats(Daemon(), {})
+    assert reply["rss"]["workers"] == {
+        "kokoro": {"pid": 1111, "mib": 310.5},
+        "pocket": {"pid": 2222, "mib": 178.25},
+        "wake": {"pid": 3333, "mib": 42.75},
+    }
 
 
 def test_the_daemon_dispatches_to_the_tool_verb(monkeypatch):

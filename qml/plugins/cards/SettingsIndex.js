@@ -47,9 +47,11 @@ var entries = [
   { section: "voice", anchor: "sec-ptt-key", label: "Push-to-talk key",
     keywords: "push to talk ptt key hotkey shortcut bind hold F8 ALT SUPER chord rebind mouse button side click capture" },
   { section: "voice", anchor: "sec-voice", label: "Voice output",
-    keywords: "voice output tts speak out loud piper model onnx kokoro engine" },
+    keywords: "voice output tts speak out loud piper kokoro pocket model onnx engine" },
   { section: "voice", anchor: "sec-kokoro", label: "Kokoro voice and speed",
     keywords: "kokoro voice speed worker onnx synthesis engine af_heart" },
+  { section: "voice", anchor: "sec-pocket", label: "Pocket voice and weights",
+    keywords: "pocket kyutai voice quantize int8 weights worker synthesis engine marius javert" },
   { section: "voice", anchor: "sec-agent-replies", label: "Agent replies spoken",
     keywords: "agent reply replies spoken bubble voice" },
 

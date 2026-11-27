@@ -4,7 +4,7 @@ import QtQuick
 
 // Agent replies: the bubble is always there; speech is a voice-only option.
 // With voice off the row has no speech choice at all — speech is meaningless
-// until piper or Kokoro is on, so the UI shows the only real mode: bubble.
+// until piper, Kokoro or Pocket is on, so the UI shows the only real mode: bubble.
 Column {
   id: host
   property var dialect: null
@@ -34,6 +34,6 @@ Column {
     font.pixelSize: 10
     text: host.dialect.voiceOn
       ? "The agent's reply always shows in the bubble; this switch also speaks it when the voice is not muted."
-      : "Voice is off: replies are bubble-only. Turn on piper or Kokoro to speak them."
+      : "Voice is off: replies are bubble-only. Turn on piper, Kokoro or Pocket to speak them."
   }
 }

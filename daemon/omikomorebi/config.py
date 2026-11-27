@@ -56,7 +56,7 @@ def config_path() -> Path:
 
 
 DEFAULTS = {
-    "tts": "off",  # off | piper
+    "tts": "off",  # off | piper | kokoro | pocket
     "size": 240,  # the character's box, px (Overlay's omiSize)
     # The eyes look toward the pointer (the daemon feeds the global cursor).
     "eyes_follow": True,
@@ -139,6 +139,15 @@ DEFAULTS = {
         "providers": ["CPUExecutionProvider"],
         "threads": 0,  # 0 = let the worker decide
         "chunking": "sentence",
+    },
+    # Pocket TTS (docs/voice/tts/tts-pocket.md): a worker in the same venv as
+    # Kokoro, with pinned local weights/tokenizer/embeddings. CC BY model and
+    # per-voice licenses; only the license-checked catalog may be selected.
+    "pocket": {
+        "voice": "marius",  # pinned CC0 embedding from kyutai/tts-voices
+        "language": "english",
+        "quantize": False,  # int8 weights: smaller RSS, slightly slower
+        "keep_warm_s": 120,  # 0 = unload just after the line
     },
     # The wake word (docs/voice/wake/wakeword-openwakeword.md): a worker process with its
     # own model. Off by default; disabled means no process, no mic, no ONNX.
@@ -231,7 +240,7 @@ def config() -> dict:
     # A hand-edited or removed pack never leaves the daemon without a face.
     merged["avatar"] = avatars.normalize(merged.get("avatar"))
     # The provider enum is closed: anything unregistered is silence.
-    if merged.get("tts") not in ("off", "piper", "kokoro"):
+    if merged.get("tts") not in ("off", "piper", "kokoro", "pocket"):
         merged["tts"] = "off"
     # The Kokoro knobs are bounded here, like the size: a hand-edited config
     # (or an agent) cannot push the worker out of the library's own range.
@@ -251,6 +260,20 @@ def config() -> dict:
         warm = 120
     kokoro["keep_warm_s"] = max(0, min(3600, warm))
     merged["kokoro"] = kokoro
+    # Pocket's knobs are bounded too. Phase 8 provisions English only, so a
+    # hand-edited language cannot point the worker at unprovisioned assets.
+    pocket = merged.get("pocket")
+    if not isinstance(pocket, dict):
+        pocket = json.loads(json.dumps(DEFAULTS["pocket"]))
+    if pocket.get("language") not in ("english",):
+        pocket["language"] = "english"
+    pocket["quantize"] = bool(pocket.get("quantize"))
+    try:
+        pocket_warm = int(float(pocket.get("keep_warm_s", 120)))
+    except (TypeError, ValueError):
+        pocket_warm = 120
+    pocket["keep_warm_s"] = max(0, min(3600, pocket_warm))
+    merged["pocket"] = pocket
     # Same treatment for the wake word: a hand-edited threshold cannot make
     # the detector meaningless or deaf.
     wake = merged.get("wakeword")
@@ -316,7 +339,7 @@ def update(patch: dict) -> dict:
 
 
 def set_provider(name: str) -> dict:
-    if name not in ("off", "piper", "kokoro"):
+    if name not in ("off", "piper", "kokoro", "pocket"):
         raise ValueError(f"unknown tts provider {name!r}")
     current = config()
     current["tts"] = name

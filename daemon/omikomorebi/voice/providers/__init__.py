@@ -24,12 +24,13 @@ from __future__ import annotations
 
 from types import ModuleType
 
-from . import kokoro, piper
+from . import kokoro, pocket, piper
 from .base import Synth, clip, wav_info
 
 PROVIDERS: dict[str, ModuleType] = {
     piper.id: piper,
     kokoro.id: kokoro,
+    pocket.id: pocket,
 }
 
 
@@ -42,4 +43,14 @@ def get(provider_id: str) -> ModuleType | None:
     return PROVIDERS.get(str(provider_id or ""))
 
 
-__all__ = ["PROVIDERS", "Synth", "clip", "get", "ids", "kokoro", "piper", "wav_info"]
+__all__ = [
+    "PROVIDERS",
+    "Synth",
+    "clip",
+    "get",
+    "ids",
+    "kokoro",
+    "pocket",
+    "piper",
+    "wav_info",
+]

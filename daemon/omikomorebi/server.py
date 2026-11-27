@@ -38,7 +38,7 @@ from .desktop import activity, hyprland, placement, roaming
 from .state import write
 from .voice import ear, ptt, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
-from .voice.providers import kokoro
+from .voice.providers import kokoro, pocket
 from .voice.wake import Wake
 
 
@@ -186,6 +186,7 @@ class Daemon:
                 except OSError:
                     pass
             kokoro.shutdown()
+            pocket.shutdown()
             self.wake.shutdown()
             # The key is Hyprland's, not a config file: a stopped daemon must
             # not leave F8 running ctl commands into a dead socket.
@@ -337,10 +338,12 @@ class Daemon:
         self.push("musicmode " + str((settings.get("media") or {}).get("animation") or "party"))
         # The key lives in Hyprland, not in a user config: apply the new mode now.
         self.ptt.tick(force=True)
-        # A provider switch away from Kokoro reaps its worker: the engine's
-        # RAM belongs to the engine that is actually selected.
+        # A provider switch reaps the old worker: the engine's RAM belongs to
+        # the engine that is actually selected.
         if str(settings.get("tts") or "off") != kokoro.id:
             kokoro.shutdown()
+        if str(settings.get("tts") or "off") != pocket.id:
+            pocket.shutdown()
         self.roaming.reset_dwell()
         self._apply_policy(settings)
         self._apply_skills(settings)

@@ -84,6 +84,8 @@ function checkSettings(fail) {
     ["push to talk key", "sec-ptt-key"],
     ["always listen", "sec-listening"],
     ["kokoro", "sec-kokoro"],
+    ["pocket", "sec-pocket"],
+    ["pocket quantize", "sec-pocket"],
   ];
   for (const [query, anchor] of finds) {
     cases++;

@@ -328,7 +328,7 @@ and reports:
 | STT | `transcribe` (`ok`, `chars`) | `transcribe.ok`, `transcribe.error` |
 | TTS | `speak.preflight`, `speak.first_chunk`, `speak.ttfa`, `speak.synth`, `speak.playback`, `speak.total` | `speak.line`, `speak.chunk`, `speak.error`, `speak.chunk_error` |
 | Always listen | `always.phrase` | `always.drop` |
-| Memory | `kokoro.rss` at load, before shutdown and after the pid is gone (`gone: true`, `0.0` MiB), plus daemon/worker RSS at request time | — |
+| Memory | `kokoro.rss` and `pocket.rss` at load, before shutdown and after the pid is gone (`gone: true`, `0.0` MiB), plus daemon/worker RSS at request time | — |
 
 This is the instrument to use when improving the latency or memory story;
 `voice-v2-measurements.md` stays the historical record of the measurements

@@ -100,8 +100,9 @@ vendored or copied here.
 
 The voice features drive programs the user installs; no engine binary, model
 or voice file is vendored here. `omikomorebi-wire voice setup` downloads the
-Kokoro assets into the user's data dir after checking their sha256, and the
-wake engine's built-in models after the same check.
+Kokoro assets into the user's data dir after checking their sha256,
+`omikomorebi-wire voice pocket setup` does the same for Pocket TTS, and the
+wake engine's built-in models are checked the same way.
 
 - **voxtype** ([voxtype.io](https://voxtype.io), MIT) — the STT CLI on the
   machine. Nothing of it is vendored: the daemon calls `voxtype transcribe`
@@ -112,6 +113,19 @@ wake engine's built-in models after the same check.
 - **Kokoro-ONNX** — the `kokoro-onnx` wrapper is MIT
   (github.com/thewh1teagle/kokoro-onnx); the Kokoro-82M model is Apache-2.0
   (hexgrad/Kokoro-82M).
+- **Pocket TTS** ([kyutai-labs/pocket-tts](https://github.com/kyutai-labs/pocket-tts)) —
+  the Python package and worker code are MIT; the pinned
+  `pocket-tts-without-voice-cloning` English weights are
+  [CC BY 4.0](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning)
+  and prohibit voice impersonation or cloning without explicit lawful consent.
+  The plugin installs CPU-only torch from PyTorch's index and offers only six
+  pinned embeddings, never an arbitrary audio prompt or URL:
+  `marius` and `javert` come from the Unmute voice donations (CC0), while
+  `bill_boerst`, `caro_davy`, `peter_yearsley` and `stuart_bell` come from
+  Voice-Zero's LibriVox readings ([kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices),
+  CC0). Other sources in that repository are VCTK and Alba MacKenna (CC BY 4.0)
+  or Expresso and EARS (CC BY-NC 4.0); they are deliberately not shipped.
+  No package, model, tokenizer or voice file is vendored here.
 - **espeak-ng** (GPL-3.0) — reached through `espeakng-loader` inside the
   Kokoro worker process, the same way piper is invoked as a program.
 - **openWakeWord** (Apache-2.0) — the wake-word engine, its bundled

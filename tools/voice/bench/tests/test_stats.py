@@ -10,10 +10,14 @@ def reply(*, enabled: bool = False) -> dict:
         "providers": {
             "piper": {"ok": True, "voice_count": 1, "detail": ""},
             "kokoro": {"ok": False, "detail": "missing model", "voice_count": 0},
+            "pocket": {"ok": False, "detail": "missing model", "voice_count": 6},
         },
         "rss": {
             "daemon": 25.5,
-            "workers": {"kokoro": {"pid": 1234, "mib": 310.2}},
+            "workers": {
+                "kokoro": {"pid": 1234, "mib": 310.2},
+                "pocket": {"pid": 5678, "mib": 178.3},
+            },
         },
         "stats": {
             "enabled": enabled,
@@ -36,8 +40,10 @@ def test_disabled_table(stats_cli, capsys):
     assert out.startswith("engine: off\n")
     assert "piper    ok  voices=1" in out
     assert "kokoro   missing  missing model" in out
+    assert "pocket   missing  voices=6  missing model" in out
     assert "daemon   25.5 MiB" in out
     assert "kokoro   310.2 MiB (pid 1234)" in out
+    assert "pocket   178.3 MiB (pid 5678)" in out
     assert "stats    off  ring=256" in out
     assert "speak.ttfa" not in out
 

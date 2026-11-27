@@ -1,11 +1,61 @@
 # Omikomorebi
 
-**Omi**, the official Omarchy mascot, is the default desktop companion for
-[Omarchy](https://omarchy.org), and **Ghostmi**, the original MIT character, is
-one click away. The companion lives
-in the shell you already run, hears you through
-[voxtype](https://github.com/peteonrails/voxtype), thinks with your machine's own
-agent, and answers on screen — and out loud if you ask it to.
+<p align="center">
+  <strong>A companion for the shell you already shaped.</strong><br>
+  An Omarchy shell plugin: Omi or Ghostmi follows your windows,
+  chats through your default agent, and speaks locally when you ask.
+</p>
+
+<p align="center">
+  <a href="https://omarchy.org"><img src="https://img.shields.io/badge/Omarchy-shell_plugin-2f6fed?style=flat-square" alt="Omarchy plugin"></a>
+  <img src="https://img.shields.io/badge/version-0.32.0-blue?style=flat-square" alt="Version 0.32.0">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/code-Ghostmi_MIT-green?style=flat-square" alt="MIT code and Ghostmi"></a>
+  <a href="THIRD_PARTY.md"><img src="https://img.shields.io/badge/Omi-design_reserved-orange?style=flat-square" alt="Omi design license note"></a>
+  <a href="#how-to-contribute"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#30-second-tour">Tour</a> ·
+  <a href="#why-omarchy-users-install-it">Why</a> ·
+  <a href="#why-i-built-it">Story</a> ·
+  <a href="#how-to-contribute">Contribute</a> ·
+  <a href="#docs">Docs</a>
+</p>
+
+## Install
+
+```sh
+omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
+```
+
+That is the whole install. On the first shell load the plugin wires itself: it
+links `omikomorebi-ctl` into `~/.local/bin`, links its systemd user unit into
+`~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
+keeps it current), then enables and starts the daemon. A unit file you already
+have at that path is enabled but never overwritten.
+
+To stop it starting at login, use **Settings → Behavior → Daemon service** or
+`omikomorebi-wire off`; `on` brings it back. If the first load could not wire
+it, `omikomorebi-wire status` says what is missing.
+
+Add the **Omikomorebi** bar widget from Omarchy's bar settings if it is not
+there yet. Summon Omi at any time with:
+
+```sh
+omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
+```
+
+## Why Omarchy users install it
+
+- **Native to your setup** — QML in the Omarchy shell, placed by Hyprland,
+  drawn in your theme, with the character in your bar.
+- **Agent-first** — it uses Omarchy's default agent and keeps one dedicated
+  conversation for chat, dictation and voice turns.
+- **Local by default** — voxtype hears; piper, Kokoro and Pocket speak on CPU.
+  Voice is optional and off until you ask for it.
+
+## 30-second tour
 
 <p align="center">
   <em>Demo coming soon — a short recording and screenshots will live here.</em>
@@ -17,11 +67,11 @@ When the assets exist, replace the note above with a two-column table:
 <table>
   <tr>
     <td align="center" valign="top">
-      <img src="screenshots/demo.gif" alt="Ghostmi on the desktop: breathing, listening, thinking, and answering in a bubble" width="480"><br>
+      <img src="docs/assets/demo.gif" alt="Ghostmi on the desktop: breathing, listening, thinking, and answering in a bubble" width="480"><br>
       <sub>Ghostmi on the Hyprland desktop</sub>
     </td>
     <td align="center" valign="top">
-      <img src="screenshots/chat.png" alt="Ghostmi's chat panel open beside it" width="360"><br>
+      <img src="docs/assets/chat.png" alt="Ghostmi's chat panel open beside it" width="360"><br>
       <sub>One conversation, in the character's own agent session</sub>
     </td>
   </tr>
@@ -53,7 +103,8 @@ It is native to the stack you already have:
   and panels that sit beside it instead of in the middle of the screen.
 - **MPRIS speaks to it.** Music gives it the party face; video and fullscreen
   make it vanish until it ends.
-- **Voice is optional.** Off by default; piper is local and CPU-only.
+- **Voice is optional.** Off by default; piper, Kokoro-ONNX and Pocket TTS all
+  run locally on the CPU.
 
 What you get:
 
@@ -103,8 +154,11 @@ the stored style is kept for the next character.
   silent pet.
 - **Optional voice out:** [piper](https://github.com/OHF-Voice/piper1-gpl) —
   local, CPU-only, one ~60 MB voice (`omarchy install app 'Piper TTS'
-  piper-tts`, or the card's **install piper** button) — or Kokoro-ONNX, a worker
-  with a 326 MB model and 54 voices (`omikomorebi-wire voice setup`).
+  piper-tts`, or the card's **install piper** button), Kokoro-ONNX — a worker
+  with a 326 MB model and 54 voices (`omikomorebi-wire voice setup`) — or
+  [Pocket TTS](https://github.com/kyutai-labs/pocket-tts), a CPU worker with a
+  pinned 219 MB English model and six CC0 voices
+  (`omikomorebi-wire voice pocket setup`).
 - **Optional hands-free wake word:** a wake worker, off by default; *Settings ›
   Voice › Hands-free listening* picks *wake word* or *always listen* (one at a
   time — they share the microphone), and `omikomorebi-ctl wake on` /
@@ -128,28 +182,14 @@ the stored style is kept for the next character.
 - **Python 3 and systemd --user** — both already on Omarchy. The daemon is
   stdlib-only; there is nothing to install for it.
 
-## Install
+### External dependencies
 
-```sh
-omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
-```
-
-That is the whole install. On the first shell load the plugin wires itself: it
-links `omikomorebi-ctl` into `~/.local/bin`, links its systemd user unit into
-`~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
-keeps it current), then enables and starts the daemon. A unit file you already
-have at that path is enabled but never overwritten.
-
-To stop it starting at login, use **Settings → Behavior → Daemon service** or
-`omikomorebi-wire off`; `on` brings it back. If the first load could not wire
-it, `omikomorebi-wire status` says what is missing.
-
-Add the **Omikomorebi** bar widget from Omarchy's bar settings if it is not
-there yet. Summon Omi at any time with:
-
-```sh
-omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
-```
+The plugin itself needs only Omarchy/Quattro, Hyprland, Python 3 and
+`systemd --user`. Optional surfaces bring their own dependencies: voxtype for
+hearing, your chosen Omarchy agent for thinking, and the provisioned voice
+venv for piper, Kokoro-ONNX or Pocket TTS. Heavy engines run in worker
+processes, never inside the stdlib daemon. Full provenance and licences are in
+[THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## First run
 
@@ -164,10 +204,11 @@ to the live pet as you pick it:
    and the transit style (the styles Omi's design forbids stay disabled).
 2. **Movement** — where it sits, whether window switches follow, and roaming.
 3. **Behavior** — idle mood, the sleep timer, and visible or hidden at startup.
-4. **Language & Voice** — reply and hearing languages, piper or Kokoro, the
-   hands-free mode, and the Omarchy installers for voxtype and piper. Kokoro
-   and the wake models keep their `omikomorebi-wire voice setup` guidance
-   because Omarchy has no installer for them yet.
+4. **Language & Voice** — reply and hearing languages, piper, Kokoro or Pocket,
+   the hands-free mode, and the Omarchy installers for voxtype and piper.
+   Kokoro, Pocket and the wake models keep their `omikomorebi-wire` guidance
+   (`voice setup`, `voice pocket setup`) because Omarchy has no installer for
+   them yet.
 5. **Agent** — Omarchy's default or a specific agent, ask-before-acting (on by
    default), and the optional skills.
 
@@ -356,7 +397,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Look** | Character (Ghostmi or Omi, with a live preview), ink (theme, Omarchy accent, or custom), size (a 160–320 slider; the wheel moves in 40 px steps), and eyes follow the pointer (on/off; rested while a card or the menu is open or the character sleeps). |
 | **Movement** | Where it sits (seven placements, with an explanation), follow window switches (on/off), roaming (off/calm 60 s/normal 20 s/energetic 8 s), and how it moves (instant or animated: calm/bouncy/jelly/rolling/teleport/matrix/particles, plus **demo**). |
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
-| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — what voxtype transcribes, not what Omi answers in; a non-English language needs a multilingual whisper model, since voxtype's `base.en` default is English-only); **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key — captured by pressing it, or a mouse button, just below the mode — and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro, a play/stop button for the sample, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; whether agent replies are spoken or bubble-only. |
+| **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — what voxtype transcribes, not what Omi answers in; a non-English language needs a multilingual whisper model, since voxtype's `base.en` default is English-only); **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key — captured by pressing it, or a mouse button, just below the mode — and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro/pocket, a play/stop button for the sample, a picker of the voices found on the machine — greyed while Voice is off or the engine is not installed); **Kokoro** voice and speed; **Pocket** voice, full/int8 weights and install note; whether agent replies are spoken or bubble-only. |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), **draw controls** (native A2UI surfaces under an answer, or text only), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character, and a play/stop control replays or stops it (stop returns the current face). |
@@ -476,7 +517,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (160–320, clamped). |
-| `tts off\|piper\|kokoro\|on\|test` | Voice provider. |
+| `tts off\|piper\|kokoro\|pocket\|status\|test` | Voice provider. |
 | `voice doctor` | Every engine's health: binary/worker, assets, voices, device. |
 | `wake on\|off\|status\|test` | The hands-free ear: arm it, release the mic, read its state, or log live scores for 30 s. |
 | `cancel` | Stops the current turn and speech. |
@@ -507,7 +548,7 @@ entry points (bar, keybinding, menu) call the same CLI.
 | --- | --- | --- |
 | Hear you | `voxtype transcribe` on a 16 kHz capture (`voice/ear.py`) | the voxtype plugin already installed |
 | Think | your configured agent, in the character's own session (`agent/agentchat.py`); an OpenAI-compatible endpoint is the no-agent fallback (`agent/brain.py`) | resolved at runtime, nothing baked in |
-| Speak (optional) | piper (`voice/speak.py`) | a piper install you own |
+| Speak (optional) | piper, Kokoro-ONNX or Pocket TTS through the provider seam (`voice/speak.py`) | the engine and assets you installed; the daemon only drives workers |
 | Draw | QML shapes in the overlay the shell already runs (`Overlay.qml`, `OmiAvatar.qml`) | this repository — the geometry is code |
 | Place | `hyprctl` → `desktop/hyprland.py` → `desktop/placement/` → `desktop/roaming.py` | this repository |
 | React | MPRIS players and the fullscreen window (`desktop/media.py`) | the desktop |
@@ -711,7 +752,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` and falls back to `whisper`/`whisper-cli`, then to a `WHISPER_API_BASE` endpoint. |
 | `voice/ptt.py` | Push to talk: the held-key capture state machine. `start()` takes the shared busy slot and records; `stop()` (the key's release) transcribes and asks. It refuses while the wake ear is armed, another turn holds the slot, or Omi is thinking/speaking, and the chat's cancel drops the phrase. It also owns the key's lifecycle: `tick()` installs/removes it and `shutdown()` takes it back. |
 | `voice/speak.py` | Voice-out facade: the provider seam (`provider()`, `chunk_texts()`, `synthesize()`), the shared `envelope()` mouth curve and `play()` sink. Everything raises on failure; the caller skips. |
-| `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe), `kokoro.py` (worker client, assets, keep-warm), `worker.py` (the NDJSON child-process client both workers use) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
+| `voice/providers/` | The engines behind that seam: `piper.py` (binary, voices, install probe), `kokoro.py` and `pocket.py` (worker clients, assets, keep-warm), `worker.py` (the NDJSON child-process client the worker engines share) and `base.py` (the `Synth` hand-off). A streaming engine registers here without `server.py` learning its name. |
 | `voice/mutes.py` | Mute composition: the config's `muted` booleans are the baseline; holders add on top — `sleep` holds both keys while the character is asleep, `media` holds whatever the media settings ask for while music plays. A release recomputes from the baseline, so a user write mid-hold survives. |
 | `desktop/hotkey.py` | The push-to-talk key, installed at runtime with `hyprctl eval` and never written into `~/.config/hypr`. Follows Omarchy's `o.bind_hold` recipe: a press bind and a transparent, non-consuming release bind, both described so `hyprctl binds` can tell ours from a user's F8. Key and modifier mask are matched together (Omarchy's SUPER+mouse:272 drag is not our bare mouse:272), a mouse button's press is non-consuming so the click still reaches the window, and a foreign bind wins — PTT then has no key. |
 | `desktop/hyprland.py` | The only place that reads Hyprland: `available()`, `snapshot()` (clients, monitors, active window), `monitor()`, `cursor()` (for the gaze and smart follow), and `inside()` (the click-safe guard). Pure reads, no policy. |
@@ -792,7 +833,8 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   │   ├── base.py         # the Synth hand-off (wav, rate, duration)
 │       │   │   ├── worker.py       # the NDJSON child-process client
 │       │   │   ├── piper.py        # piper binary, voices, install probe
-│       │   │   └── kokoro.py       # Kokoro worker: assets, voices, keep-warm
+│       │   │   ├── kokoro.py       # Kokoro worker: assets, voices, keep-warm
+│       │   │   └── pocket.py       # Pocket worker: pinned assets, keep-warm
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the desktop the character moves in
 │           ├── hotkey.py           # the runtime push-to-talk bind (no ~/.config writes)
@@ -847,6 +889,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── bench/                  # dev-only latency/RSS probe (not an Omi feature)
 │   │   ├── workers/                # shared runtime pins (wire voice setup)
 │   │   ├── tts/kokoro/             # the ONNX worker (runs in the 3.13 venv)
+│   │   ├── tts/pocket/             # the Pocket worker, CPU pin and YAML
 │   │   └── wake/wakeword/          # openWakeWord worker + the Ghostmi trainer
 │   │                               #   (generate → features → train → export → evaluate)
 │   └── settings.js                 # settings search index: anchors and expected hits
@@ -856,7 +899,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── README.md               # index: design → STT/TTS/wake → measurements
 │       ├── pipeline/               # end-to-end design, phase plan, measurements
 │       ├── stt/                    # voxtype: capture → VAD → transcription
-│       ├── tts/                    # voice-out + the Kokoro-ONNX provider seam
+│       ├── tts/                    # voice-out + Kokoro-ONNX/Pocket providers
 │       └── wake/                   # openWakeWord, LiveKit-WakeWord, Ghostmi
 ├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/a2ui/install…)
 ├── AGENTS.md                       # the development guide for coding agents
@@ -911,12 +954,13 @@ two symlinks (`~/.local/bin/omikomorebi-ctl`, the systemd unit) and the
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you
 turned it on. Captured audio is 16 kHz PCM handed to local `voxtype`; the
-plugin uploads no audio. Voice output is local piper.
+plugin uploads no audio. Voice output is local piper, Kokoro-ONNX or Pocket TTS.
 
 **What leaves the machine.** The text of a turn goes to whichever agent and
 model you configured — that agent's own network calls and terms — or, for the
-no-agent brain, the OpenAI-compatible endpoint you configure. The plugin opens
-no network connections itself.
+no-agent brain, the OpenAI-compatible endpoint you configure. The daemon opens
+no network connections itself; the provisioning helpers download pinned engine
+assets from Hugging Face and CPU-only torch wheels from PyTorch's index.
 
 **Permissions.** OpenCode runs in the workspace with your permissions; *ask
 before acting* adds the plugin's ask rules there. The headless adapters
@@ -977,9 +1021,12 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **QML edits do not show up** — a QML change needs a full shell restart, not
   a rescan. From a checkout, `mise run install` does it.
 - **No voice** — check `omikomorebi-ctl status` for the provider and mutes;
-  piper needs a working install and a voice file. **Settings → Voice** lists
-  the `.onnx` voices in `~/.local/share/piper/voices`, says so when piper is
-  not installed, and greys the picker while Voice is off.
+  `omikomorebi-ctl voice doctor` reports each engine's assets. piper needs a
+  working install and a voice file, Kokoro and Pocket need
+  `omikomorebi-wire voice setup` / `voice pocket setup`. **Settings → Voice**
+  lists the `.onnx` voices in `~/.local/share/piper/voices` and the pinned
+  Pocket catalog, says so when an engine is not installed, and greys the
+  picker while Voice is off.
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
 - **Listening does nothing** — voxtype must be installed and working; the
@@ -995,6 +1042,112 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - **A stale character after an update** — restart the daemon and the shell
   (`mise run install` from a checkout). If you edited a pack, regenerate the
   bundle with `mise run vendor:avatars:build` first.
+
+## Docs
+
+- [Voice docs index](docs/voice/README.md)
+- [Voice pipeline architecture](docs/voice/pipeline/voice-pipeline-architecture.md)
+- [Implementation plan and phase status](docs/voice/pipeline/voice-v2-implementation-plan.md)
+- [Measured voice costs](docs/voice/pipeline/voice-v2-measurements.md)
+- [Pocket TTS](docs/voice/tts/tts-pocket.md)
+- [A2UI design note](docs/agent/a2ui.md)
+- [Changelog](CHANGELOG.md)
+- [Third-party notices](THIRD_PARTY.md)
+- [Working contract for code changes](AGENTS.md)
+
+## Why I built it
+
+Omikomorebi started as a playground for learning how Omarchy really works:
+how a shell plugin is wired, how Quickshell draws a living surface, how
+Hyprland places things without fighting the user, and how an agent can feel at
+home on the machine instead of inside another chat app.
+
+It is also an excuse to learn the internal mechanics I care about:
+
+- **Omarchy usage and customization** — themes, bar widgets, plugin wiring,
+  keybindings, and config files the user can still read and change.
+- **Hyprland and Quickshell architecture** — placement, layering, panels,
+  pointer behaviour, and QML that stays a pure view.
+- **Agentic engineering** — writing the contract, tests, docs and worker seams
+  so an agent can safely help build the next change.
+- **Agents in daily use** — one dedicated session for chat, dictation and
+  voice turns, using Omarchy's default agent rather than a separate silo.
+- **Local and self-hosted model workflows** — local STT and TTS first, with
+  the agent/model layer left configurable, so nothing depends on a cloud voice.
+- **Local LLM and resource questions** — what can realistically run on the
+  desktop, what belongs in a worker process, and what should stay optional.
+
+The result is intentionally small, inspectable and removable. It is a toy with
+a serious engineering constraint: the desktop you already shaped stays in
+control.
+
+## How to contribute
+
+Pull requests are welcome. Start with [AGENTS.md](AGENTS.md): it is the working
+contract for the repository, especially the "no runtime dependency in the
+daemon", "tests never touch the live machine", and "generated data is rebuilt,
+never hand-edited" rules.
+
+### Add a feature with a PR
+
+1. Open an issue first if the change affects a config key, a ctl verb, a
+   voice provider, a character pack, or the settings/wizard UI.
+2. Keep one change per PR.
+3. Add a sandboxed test for the new behaviour.
+4. Run:
+
+   ```sh
+   mise run check
+   ```
+
+5. For QML, manifest or pack changes, say what you verified with
+   `mise run install` and a shell restart.
+
+### Review with your own agent
+
+You can use your agent to review a diff before opening or merging a PR. Useful
+review prompts:
+
+- **Security:** "Review this as an Omarchy plugin that runs unsandboxed as the
+  user. Look for sudo/pkexec, unpinned downloads, remote code execution,
+  unsafe config writes, and anything that touches files outside the plugin's
+  documented paths."
+- **Architecture:** "Check that this change respects the daemon/QML/data split,
+  keeps heavy engines in workers, and does not add a second copy of a shared
+  mapping, player, or settings table."
+- **Resources:** "Find new wakeups, timers, polling, RSS, CPU, or worker
+  lifetime costs. Which bench counter would show the regression?"
+- **Docs:** "List every README, AGENTS.md, THIRD_PARTY.md, settings index,
+  and About-card line that this change makes stale."
+
+Please turn agent findings into a concrete issue or PR comment with file paths
+and evidence, not a wall of generated prose.
+
+### Feedback from real usage
+
+The most useful feedback is boring and specific:
+
+- Omarchy version, shell version, and plugin version.
+- What you expected, what happened, and the exact command or click path.
+- `journalctl --user -u omikomorebi -n 100` when the daemon is involved.
+- `mise run log` when the shell/UI is involved.
+- Whether the behaviour survives a daemon restart and a full shell restart.
+
+Security findings should not be posted publicly with exploit details. Use
+GitHub's private vulnerability reporting for the repository, or contact the
+maintainer privately first.
+
+### Support the work
+
+Support is optional; code and feedback matter more.
+
+- **Tokens:** if you have spare model/API tokens for evaluation, benchmarking,
+  or documentation review, open an issue titled `[tokens] ...` with what you
+  can provide and any limits.
+- **Crypto:** crypto donations are welcome when a stable address is published;
+  ask in an issue before sending anything.
+- **Never required:** funding does not buy roadmap control, and PRs do not
+  depend on it.
 
 ## Credits
 

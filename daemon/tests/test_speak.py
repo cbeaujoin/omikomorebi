@@ -135,17 +135,19 @@ def test_chunk_texts_keeps_a_piper_line_whole():
 def test_chunk_texts_streams_for_other_engines():
     line = "One sentence here that is long enough. And a second sentence after it."
     assert speak.chunk_texts(line, "kokoro") == speak.sentence_chunks(line)
+    assert speak.chunk_texts(line, "pocket") == speak.sentence_chunks(line)
 
 
 # ----------------------------------------------------------------- the seam
 
 
 def test_the_providers_are_registered_and_selected():
-    from omikomorebi.voice.providers import kokoro
+    from omikomorebi.voice.providers import kokoro, pocket
 
-    assert speak.ids() == ("piper", "kokoro")
+    assert speak.ids() == ("piper", "kokoro", "pocket")
     assert speak.provider({"tts": "piper"}) is piper
     assert speak.provider({"tts": "kokoro"}) is kokoro
+    assert speak.provider({"tts": "pocket"}) is pocket
     assert speak.provider({"tts": "off"}) is None
     assert speak.provider({"tts": "nonsense"}) is None
 

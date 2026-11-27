@@ -1010,6 +1010,9 @@ Item {
       kokoroVoices: client.kokoroVoices
       kokoroReady: client.kokoroReady
       kokoroNote: client.kokoroNote
+      pocketVoices: client.pocketVoices
+      pocketReady: client.pocketReady
+      pocketNote: client.pocketNote
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
@@ -1088,6 +1091,9 @@ Item {
       kokoroVoices: client.kokoroVoices
       kokoroReady: client.kokoroReady
       kokoroNote: client.kokoroNote
+      pocketVoices: client.pocketVoices
+      pocketReady: client.pocketReady
+      pocketNote: client.pocketNote
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest

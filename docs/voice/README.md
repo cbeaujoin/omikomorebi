@@ -13,6 +13,7 @@ each. `docs/agent/a2ui.md` is the other doc tree — the agent/A2UI contract.
 | How does capture → VAD → transcription work? | [`stt/voxtype.md`](stt/voxtype.md) |
 | How is the answer turned into speech? | [`tts/voice-out.md`](tts/voice-out.md) |
 | What is the provider seam and Kokoro-ONNX? | [`tts/tts-kokoro-onnx.md`](tts/tts-kokoro-onnx.md) |
+| What does the third TTS engine (Pocket) need? | [`tts/tts-pocket.md`](tts/tts-pocket.md) |
 | How does the wake word work, and how was Ghostmi trained? | [`wake/wakeword-openwakeword.md`](wake/wakeword-openwakeword.md) |
 | What is the second (LiveKit) engine? | [`wake/wakeword-livekit.md`](wake/wakeword-livekit.md) |
 | How does the trained head measure, and how is it published? | [`wake/wakeword-ghostmi-metrics.md`](wake/wakeword-ghostmi-metrics.md), [`wake/wakeword-ghostmi-download.md`](wake/wakeword-ghostmi-download.md) |
@@ -37,6 +38,8 @@ each. `docs/agent/a2ui.md` is the other doc tree — the agent/A2UI contract.
 - [`voice-out.md`](tts/voice-out.md) — piper, streaming envelopes, mutes, knobs.
 - [`tts-kokoro-onnx.md`](tts/tts-kokoro-onnx.md) — the provider abstraction, the
   worker protocol, provisioning and the Kokoro-ONNX engine.
+- [`tts-pocket.md`](tts/tts-pocket.md) — the phase-8 provider: Pocket TTS in
+  the existing Python voice venv, with pinned assets and a small catalog.
 
 ## wake — always listening
 

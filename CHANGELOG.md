@@ -3,6 +3,34 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## Unreleased — phase 8
+
+Pocket TTS is the third optional TTS provider, behind the existing worker seam.
+
+- Settings → Voice and the first-run wizard offer `off / piper / kokoro /
+  pocket`. Pocket shares the existing Python 3.13 voice venv — no second venv,
+  AUR build, cargo/cmake step or daemon dependency — and keeps its model
+  between lines behind a bounded keep-warm setting.
+- `omikomorebi-wire voice pocket status|setup|verify|remove` installs CPU-only
+  torch from PyTorch's index, refuses any `nvidia-*` wheel, and pins the
+  English model, tokenizer and six voice embeddings by size and sha256. The
+  generated local YAML keeps synthesis offline; the card offers only the
+  license-checked catalog and never clones an arbitrary voice.
+- `mise run voice:tts:pocket:check|setup|verify` mirrors the tool tree. Tests
+  use a fake NDJSON worker in a sandbox: no torch, model download, mic, live
+  config or desktop. The dev bench stays opt-in with a `pocket.rss` span and a
+  live Pocket row beside Kokoro and wake.
+- The `voice:bench:read` and `voice:tts:pocket:setup` mise wrappers forward
+  extra arguments to their CLIs (`mise run voice:bench:read --json`) instead of
+  templating a nonexistent `{{args}}` variable; both task descriptions and the
+  bench README now use the working form.
+- README, AGENTS.md, THIRD_PARTY.md and the in-app About card name Pocket's MIT
+  code, CC BY 4.0 model and the per-voice CC0 notices. `tts-pocket.md` carries a
+  manual handoff with the exact bench/restore commands; no release version or
+  live spoken-turn measurement is claimed here.
+
+Tests: 529 (516 daemon, 13 bench).
+
 ## 0.32.0 — 2026-11-27
 
 A structural release: the repository now mirrors the features it ships.

@@ -4,6 +4,8 @@
 > second (0.20.0, with its settings card in 0.23.0). The provider seam is
 > specified in `tts-kokoro-onnx.md`, and the end-to-end flow in
 > `../pipeline/voice-pipeline-architecture.md`; everything described here is live.
+> A third engine, Pocket TTS, is implemented in `tts-pocket.md` (phase 8,
+> unreleased); its rows below are live in the code.
 
 ## The design
 
@@ -28,6 +30,7 @@ installable from Arch, and testable without a private server.
 | --- | --- | --- | --- | --- |
 | **piper** (default when enabled) | Offline VITS-class voices; one ~60 MB model file per voice, CPU-only, sub-second sentences. | tens of MB | `piper-tts` (AUR, `uv tool install piper-tts` also works); voices are separate data files. | **The shipped provider.** Cheapest to enable, cheapest to reason about, no GPU claim, nothing to host. |
 | **kokoro** (opt-in) | Kokoro-82M via `kokoro-onnx`, a worker process, 24 kHz, sentence-streamed. | ~310 MiB fp32 model + 27 MiB voices, 488 MiB RSS warm | `uv` venv (Python 3.13) + published ONNX assets, one `omikomorebi-wire voice setup` | **Shipped** (0.20.0). See `tts-kokoro-onnx.md` and `../pipeline/voice-v2-measurements.md`. |
+| **pocket** (opt-in) | Kyutai Pocket TTS through a worker in the existing voice venv, sentence chunks, 24 kHz. | ~219 MiB pinned English model + CPU torch in the shared venv + ~5–8 MiB per voice | `omikomorebi-wire voice pocket setup` (CPU-index venv + pinned assets); no cargo/cmake | **Phase 8, implemented (unreleased).** See `tts-pocket.md`. |
 | OpenRouter TTS | Remote TTS via an LLM relay. | — | — | **Skipped** for the reason above. |
 
 ## The pipeline, as implemented
@@ -115,12 +118,13 @@ knobs belong to the provider the user chose, not to the product:
 
 | Key | Meaning |
 | --- | --- |
-| `tts` | `off` (default) \| `piper` \| `kokoro` |
+| `tts` | `off` (default) \| `piper` \| `kokoro` \| `pocket` |
 | `piper.model` | the voice file (default `~/.local/share/piper/voices/en_US-lessac-medium.onnx`; the settings card offers the `.onnx` files found there — and in the configured model's own folder — as a picker) |
 | `piper.length_scale` | prosody: >1 slower, <1 faster (default 1.0; the flag is only passed when it differs) |
 | `kokoro.voice` / `kokoro.blend` | a style name (`af_heart`), or a weighted blend (`af_bella:60,af_sky:40`) that wins over `voice` |
 | `kokoro.speed` / `kokoro.lang` | 0.5–2.0; a language, filled from the voice prefix when empty |
 | `kokoro.keep_warm_s` | how long the worker stays loaded; 0 unloads just after the line |
+| `pocket.voice` / `pocket.language` / `pocket.quantize` | a pinned CC0 catalog voice, supported language (`english`) and int8 weights, plus `pocket.keep_warm_s` (0–3600); see `tts-pocket.md` |
 
 ## Lip-sync
 

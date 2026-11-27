@@ -23,6 +23,9 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  property var pocketVoices: []
+  property bool pocketReady: false
+  property string pocketNote: ""
   property var wake: ({})
   property var wakeModels: []
   property var wakeTest: ({})
@@ -89,6 +92,7 @@ Item {
   // patch(), and style through these three colours.
   readonly property bool voiceOn: root.cfg("tts", "off") !== "off"
   readonly property bool engineIsKokoro: root.cfg("tts", "off") === "kokoro"
+  readonly property bool engineIsPocket: root.cfg("tts", "off") === "pocket"
   readonly property bool voicePlaying: root.daemonState === "speaking"
   readonly property bool listeningNow: root.daemonState === "listening"
   readonly property bool wakeTesting: !!root.wakeTest && root.wakeTest.active === true
@@ -245,6 +249,8 @@ Item {
     root.cfg("tts", "off") === "off" ? "bubble only"
     : root.engineIsKokoro ? String(root.cfg("tts", "off")) + " / "
                             + String(root.cfg("kokoro.voice", "af_heart"))
+    : root.engineIsPocket ? String(root.cfg("tts", "off")) + " / "
+                            + String(root.cfg("pocket.voice", "marius"))
     : String(root.cfg("tts", "off")) + " / " + String(root.cfg("piper.model", "")).split("/").pop()
   readonly property string listeningSummary:
     root.wakeOn ? "wake word" : root.pttOn ? "push to talk"
@@ -310,6 +316,21 @@ Item {
   }
   function kokoroVoiceIndex(value) {
     var opts = root.kokoroVoiceOptions()
+    for (var i = 0; i < opts.length; i++)
+      if (opts[i].id === String(value)) return i
+    return 0
+  }
+  function pocketVoiceOptions() {
+    var list = root.pocketVoices || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i] || ({})
+      out.push({ id: String(row.id || ""), text: String(row.text || row.id || "") })
+    }
+    return out
+  }
+  function pocketVoiceIndex(value) {
+    var opts = root.pocketVoiceOptions()
     for (var i = 0; i < opts.length; i++)
       if (opts[i].id === String(value)) return i
     return 0

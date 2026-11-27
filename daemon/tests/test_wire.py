@@ -262,6 +262,141 @@ def test_voice_remove_only_touches_its_own_files(sandbox):
     assert stranger.is_file()
 
 
+def _tiny_pocket_assets(sandbox, monkeypatch):
+    """Replace the real ~225 MB pins with three tiny, hash-checked files."""
+    source = sandbox / "pocket-download"
+    records = {}
+    for label, relative in (
+        ("model", "model.safetensors"),
+        ("tokenizer", "tokenizer.json"),
+        ("marius", "voices/marius.safetensors"),
+    ):
+        hf_path = "languages/english/" + relative
+        content = label.encode()
+        path = source / hf_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        records[label] = (hf_path, len(content), wire._sha256(path), relative)
+    monkeypatch.setattr(wire, "POCKET_ASSETS", records)
+    monkeypatch.setattr(wire, "POCKET_VOICES", ("marius",))
+    return source
+
+
+def _pocket_run_spy(monkeypatch):
+    """Record subprocesses; the CPU-index check and the smoke both succeed."""
+
+    class Result:
+        returncode = 0
+        stdout = '{"ok": true, "duration": 0.2}'
+        stderr = ""
+
+    calls = []
+
+    def fake_run(argv, timeout=20):
+        calls.append(list(argv))
+        result = Result()
+        # The venv probe lists NVIDIA distributions; a clean venv prints none.
+        if any("distributions" in str(arg) for arg in argv):
+            result.stdout = ""
+        return result
+
+    monkeypatch.setattr(wire, "run", fake_run)
+    return calls
+
+
+def test_pocket_status_on_a_fresh_machine(sandbox):
+    info = wire.pocket_status()
+    assert info["ok"] is False
+    assert info["modelSize"] == 0
+    assert info["worker"] is False
+    assert info["voices"] == []
+
+
+def test_pocket_setup_refuses_without_uv(sandbox, capsys):
+    assert wire.pocket_setup() == 1
+    assert "uv is not installed" in capsys.readouterr().err
+
+
+def test_pocket_setup_uses_the_cpu_index_and_pinned_offline_assets(
+    sandbox, monkeypatch, capsys
+):
+    source = _tiny_pocket_assets(sandbox, monkeypatch)
+    calls = _pocket_run_spy(monkeypatch)
+    monkeypatch.setattr(wire.shutil, "which", lambda name: "/bin/uv" if name == "uv" else None)
+    root = wire.voice_root()
+    (root / "venv" / "bin").mkdir(parents=True)
+    (root / "venv" / "bin" / "python").write_text("")
+
+    assert wire.pocket_setup(from_dir=str(source)) == 0
+    assert "pocket ready (1 voices)" in capsys.readouterr().err
+    install = next(call for call in calls if "pip" in call)
+    assert install[install.index("--index") + 1] == wire.POCKET_CPU_INDEX
+    assert "--index-url" not in install
+    assert str(wire.POCKET_REQUIREMENTS) in install
+    assert any("distributions" in str(arg) for call in calls for arg in call)
+    assert any("--smoke" in call for call in calls)
+
+    info = wire.pocket_status()
+    assert info["ok"] is True
+    assert info["voices"] == ["marius"]
+    assert info["source"] == "local"
+    manifest = wire.voice_manifest()
+    assert set(manifest["pocket_assets"]) == {"model", "tokenizer", "marius"}
+    config_text = (wire._pocket_dir() / "english.yaml").read_text()
+    assert "__POCKET_" not in config_text
+    assert str(wire._pocket_dir() / "model.safetensors") in config_text
+    assert (root / "pocket_worker.py").is_file()
+
+
+def test_pocket_verify_checks_assets_config_and_worker(sandbox, monkeypatch, capsys):
+    source = _tiny_pocket_assets(sandbox, monkeypatch)
+    _pocket_run_spy(monkeypatch)
+    monkeypatch.setattr(wire.shutil, "which", lambda name: "/bin/uv" if name == "uv" else None)
+    root = wire.voice_root()
+    (root / "venv" / "bin").mkdir(parents=True)
+    (root / "venv" / "bin" / "python").write_text("")
+    assert wire.pocket_setup(from_dir=str(source)) == 0
+    capsys.readouterr()
+
+    assert wire.pocket_verify() == 0
+    assert "assets.json" in capsys.readouterr().out
+
+    model = wire._pocket_dir() / "model.safetensors"
+    model.write_bytes(b"modem")  # same size, different hash
+    assert wire.pocket_verify() == 1
+    assert "pocket model: sha256 mismatch" in capsys.readouterr().err
+
+    model.write_bytes(b"model")
+    (wire._pocket_dir() / "english.yaml").write_text("weights_path: __POCKET_MODEL__\n")
+    assert wire.pocket_verify() == 1
+    assert "unresolved placeholder" in capsys.readouterr().err
+
+
+def test_pocket_remove_only_touches_its_own_files(sandbox, monkeypatch, capsys):
+    source = _tiny_pocket_assets(sandbox, monkeypatch)
+    _pocket_run_spy(monkeypatch)
+    monkeypatch.setattr(wire.shutil, "which", lambda name: "/bin/uv" if name == "uv" else None)
+    root = wire.voice_root()
+    (root / "venv" / "bin").mkdir(parents=True)
+    (root / "venv" / "bin" / "python").write_text("")
+    assert wire.pocket_setup(from_dir=str(source)) == 0
+    capsys.readouterr()
+
+    foreign = wire._pocket_dir() / "my-voice.safetensors"
+    foreign.write_bytes(b"mine")
+    manifest = wire.voice_manifest()
+    manifest["voice_names"] = ["af_heart"]
+    wire._write_voice_manifest(manifest)
+
+    assert wire.pocket_remove() == 0
+    assert not (wire._pocket_dir() / "model.safetensors").exists()
+    assert not (root / "pocket_worker.py").exists()
+    assert foreign.is_file()
+    assert wire.voice_manifest()["voice_names"] == ["af_heart"]
+    assert "pocket_assets" not in wire.voice_manifest()
+    assert wire.pocket_status()["ok"] is False
+
+
 def test_wakeword_install_copies_a_trained_model_and_lists_it(sandbox, capsys):
     source = sandbox / "trained"
     source.mkdir()

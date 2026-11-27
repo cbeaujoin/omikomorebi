@@ -1,10 +1,11 @@
 # voice-v2-implementation-plan.md — phases, files, tests, acceptance
 
-**Status: all phases shipped (0.19.0 – 0.25.0; polish with each release); see
-the phase status table below.** This is the build order and the definition of
-done for the design in `voice-pipeline-architecture.md`,
-`../wake/wakeword-openwakeword.md` and `../tts/tts-kokoro-onnx.md`. It is kept as the record
-of what was implemented, not as pending work.
+**Status: phases 0–7 shipped (0.19.0 – 0.25.0; polish with each release);
+phase 8 is implemented in the tree and unreleased.** See the phase status
+table below. This is the build order and the definition of done for the design
+in `voice-pipeline-architecture.md`, `../wake/wakeword-openwakeword.md`,
+`../tts/tts-kokoro-onnx.md` and `../tts/tts-pocket.md`; the shipped part is the
+record of what was implemented, and phase 8 awaits release.
 
 ## 1. Principles
 
@@ -185,6 +186,31 @@ Measurements doc, README screenshots/notes, CHANGELOG entries per phase
 `docs/voice/pipeline/voice-v2-measurements.md` recording: TTFA, wake latency, CPU/RSS per
 worker, disk, and the guard test timings.
 
+### Phase 8 — Pocket TTS as a third provider (implemented, unreleased)
+
+Design and acceptance are in `../tts/tts-pocket.md`. A worker in the **existing**
+Python 3.13 voice venv (no second venv, no Rust/cargo/cmake), with CPU-only
+torch installed from the PyTorch CPU index, pinned model/voice assets, a
+`pocket` config block and knobs, a card row shared by Settings and the wizard,
+and a fake worker in the tests. Sentence chunks, whole WAV per chunk;
+streaming and voice cloning stay out of scope.
+
+| File | Change |
+| --- | --- |
+| `daemon/omikomorebi/voice/providers/pocket.py` | the provider contract, NDJSON worker client, keep-warm lifecycle |
+| `daemon/omikomorebi/config.py` | `tts` enum + bounded `pocket` knobs |
+| `daemon/omikomorebi/wire.py`, `bin/omikomorebi-wire` | `voice pocket status\|setup\|verify\|remove`, sandbox-testable |
+| `qml/plugins/cards/{VoicePicker,SettingsCard,SetupCard}.qml`, `SettingsIndex.js` | shared rows and search anchor |
+| `tools/voice/tts/pocket/`, `mise.toml` | `pocket_worker.py`, pinned requirements/config, `voice:tts:pocket:*` tasks |
+| `daemon/tests/fixtures/`, `daemon/tests/` | fake Pocket worker, enum/health/catalog/chunk/wire tests |
+| `THIRD_PARTY.md`, in-app About, `README.md`, `AGENTS.md`, `CHANGELOG.md` | MIT code, CC-BY model, per-voice licenses (no vendored binary) |
+
+Acceptance: `mise run check` green, offline provisioning in a sandbox, a real
+spoken turn with unchanged bubble/lip-sync, and bench numbers taken while the
+dev probe is on. The live spoken turn and bench numbers are a deliberate manual
+follow-up, not part of phase 8's gate; no version tag or release is claimed
+until they are recorded.
+
 ### Phase status
 
 | Phase | State | Shipped as |
@@ -197,6 +223,7 @@ worker, disk, and the guard test timings.
 | 5 — settings card and wizard | done | 0.23.0 |
 | 6 — custom wake-word training | done | 0.25.0 (`docs/voice/wake/wakeword-ghostmi-metrics.md`) |
 | 7 — release polish | done with each phase (0.24.4) | — |
+| 8 — Pocket TTS provider | implemented, unreleased (see `docs/voice/tts/tts-pocket.md`) | — |
 
 ## 4. Test plan
 

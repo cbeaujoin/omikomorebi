@@ -83,6 +83,10 @@ Item {
   property var kokoroVoices: []
   property bool kokoroReady: false
   property string kokoroNote: ""
+  // Pocket's pinned catalog and install note, from the same config reply.
+  property var pocketVoices: []
+  property bool pocketReady: false
+  property string pocketNote: ""
   // The push-to-talk key's live state ({enabled, key, bound}), only while the
   // mode is on; the key is the one actually configured on this machine.
   property var ptt: ({})
@@ -329,6 +333,11 @@ Item {
             root.kokoroReady = reply.kokoro_ready === true
           if (reply.kokoro_health)
             root.kokoroNote = String(reply.kokoro_health.detail || "")
+          if (reply.pocket_voices) root.pocketVoices = reply.pocket_voices
+          if (reply.pocket_ready !== undefined)
+            root.pocketReady = reply.pocket_ready === true
+          if (reply.pocket_health)
+            root.pocketNote = String(reply.pocket_health.detail || "")
           root.ptt = reply.ptt || ({})
           if (reply.wake) root.wake = reply.wake
           if (reply.wake_models) root.wakeModels = reply.wake_models

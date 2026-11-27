@@ -92,13 +92,14 @@ Editing the checkout does **not** change the running shell until
   resolved nodes to widgets. Do not reimplement a resolver in QML.
 - **The daemon is stdlib-only.** Do not add a runtime dependency. `pytest` is
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
-  Heavy voice engines run as **worker processes** (numpy/onnxruntime live in
-  the provisioned 3.13 venv): `voice/providers/worker.py` is the client,
-  `tools/voice/tts/kokoro/kokoro_worker.py` and
+  Heavy voice engines run as **worker processes** (numpy/onnxruntime/torch live
+  in the provisioned 3.13 venv): `voice/providers/worker.py` is the client,
+  `tools/voice/tts/kokoro/kokoro_worker.py`,
+  `tools/voice/tts/pocket/pocket_worker.py` and
   `tools/voice/wake/wakeword/wake_worker.py` are the programs, and the daemon
   only ever writes JSON lines to them. The umbrella tree is `tools/voice/`:
-  `bench/` (dev probe), `workers/` (shared runtime pins), `tts/kokoro/` and
-  `wake/wakeword/` (engine-owned tooling).
+  `bench/` (dev probe), `workers/` (shared runtime pins), `tts/kokoro/`,
+  `tts/pocket/` and `wake/wakeword/` (engine-owned tooling).
 - **The voice bench is dev tooling, not an Omi feature.** Its meter, gate,
   summary and CLI live in `tools/voice/bench/`; `daemon/omikomorebi/probe.py`
   is the only loader and `daemon.stats` the only call surface. Keep new spans
@@ -175,9 +176,12 @@ Editing the checkout does **not** change the running shell until
 | A2UI offline check | `mise run agent:a2ui:check` | part of `check`; no npm needed |
 | All generated bundles | `mise run vendor:build` / `mise run vendor:check` | after changing a generator |
 | Wake-word venv | `mise run voice:wake:setup` | once before the first training run |
+| Pocket TTS check | `mise run voice:tts:pocket:check` | after editing `tools/voice/tts/pocket/` (no install; its tests also run in `check`) |
+| Provision Pocket TTS | `mise run voice:tts:pocket:setup` | once to add CPU torch and pinned assets to the shared voice venv |
+| Verify Pocket assets | `mise run voice:tts:pocket:verify` | after a Pocket setup or asset change |
 | Train the Ghostmi wake word | `mise run voice:wake:train` | after editing `tools/voice/wake/wakeword/` (CPU, ~30 min; not in `check`) |
 | Install a trained wake word | `bin/omikomorebi-wire wakeword install <dir>` | after `mise run voice:wake:train` |
-| Read voice bench counters | `mise run voice:bench:read [-- --json]` | while tuning the wake→TTS path (dev daemon only) |
+| Read voice bench counters | `mise run voice:bench:read [--json]` | while tuning the wake→TTS path (dev daemon only) |
 | Everything | `mise run check` | before proposing a commit |
 | Deploy + restart | `mise run install` | QML/manifest/data change |
 | Read shell logs | `mise run log` | when the UI misbehaves |
@@ -189,7 +193,10 @@ Editing the checkout does **not** change the running shell until
   `qml:*:check`, `vendor:avatars:*`. Whole-tree meta tasks (`setup`, `test`,
   `check`, `install`, `log`, `rescan`, `ctl`) stay unprefixed. Every renamed
   task still has its old name as a mise alias (`mise run gate` works), but new
-  docs and scripts should use the canonical names.
+  docs and scripts should use the canonical names. Tasks that wrap a CLI
+  without a `usage` spec forward extra arguments unchanged
+  (`mise run voice:bench:read --json`); do not template a nonexistent
+  `{{args}}` variable into `run`.
 - `mise run install` rsyncs the checkout into the plugin directory (with
   `--delete`), copies the systemd unit, restarts the daemon, and restarts the
   shell. It excludes `.git`, `*.pid` and `.venv`.
@@ -235,11 +242,14 @@ Editing the checkout does **not** change the running shell until
 
 1. One module in `daemon/omikomorebi/voice/providers/` with `id`, `label`,
    `installed()`, `health()`, `voices()` and `synthesize(text, opts)` returning
-   `base.Synth`. Register it in `providers/__init__.py`.
+   `base.Synth`. Register it in `providers/__init__.py`. Pocket TTS follows
+   this worker path in the existing venv (see
+   `docs/voice/tts/tts-pocket.md`); do not add a second venv or a binary build.
 2. Heavy engines run in a worker: `voice/providers/worker.py` gives the spawn,
    the hello handshake and id-matched requests; ship the program under its
    engine folder in `tools/voice/` and provision its venv/assets from
-   `wire.py voice setup`.
+   `wire.py voice setup` (or `voice pocket setup` for Pocket's CPU-index
+   install).
 3. Add the engine to the `tts` enum and its knobs block in `config.py`; the
    daemon serialises utterances and chunks the text, so the provider only
    synthesizes one piece.
@@ -383,7 +393,9 @@ Editing the checkout does **not** change the running shell until
   `docs/voice/pipeline/voice-v2-implementation-plan.md` — phases, files, tests;
   `docs/voice/pipeline/voice-v2-measurements.md` — what the voice stack costs here.
 - `docs/voice/stt/voxtype.md`, `docs/voice/tts/voice-out.md` — STT/TTS design notes;
-  `docs/voice/tts/tts-kokoro-onnx.md` — the provider seam and Kokoro-ONNX.
+  `docs/voice/tts/tts-kokoro-onnx.md` — the provider seam and Kokoro-ONNX;
+  `docs/voice/tts/tts-pocket.md` — the phase-8 Pocket TTS worker in the
+  existing voice venv (implemented, unreleased).
 - `docs/voice/wake/wakeword-openwakeword.md` — wake word and Ghostmi training;
   `docs/voice/wake/wakeword-livekit.md` — the v2 engine and its four models;
   `docs/voice/wake/wakeword-ghostmi-metrics.md` — the trained head as measured;

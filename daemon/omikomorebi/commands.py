@@ -85,6 +85,7 @@ def _config_reply(settings: dict, daemon=None) -> dict:
     if before == "":
         settings = configmod.config()
     kokoro = providers.kokoro
+    pocket = providers.pocket
     reply = {
         "ok": True,
         "config": settings,
@@ -97,6 +98,10 @@ def _config_reply(settings: dict, daemon=None) -> dict:
         "kokoro_ready": kokoro.installed(),
         "kokoro_health": kokoro.health(),
         "kokoro_voices": kokoro.voices(),
+        # Pocket is a second worker in the same venv, with a pinned catalog.
+        "pocket_ready": pocket.installed(),
+        "pocket_health": pocket.health(),
+        "pocket_voices": pocket.voices(),
         # The hearing picker's other half: voxtype's own whisper model. An
         # English-only `.en` model cannot transcribe another language, and no
         # `language` value changes that.

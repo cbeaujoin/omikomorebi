@@ -102,6 +102,7 @@ def test_update_deep_merges_and_persists(sandbox):
 
 def test_set_provider(sandbox):
     assert config.set_provider("piper")["tts"] == "piper"
+    assert config.set_provider("pocket")["tts"] == "pocket"
     assert config.set_provider("off")["tts"] == "off"
     # The soVITS arm is gone; the enum is closed to piper.
     for name in ("sovits", "sapi"):
@@ -256,6 +257,31 @@ def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
     assert settings["kokoro"]["keep_warm_s"] == 0
     assert settings["kokoro"]["quantization"] == "fp32"
     assert config.set_provider("kokoro")["tts"] == "kokoro"
+
+
+def test_pocket_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
+    config.update(
+        {
+            "tts": "pocket",
+            "pocket": {
+                "voice": "javert",
+                "language": "klingon",
+                "quantize": "yes",
+                "keep_warm_s": -5,
+            },
+        }
+    )
+    settings = config.config()
+    assert settings["tts"] == "pocket"
+    assert settings["pocket"] == {
+        "voice": "javert",
+        "language": "english",
+        "quantize": True,
+        "keep_warm_s": 0,
+    }
+    config.update({"pocket": {"keep_warm_s": 99999}})
+    assert config.config()["pocket"]["keep_warm_s"] == 3600
+    assert config.set_provider("pocket")["tts"] == "pocket"
 
 
 def test_an_unknown_provider_still_means_silence(sandbox):

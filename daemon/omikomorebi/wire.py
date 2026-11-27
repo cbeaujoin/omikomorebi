@@ -17,8 +17,10 @@ daemon is stopped, and it is not a companion setting the agent can change.
 `omikomorebi-wire voice ...` provisions the optional voice workers
 (docs/voice/tts/tts-kokoro-onnx.md): a Python 3.13 venv under the data dir, the worker
 scripts copied out of the plugin, the Kokoro model/voice assets verified by
-size + sha256, and a smoke synthesis. Nothing is ever installed into the
-plugin folder or the system Python.
+size + sha256, and a smoke synthesis. `voice pocket ...` is the opt-in third
+engine (docs/voice/tts/tts-pocket.md): CPU torch from PyTorch's own index into
+that same venv, and a pinned, license-checked model/tokenizer/voice catalog.
+Nothing is ever installed into the plugin folder or the system Python.
 
 Failures are reported to the shell log and, once per login session, as a
 desktop notification with the one command that fixes them.
@@ -210,8 +212,77 @@ VOICE_TOOLS = PLUGIN / "tools" / "voice"
 WORKER_REQUIREMENTS = VOICE_TOOLS / "workers" / "requirements-runtime.in"
 WORKER_SOURCES = {
     "kokoro_worker.py": VOICE_TOOLS / "tts" / "kokoro" / "kokoro_worker.py",
+    "pocket_worker.py": VOICE_TOOLS / "tts" / "pocket" / "pocket_worker.py",
     "wake_worker.py": VOICE_TOOLS / "wake" / "wakeword" / "wake_worker.py",
 }
+# Pocket TTS is a separate, opt-in install (docs/voice/tts/tts-pocket.md): it
+# adds CPU torch to the *same* venv, never a second one. The PyTorch CPU index
+# is an extra index, because it does not carry Pocket's own dependencies.
+POCKET_REQUIREMENTS = VOICE_TOOLS / "tts" / "pocket" / "requirements.in"
+POCKET_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
+POCKET_CONFIG_TEMPLATE = VOICE_TOOLS / "tts" / "pocket" / "english.yaml.in"
+# The model/tokenizer/embeddings are pinned by commit and sha256 so setup can
+# be repeated offline and verify can detect a changed asset. The no-voice-
+# cloning weights pair with the published precomputed embeddings.
+POCKET_REPO = "kyutai/pocket-tts-without-voice-cloning"
+POCKET_REVISION = "a7056f505a4a8ca72d8b5fb1440071d6f1a35739"
+POCKET_HF_BASE = f"https://huggingface.co/{POCKET_REPO}/resolve/{POCKET_REVISION}"
+# name → (hf path, size, sha256, destination under voice/pocket/)
+POCKET_ASSETS = {
+    "model": (
+        "languages/english/model.safetensors",
+        219029196,
+        "4c56cbd171c63e8a26ea61f5d48b8a0cd8f3c51f4652c0ab9a19bfcced8c931d",
+        "model.safetensors",
+    ),
+    "tokenizer": (
+        "languages/english/tokenizer.json",
+        245020,
+        "f498428e1eafee50492f7be13dc9bfafcfc12e508cd0eb1b01c92ecd5d8c6687",
+        "tokenizer.json",
+    ),
+    "marius": (
+        "languages/english/embeddings/marius.safetensors",
+        6244152,
+        "05621a1fa88bfe110063dd6fd206d0262891e374a36a04edc309317e961f14c9",
+        "voices/marius.safetensors",
+    ),
+    "javert": (
+        "languages/english/embeddings/javert.safetensors",
+        6145848,
+        "2bfe465c053195e9650cbdee889de3c941971ced3f2c69f71ad3e91cde202948",
+        "voices/javert.safetensors",
+    ),
+    "bill_boerst": (
+        "languages/english/embeddings/bill_boerst.safetensors",
+        6539064,
+        "a4510681c5ca6ac978b9fee83fc8a0d6569f7627b380caab0c5d23c53e4c0607",
+        "voices/bill_boerst.safetensors",
+    ),
+    "caro_davy": (
+        "languages/english/embeddings/caro_davy.safetensors",
+        5064504,
+        "90309a130521328aa79f33b5ccc6008ba26163f621967455c0ed5c7b9e2854fd",
+        "voices/caro_davy.safetensors",
+    ),
+    "peter_yearsley": (
+        "languages/english/embeddings/peter_yearsley.safetensors",
+        3639088,
+        "f0eb3f23bb8e2ce5203a27ee4369ebeba07eda564cecebd84ccbdb4d9507cbca",
+        "voices/peter_yearsley.safetensors",
+    ),
+    "stuart_bell": (
+        "languages/english/embeddings/stuart_bell.safetensors",
+        5064504,
+        "5f1131db588c711127179a65f9eaaeb23b1ff0f5d460352e066c447858abdeb8",
+        "voices/stuart_bell.safetensors",
+    ),
+}
+# The catalog is deliberately limited to CC0 voice donations and LibriVox
+# voices; CC BY / NC sources need attribution or are non-commercial.
+POCKET_VOICES = tuple(
+    name for name in POCKET_ASSETS if name not in ("model", "tokenizer")
+)
 
 
 def _data_home() -> Path:
@@ -237,6 +308,12 @@ def voice_manifest() -> dict:
     except (OSError, ValueError):
         return {}
     return raw if isinstance(raw, dict) else {}
+
+
+def _write_voice_manifest(payload: dict) -> None:
+    tmp = voice_manifest_path().with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n")
+    os.replace(tmp, voice_manifest_path())
 
 
 def _uv() -> str:
@@ -463,9 +540,7 @@ def voice_setup(
         "voice_names": names,
         "wake_models": wake_models,
     }
-    tmp = voice_manifest_path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(manifest, indent=2) + "\n")
-    os.replace(tmp, voice_manifest_path())
+    _write_voice_manifest(manifest)
     problems = []
     if smoke:
         result = run(
@@ -550,6 +625,220 @@ def voice_remove() -> int:
         root.rmdir()
     except OSError:
         pass
+    return _report(problems)
+
+
+# ------------------------------------------------------------- pocket (phase 8)
+
+
+def _pocket_dir() -> Path:
+    return voice_root() / "pocket"
+
+
+def _pocket_nvidia_wheels(python: Path) -> list[str]:
+    """Guard the CPU-index install: no CUDA wheels may enter the shared venv."""
+    result = run(
+        [
+            str(python),
+            "-c",
+            "from importlib.metadata import distributions;"
+            "print(*sorted(d.metadata['Name'] for d in distributions()"
+            " if d.metadata['Name'].startswith('nvidia-')), sep=chr(10))",
+        ],
+        timeout=60,
+    )
+    if result.returncode != 0:
+        return ["cannot inspect the venv: " + _first_line(result)]
+    return [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+
+
+def pocket_status() -> dict:
+    """The `voice pocket status` report; no imports from the engine."""
+    root = _pocket_dir()
+    manifest = voice_manifest()
+    records = manifest.get("pocket_assets") or {}
+    model = root / "model.safetensors"
+    return {
+        "ok": all(
+            Path(str(record.get("path") or "")).is_file() for record in records.values()
+        )
+        and bool(records)
+        and (root / "english.yaml").is_file()
+        and (voice_root() / "pocket_worker.py").is_file(),
+        "root": str(root),
+        "model": str(model),
+        "modelSize": model.stat().st_size if model.is_file() else 0,
+        "config": str(root / "english.yaml"),
+        "worker": (voice_root() / "pocket_worker.py").is_file(),
+        "voices": list(manifest.get("pocket_voices") or []),
+        "installedAt": manifest.get("pocket_installed_at", ""),
+        "source": manifest.get("pocket_source", ""),
+    }
+
+
+def pocket_setup(
+    *, from_dir: str = "", mirror: str = "", smoke: bool = True
+) -> int:
+    """Add Pocket TTS to the existing voice venv and pin its assets."""
+    uv = _uv()
+    if not uv:
+        return _report(["uv is not installed; install it, then run voice pocket setup again"])
+    try:
+        root = voice_root()
+        root.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(root).free
+        if free < 5 * (1 << 30):
+            return _report([f"not enough disk under {root}: {free / 1e9:.1f} GB free (need 5 GB)"])
+        python = voice_python()
+        if not python.is_file():
+            created = run([uv, "venv", "--python", "3.13", str(root / "venv")], timeout=300)
+            if created.returncode != 0:
+                return _report([f"cannot create the venv: {_first_line(created)}"])
+        # `--index` adds the CPU wheel index while PyPI stays the default:
+        # Pocket needs dependencies (einops, typer) the CPU index does not carry.
+        install = [
+            uv,
+            "pip",
+            "install",
+            "--python",
+            str(python),
+            "--index",
+            POCKET_CPU_INDEX,
+            "-r",
+            str(POCKET_REQUIREMENTS),
+        ]
+        installed = run(install, timeout=1800)
+        if installed.returncode != 0:
+            return _report(["cannot install Pocket TTS: " + _last_line(installed)])
+        nvidia = _pocket_nvidia_wheels(python)
+        if nvidia:
+            return _report(["CUDA wheels in the venv: " + ", ".join(nvidia)])
+        shutil.copyfile(
+            VOICE_TOOLS / "tts" / "pocket" / "pocket_worker.py",
+            root / "pocket_worker.py",
+        )
+        pocket = _pocket_dir()
+        records: dict[str, dict] = {}
+        for label, (hf_path, size, digest, relative) in POCKET_ASSETS.items():
+            dest = pocket / relative
+            if from_dir:
+                _asset_copy(hf_path, size, digest, dest, Path(from_dir))
+            else:
+                _asset_online(hf_path, size, digest, dest, mirror or POCKET_HF_BASE)
+            records[label] = {
+                "name": hf_path,
+                "size": size,
+                "sha256": digest,
+                "path": str(dest),
+            }
+        # The pinned upstream YAML is rewritten to local paths: the worker
+        # never calls Hugging Face at synthesis time.
+        template = POCKET_CONFIG_TEMPLATE.read_text()
+        config_text = (
+            template.replace("__POCKET_MODEL__", str(pocket / "model.safetensors"))
+            .replace("__POCKET_TOKENIZER__", str(pocket / "tokenizer.json"))
+        )
+        if "__POCKET_" in config_text:
+            raise RuntimeError("the Pocket config template has an unresolved placeholder")
+        config_path = pocket / "english.yaml"
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(config_text)
+    except Exception as error:  # noqa: BLE001 - reported, not raised at the CLI
+        return _report([str(error)])
+    manifest = voice_manifest()
+    manifest["pocket_assets"] = records
+    manifest["pocket_voices"] = list(POCKET_VOICES)
+    manifest["pocket_installed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    manifest["pocket_source"] = "local" if from_dir else "download"
+    _write_voice_manifest(manifest)
+    problems = []
+    if smoke:
+        result = run(
+            [
+                str(python),
+                str(root / "pocket_worker.py"),
+                "--smoke",
+                str(config_path),
+                str(pocket / "voices" / "marius.safetensors"),
+            ],
+            timeout=600,
+        )
+        if result.returncode != 0:
+            problems.append("smoke synthesis failed: " + _first_line(result))
+    _report(problems)
+    if not problems:
+        print(
+            f"omikomorebi-wire: pocket ready ({len(POCKET_VOICES)} voices) in {pocket}",
+            file=sys.stderr,
+        )
+    return 1 if problems else 0
+
+
+def pocket_verify() -> int:
+    """Check the pinned Pocket assets without importing torch."""
+    manifest = voice_manifest()
+    records = manifest.get("pocket_assets") or {}
+    if not records:
+        return _report(["no Pocket install recorded; run voice pocket setup first"])
+    problems = []
+    for label, record in records.items():
+        path = Path(str(record.get("path") or ""))
+        if not path.is_file():
+            problems.append(f"pocket {label}: {path} is missing")
+            continue
+        if path.stat().st_size != int(record.get("size") or 0):
+            problems.append(f"pocket {label}: size changed ({path})")
+            continue
+        if _sha256(path) != str(record.get("sha256") or ""):
+            problems.append(f"pocket {label}: sha256 mismatch ({path})")
+    config_path = _pocket_dir() / "english.yaml"
+    if not config_path.is_file():
+        problems.append(f"pocket config missing ({config_path})")
+    elif "__POCKET_" in config_path.read_text():
+        problems.append(f"pocket config has an unresolved placeholder ({config_path})")
+    if not voice_python().is_file():
+        problems.append(f"venv missing ({voice_python()})")
+    if not (voice_root() / "pocket_worker.py").is_file():
+        problems.append(f"pocket worker missing ({voice_root() / 'pocket_worker.py'})")
+    if not problems:
+        print(voice_manifest_path())
+    return _report(problems)
+
+
+def pocket_remove() -> int:
+    """Unlink Pocket's own assets and manifest keys; leave Kokoro/wake alone."""
+    manifest = voice_manifest()
+    records = manifest.get("pocket_assets") or {}
+    paths = [str(record.get("path") or "") for record in records.values()]
+    paths += [
+        str(_pocket_dir() / "english.yaml"),
+        str(voice_root() / "pocket_worker.py"),
+    ]
+    problems = []
+    root = voice_root()
+    for raw in paths:
+        if not raw:
+            continue
+        path = Path(raw)
+        if not path.is_relative_to(root):
+            problems.append(f"refusing to remove {path} (outside {root})")
+            continue
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            problems.append(f"cannot remove {path}: {error}")
+    for key in ("pocket_assets", "pocket_voices", "pocket_installed_at", "pocket_source"):
+        manifest.pop(key, None)
+    if voice_manifest_path().is_file():
+        _write_voice_manifest(manifest)
+    pocket = _pocket_dir()
+    for folder in (pocket / "voices", pocket):
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
     return _report(problems)
 
 
@@ -729,6 +1018,47 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if command == "voice":
         action = args[1] if len(args) > 1 else "status"
+        if action == "pocket":
+            sub = args[2] if len(args) > 2 else "status"
+            if sub == "status":
+                info = pocket_status()
+                if "--json" in args:
+                    print(json.dumps(info))
+                else:
+                    print(f"root:   {info['root']}")
+                    print(f"model:  {info['model']}"
+                          + (f" ({info['modelSize'] / 1e6:.0f} MB)" if info["modelSize"] else ""))
+                    print(f"config: {info['config']}")
+                    print(f"worker: {'installed' if info['worker'] else 'missing'}")
+                    print("voices: " + ", ".join(info["voices"]))
+                return 0
+            if sub == "setup":
+                from_dir = ""
+                if "--from-dir" in args:
+                    index = args.index("--from-dir")
+                    if index + 1 < len(args):
+                        from_dir = args[index + 1]
+                mirror = ""
+                if "--mirror" in args:
+                    index = args.index("--mirror")
+                    if index + 1 < len(args):
+                        mirror = args[index + 1]
+                return pocket_setup(
+                    from_dir=from_dir,
+                    mirror=mirror,
+                    smoke="--no-smoke" not in args,
+                )
+            if sub == "verify":
+                return pocket_verify()
+            if sub == "remove":
+                return pocket_remove()
+            print(
+                "usage: omikomorebi-wire voice pocket "
+                "[status [--json]|setup [--from-dir DIR] [--mirror URL] "
+                "[--no-smoke]|verify|remove]",
+                file=sys.stderr,
+            )
+            return 2
         if action == "status":
             info = voice_status()
             if "--json" in args:
@@ -779,7 +1109,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "usage: omikomorebi-wire voice [status [--json]|setup "
             "[--quant fp32|fp16|int8] [--from-dir DIR] [--mirror URL] [--upgrade]|"
-            "verify|remove]",
+            "pocket [status|setup|verify|remove]|verify|remove]",
             file=sys.stderr,
         )
         return 2

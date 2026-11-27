@@ -185,12 +185,13 @@ def voice_stats(daemon, message: dict) -> dict:
     says what is resident at the moment the operator asks.
     """
     from omikomorebi import config as configmod
-    from omikomorebi.voice.providers import PROVIDERS, kokoro
+    from omikomorebi.voice.providers import PROVIDERS, kokoro, pocket
 
     settings = configmod.config()
     workers = {}
     for name, pid in (
         ("kokoro", kokoro.worker_pid()),
+        ("pocket", pocket.worker_pid()),
         ("wake", daemon.wake.worker_pid()),
     ):
         if pid:

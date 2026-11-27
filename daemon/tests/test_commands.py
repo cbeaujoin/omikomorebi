@@ -762,6 +762,13 @@ def test_tts_accepts_kokoro_and_applies_it(d):
     assert any(line.startswith("size ") for line in d.pushes)
 
 
+def test_tts_accepts_pocket_and_applies_it(d):
+    reply = call(d, {"cmd": "tts", "provider": "pocket"})
+    assert reply == {"ok": True, "tts": "pocket"}
+    assert config.config()["tts"] == "pocket"
+    assert any(line.startswith("size ") for line in d.pushes)
+
+
 def test_config_replies_carry_the_kokoro_state(d, sandbox):
     reply = call(d, {"cmd": "config"})
     assert reply["kokoro_ready"] is False
@@ -769,11 +776,21 @@ def test_config_replies_carry_the_kokoro_state(d, sandbox):
     assert reply["kokoro_health"]["engine"] == "kokoro"
 
 
+def test_config_replies_carry_the_pocket_state(d, sandbox):
+    reply = call(d, {"cmd": "config"})
+    assert reply["pocket_ready"] is False
+    # The configured voice leads the picker even before setup records a catalog.
+    assert [row["id"] for row in reply["pocket_voices"]] == ["marius"]
+    assert reply["pocket_voices"][0]["current"] is True
+    assert reply["pocket_health"]["engine"] == "pocket"
+
+
 def test_voice_doctor_lists_every_provider(d):
     reply = call(d, {"cmd": "voice", "action": "doctor"})
     assert reply["ok"] is True
-    assert set(reply["providers"]) == {"piper", "kokoro"}
+    assert set(reply["providers"]) == {"piper", "kokoro", "pocket"}
     assert reply["providers"]["kokoro"]["engine"] == "kokoro"
+    assert reply["providers"]["pocket"]["engine"] == "pocket"
 
 
 def test_wake_verbs_toggle_and_report(d, sandbox):
