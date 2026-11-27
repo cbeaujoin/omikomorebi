@@ -38,8 +38,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-# daemon/omikomorebi/wire.py -> the plugin folder.
-PLUGIN = Path(__file__).resolve().parents[2]
+# daemon/omikomorebi/setup/wire.py -> the plugin folder.
+PLUGIN = Path(__file__).resolve().parents[3]
 UNIT = PLUGIN / "systemd" / "omikomorebi.service"
 CTL = PLUGIN / "bin" / "omikomorebi-ctl"
 SERVICE = "omikomorebi"

@@ -700,10 +700,13 @@ writes contact sheets and per-mode strips to `/tmp/omikomorebi-previews`.
 
 ### The daemon
 
-The package is grouped by feature: **`agent/`** is the conversation stack,
-**`voice/`** is hearing, speaking, and their mute composition, and **`desktop/`**
-is the desktop layer — reading it (`hyprland`), placing Omi (`position`), deciding when
-he moves (`motion`), and deciding which face he shows on his own (`activity`).
+The package is grouped by feature: **`agent/`** is the conversation stack
+(the `~/.agents/skills` links and the model→Omi contract),
+**`voice/`** is hearing, speaking, their mute composition, and the dev bench
+loader, **`desktop/`** is the desktop layer — reading it (`hyprland`), placing
+Omi (`position`), deciding when he moves (`motion`), the face he shows on his
+own (`activity`), and the installed pack registry (`avatars`) — and
+**`setup/`** is the first-load wiring behind `omikomorebi-wire`.
 The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 
 | Module | Behaviour |
@@ -711,13 +714,14 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `server.py` | The `Daemon`: owns the unix socket (`$XDG_RUNTIME_DIR/omikomorebi.sock`) and its clients, replays the full state to an avatar on `hello` (including `avatar`), and holds the shared state. `ask` sends the turn into the character's agent session and delivers the reply as the bubble (`_speak` runs voice-out on its own thread); `listen` runs the ears and then `ask`. |
 | `commands.py` | The whole ctl surface, one JSON line in, one JSON line out: a verb table (`ask`, `listen`, `say`, `config`, `config set`, `setup done`, `agent pick`, `mute`, `place`, `chat`, `forget`, `tts test`, `status`, `cancel`, `panel`, `size`, `tts`, `reset`, `backend`, `set`, `ping`) with `handle()` as the only entry point. The terminal, the settings card, and the bar all speak this one dialect. |
 | `config.py` | `~/.config/omikomorebi/config.json`, the single source of truth: `DEFAULTS`, atomic `update()` (nested dicts merge, scalars replace), `enabled()` (voice is on = tts ≠ off and voice not muted), `set_provider`; `reply.speak` decides whether the agent's reply is voiced, `language` is the character's reply language, and `onboarded` plus `onboarding_version` gate the first-run wizard (written only by `setup done`, so a restart of the same version stays quiet and a plugin update offers setup once). The display settings are `position_mode`, `idle_activity`, `motion_profile`, and `motion_style` (plus the visual `motion_on` switch); `avatar` selects the character pack. An older file's `position`/`world`/`world_dwell`/`motion` are translated once on read. |
-| `avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
+| `desktop/avatars.py` | The installed pack registry: reads `vendor/avatars/index.json`, `kit.json`, and `app.json`; normalizes an unknown avatar to the default; exposes `state_faces`, `idle_moods`, `modes`, and `hold` per character. The daemon has no second copy of the tables. |
 | `loops.py` | The five background clocks. `activity_loop`: a ~1 s poll that lets the idle rotation show the next mood; sleeping stays quiet. `desktop_loop`: one snapshot per 2 s tick — `Roaming.decide` follows the placement's declared triggers, roams after the profile's dwell, and the loop pushes the move. `always_loop`: runs `ear.stream` (the VAD capture) while Always listen is on, not muted, the character is idle, no phrase is in flight, no ear-blocking panel is open (settings, setup, the menu — the chat does not count), and the wake ear is not armed (one capture loop, one microphone). `ptt_loop`: reapplies the runtime push-to-talk key every 30 s, so a compositor reload that dropped it heals. `media_loop`: MPRIS + fullscreen every 3 s; pushes `vanish`/`media` and engages/releases the media mutes. |
-| `schema.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
 | `agent/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
 | `agent/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
 | `agent/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. It also carries an answer's optional `ui` block (A2UI) through to the panel, size-capped, and only while `chat.a2ui` is on. |
+| `agent/contract.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
+| `agent/skills.py` | The `~/.agents/skills` links: ours at the plugin's `agent/skills/`, Omarchy's, and the optional Mocchi pack. Never copies, never replaces a real folder or a foreign link, heals only its own dangling links, and `skills: off` creates nothing. |
 | `agent/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
 | `voice/ear.py` | The ears: 16 kHz mono capture (`pw-record` or `arecord`, the source discovered via pactl/wpctl). `hear()` records one shot and transcribes it; `stream()` is the Always listen capture with a pure-Python RMS VAD. `transcribe()` calls `voxtype transcribe` with a per-call config that writes the language to voxtype's active engine key (`config schema --json` supplies the picker's choices), then falls back to `whisper`/`whisper-cli` and a `WHISPER_API_BASE` endpoint. |
 | `voice/ptt.py` | Push to talk: the held-key capture state machine. `start()` takes the shared busy slot and records; `stop()` (the key's release) transcribes and asks. It refuses while the wake ear is armed, another turn holds the slot, or Omi is thinking/speaking, and the chat's cancel drops the phrase. It also owns the key's lifecycle: `tick()` installs/removes it and `shutdown()` takes it back. |
@@ -730,6 +734,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `desktop/roaming.py` | The `Roaming` class: current spot, dwell clock, active-window and monitor tracking, the cursor target for smart follow, and the click-safe guard. `decide()` follows where the place declares, roams after the profile's dwell (off/calm 60 s/normal 20 s/energetic 8 s), skips moves under 48 px, and waits while a panel, a bubble, sleep or the pointer holds it. `on_move()` adopts a user drag. |
 | `desktop/activity.py` | The autonomous face. `IdleActivity` rotates the moods the `idle_activity` level allows (the kit's `idle_moods` table, cumulative: calm 4, balanced 13, lively 23; state faces are never listed; `off` rotates nothing), one showing per `hold + 0.62 + 0.22` s, never repeating the current mood; the first poll arms instead of showing. `SleepingActivity` is quiet; an open panel pauses the rotation. `hold()` mirrors `Animations.hold()` from the kit's authoring file. |
 | `desktop/media.py` | `status()` → `{kind: none/music/video, fullscreen: bool}`: any MPRIS player at `Playing` (video players count as video) plus Hyprland's fullscreen active window. |
+| `setup/wire.py` | The code behind `omikomorebi-wire`: links the CLI and the systemd user unit (never copies), respects the `service-off` marker, and provisions the optional voice/wakeword engines. Idempotent because the shell calls it on every load. |
 
 ### Repository layout
 
@@ -776,28 +781,29 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   ├── run.py                      # entry: from omikomorebi.server import Daemon
 │   ├── requirements.in             # dev toolchain the venv holds (the daemon is stdlib-only)
 │   ├── schemas/
-│   │   └── instruction.schema.json # the model→avatar contract (schema.py enforces it)
+│   │   └── instruction.schema.json # the model→avatar contract (agent/contract.py enforces it)
 │   ├── tests/                      # pytest suite, sandboxed per test (conftest.py)
 │   └── omikomorebi/                # the package
 │       ├── server.py               # socket, clients, hello replay, lifecycle, ask/listen
 │       ├── commands.py             # the ctl verb table (one handle())
 │       ├── loops.py                # the clocks: activity / desktop / always-listen / media
 │       ├── config.py               # ~/.config/omikomorebi/config.json, the source of truth
-│       ├── avatars.py              # the installed character packs: state faces, idle tiers, holds
-│       ├── schema.py               # the model→Omi gate (normalize)
 │       ├── state.py                # state.json the bar reads when the socket is down
-│       ├── wire.py                 # first-load wiring: the CLI link + the user service
-│       ├── skills.py               # ~/.agents/skills links: ours, Omarchy's, Mocchi's
+│       ├── setup/                  # first-load wiring behind omikomorebi-wire
+│       │   └── wire.py             # the CLI link, the user service, voice provisioning
 │       ├── agent/                  # the agent/conversation stack
 │       │   ├── agents.py           # Omarchy's agent catalogue + headless argv
 │       │   ├── brain.py            # resolves the LLM endpoint; asks for strict JSON
 │       │   ├── agentchat.py        # the character's own session / headless transcript
+│       │   ├── contract.py         # the model→Omi gate (normalize, states, moods)
+│       │   ├── skills.py           # ~/.agents/skills links: ours, Omarchy's, Mocchi's
 │       │   └── instructions.md     # the agent contract: envelope, no questions, voice, FAQ
 │       ├── voice/                  # hearing, speaking, and their mutes
 │       │   ├── ear.py              # 16 kHz capture, RMS VAD, voxtype transcription
 │       │   ├── ptt.py              # the held-key capture: start/stop, key lifecycle
 │       │   ├── speak.py            # the provider seam, chunker, envelope, playback
 │       │   ├── welcome.py          # localized welcome lines for the TTS sample
+│       │   ├── probe.py            # the only link to tools/voice/bench (dev only)
 │       │   ├── paths.py            # the voice data dir (models, venv, wakewords)
 │       │   ├── wake.py             # the wake ear: arm/pause/backoff + events
 │       │   ├── providers/          # one module per TTS engine
@@ -808,6 +814,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   │   └── pocket.py       # Pocket worker: pinned assets, keep-warm
 │       │   └── mutes.py            # baseline + holders (sleep, media)
 │       └── desktop/                # the desktop the character moves in
+│           ├── avatars.py          # the installed packs: state faces, idle tiers, holds
 │           ├── hotkey.py           # the runtime push-to-talk bind (no ~/.config writes)
 │           ├── hyprland.py         # hyprctl geometry + the cursor
 │           ├── placement/          # where the character can sit (one file per place)
@@ -863,7 +870,10 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── tts/pocket/             # the Pocket worker, CPU pin and YAML
 │   │   └── wake/wakeword/          # openWakeWord worker + the Ghostmi trainer
 │   │                               #   (generate → features → train → export → evaluate)
-│   └── settings.js                 # settings search index: anchors and expected hits
+│   └── qml/                        # the QML checkers (also run by `mise run check`)
+│       ├── bubble.js               # speech-bubble placement cases
+│       ├── settings.js             # settings search index: anchors and expected hits
+│       └── size.js                 # the shared 160–320 size range
 ├── docs/
 │   ├── a2ui.md                     # the A2UI protocol and renderer contract
 │   └── voice/                      # the umbrella for all voice documentation
@@ -882,7 +892,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 
 `daemon/tests/` covers the daemon: unit tests for the mute composition (both
 sleep/media orders), the sleep/wake state machine, the ctl verb table, config
-merging and the old-key migration, the schema gate, the installed character
+merging and the old-key migration, the contract gate, the installed character
 packs, the ear's RMS and VAD, the placement pins, the roaming dwells, the
 activity levels, plus socket-level integration tests against a real in-process
 daemon. Every test is sandboxed away from the live config, state, and desktop.

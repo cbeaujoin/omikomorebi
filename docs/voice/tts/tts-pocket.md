@@ -137,7 +137,7 @@ wire helper without changing the daemon's install path:
    `a7056f505a4a8ca72d8b5fb1440071d6f1a35739`: the 219,029,196-byte
    `model.safetensors`, the 245,020-byte `tokenizer.json`, and 27 voice
    embeddings (3.6–7.6 MB each). All 29 pins, with their hashes and
-   destinations, live in `wire.py`'s `POCKET_ASSETS`; the hashes come from the
+   destinations, live in `setup/wire.py`'s `POCKET_ASSETS`; the hashes come from the
    pinned tree's LFS OIDs. The catalog covers every upstream voice, including
    the three non-commercial ones, and `pocket_voice_label()` adds the language
    tag. `setup --from-dir DIR` copies the same files from a local mirror for
@@ -155,7 +155,7 @@ No cargo, cmake, AUR install or symlinks inside the plugin root.
 | `config.py` | `pocket` in the closed `tts` enum and `set_provider()`; a bounded `pocket` block (`voice`, `language` = `english`, `quantize`, `keep_warm_s` 0–3600) with a default voice from the pinned catalog |
 | `qml/plugins/cards/VoicePicker.qml`, `SettingsCard.qml`, `SetupCard.qml` | a third choice button, a pinned voice picker, full/int8 weight buttons, install note, wizard summary and search anchor; all driven by `pocketReady` / `pocketVoices` / `pocketNote` in the config reply |
 | `commands.py` / `bin/omikomorebi-ctl` | no new verb: `tts off\|piper\|kokoro\|pocket\|status\|test` covers it, exactly as for Kokoro |
-| `bin/omikomorebi-wire` / `wire.py` | `voice pocket …` provisioning, sandbox-testable |
+| `bin/omikomorebi-wire` / `setup/wire.py` | `voice pocket …` provisioning, sandbox-testable |
 | `mise.toml` | `voice:tts:pocket:setup\|verify\|check`, namespaced under `voice:tts:`. `setup`/`verify` stay outside `check` (torch + assets are large); `check` compiles the worker, and its fake-worker tests also run in `check` via `daemon:test` |
 | `daemon/tests/fixtures/fake_pocket_worker.py`, `daemon/tests/` | the Kokoro fake-worker shape with a real 24 kHz WAV: enum, health, catalog, chunking, keep-warm, wire setup/verify/remove and provider-set expectations |
 

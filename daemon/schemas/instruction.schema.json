@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/cbeaujoin/omikomorebi/daemon/schemas/instruction.schema.json",
   "title": "Omikomorebi instruction",
-  "description": "The only shape Omi consumes. The daemon normalizes whatever the model says into this (schema.py), so the panel never parses prose.",
+  "description": "The only shape Omi consumes. The daemon normalizes whatever the model says into this (agent/contract.py), so the panel never parses prose.",
   "type": "object",
   "required": ["bubble"],
   "additionalProperties": false,

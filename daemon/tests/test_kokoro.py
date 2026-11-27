@@ -194,7 +194,7 @@ def test_a_blank_line_never_reaches_the_worker(sandbox, monkeypatch):
 
 
 def test_worker_rss_is_sampled_when_the_counters_are_on(sandbox, monkeypatch):
-    from omikomorebi import probe
+    from omikomorebi.voice import probe
 
     monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
     meter = probe.load()

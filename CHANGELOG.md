@@ -52,6 +52,15 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   match the user, English otherwise. The ctl reply and CLI print the chosen
   line and language. A test keeps that table in step with the language picker;
   no config key or runtime dependency is added.
+- The daemon's feature folders are complete: `agent/skills.py`,
+  `agent/contract.py` (was `schema.py`), `voice/probe.py`,
+  `desktop/avatars.py` and the new `setup/wire.py` sit with the stacks they
+  serve. The top level keeps only plumbing (`server`, `commands`, `config`,
+  `state`, `loops`). The public commands are unchanged: `omikomorebi-wire`
+  still links the CLI/service and provisions voice and wakeword engines.
+- The three QML meta-checkers move from `tools/` to `tools/qml/`
+  (`bubble.js`, `settings.js`, `size.js`); the `qml:*:check` mise tasks and
+  their callers follow the new path.
 
 Tests: 562 (549 daemon, 13 bench).
 

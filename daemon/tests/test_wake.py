@@ -282,7 +282,7 @@ def test_an_utterance_without_a_wake_is_dropped(daemon, tmp_path):
 def test_wake_and_drop_land_in_the_meter(monkeypatch, daemon):
     # The bench lives in tools/voice/bench/; the daemon tests only check that
     # the voice path calls into it. No live config key is involved.
-    from omikomorebi import probe
+    from omikomorebi.voice import probe
 
     monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
     meter = probe.load()

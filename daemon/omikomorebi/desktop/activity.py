@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import random
 
-from .. import avatars
+from . import avatars
 
 # The activity levels, calmest first. A higher level includes the lower ones.
 LEVELS = ("calm", "balanced", "lively")

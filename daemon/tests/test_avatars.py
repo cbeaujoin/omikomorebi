@@ -1,6 +1,7 @@
 """The installed character packs: ids, fallbacks, state faces, idle tiers."""
 
-from omikomorebi import avatars, schema
+from omikomorebi.agent import contract
+from omikomorebi.desktop import avatars
 from omikomorebi.desktop import activity
 
 
@@ -21,7 +22,7 @@ def test_state_faces_are_schema_states_and_existing_modes():
     for avatar in avatars.ids():
         faces = avatars.state_faces(avatar)
         modes = avatars.modes(avatar)
-        assert set(faces) <= schema.STATES
+        assert set(faces) <= contract.STATES
         assert all(mode in modes for mode in faces.values())
 
 

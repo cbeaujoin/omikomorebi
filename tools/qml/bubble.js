@@ -1,13 +1,13 @@
 // Where the speech bubble goes.
 //
-//   node tools/bubble.js            the cases (also run by `mise run check`)
+//   node tools/qml/bubble.js        the cases (also run by `mise run check`)
 //
 // `qml/plugins/BubbleLayout.js` picks the side with room: top, bottom, right,
 // left. The top keeps clear of the shell bar.
 const fs = require("fs");
 const path = require("path");
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const source = fs
   .readFileSync(path.join(root, "qml/plugins/BubbleLayout.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");

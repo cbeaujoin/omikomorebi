@@ -72,7 +72,7 @@ Rollback: revert the phase; config untouched.
 | `tools/voice/tts/kokoro/kokoro_worker.py` | new; NDJSON worker (§3 of `../tts/tts-kokoro-onnx.md`) |
 | `tools/voice/workers/requirements-runtime.in` | `kokoro-onnx==0.6.1`, `numpy`, `onnxruntime` (the venv is shared with phase 3) |
 | `daemon/omikomorebi/voice/providers/kokoro.py` | worker client: `installed`, `health`, `voices`, `synthesize`, `stream_audio`; temp-WAV discipline |
-| `daemon/omikomorebi/wire.py` | `voice setup|status|verify|remove` (`uv venv` 3.13, downloads, sha256, atomic install, `assets.json`, offline `--from-dir`) |
+| `daemon/omikomorebi/setup/wire.py` | `voice setup|status|verify|remove` (`uv venv` 3.13, downloads, sha256, atomic install, `assets.json`, offline `--from-dir`) |
 | `daemon/omikomorebi/config.py` | `tts` enum + `("kokoro")`; `kokoro` block validation |
 | `daemon/omikomorebi/commands.py` | `_config_reply` carries `kokoro_ready`, `kokoro_health`, `kokoro_voices`; `_tts` accepts `kokoro` |
 | `daemon/omikomorebi/server.py` | provider switch reaps the worker; `stop` kills it; `_speak` handles streamed chunks |
@@ -128,7 +128,7 @@ Rollback: `wakeword.enabled: false`; phase 2 unaffected.
 | `daemon/omikomorebi/voice/wake.py` | dispatch `wake`/`utterance`/`empty` to the daemon callbacks; release the `utterance` pause reason |
 | `daemon/omikomorebi/loops.py` | optional `media` pause reason when `pause_on_media` |
 | `daemon/omikomorebi/server.py` | 250 ms echo tail after the last chunk; guard re-check on received `wake` |
-| `daemon/omikomorebi/schema.py` | no change (no new state) |
+| `daemon/omikomorebi/agent/contract.py` | no change (no new state) |
 
 Tests: a state-machine test with fake events (`wake → listening`,
 `utterance → transcribing`, `empty → idle`, mute/sleep ignored); a guard
@@ -155,7 +155,7 @@ Tests: `mise run check` (qmllint, settings index anchors, size, bubble);
 no QML behaviour tests exist, so the manual checklist is the gate.
 
 Acceptance: every new control is reachable from the search box
-(`tools/settings.js` queries), a disabled worker greys the controls with the
+(`tools/qml/settings.js` queries), a disabled worker greys the controls with the
 one command that fixes it, and nothing in the card talks to the socket
 directly (still a pure view).
 
@@ -165,7 +165,7 @@ directly (still a pure view).
 | --- | --- |
 | `tools/voice/wake/wakeword/` | `README.md`, `requirements.in`, `pin.json`, `phrases.py`, `generate.py`, `features.py`, `train.py`, `export.py`, `evaluate.py` |
 | `mise.toml` | `voice:wake:train` task (training venv + the pipeline), documented as long-running and not part of `check` |
-| `daemon/omikomorebi/wire.py` | `wakeword install <dir>` (copy `model.onnx` + `meta.json` into the data dir, verify, register) |
+| `daemon/omikomorebi/setup/wire.py` | `wakeword install <dir>` (copy `model.onnx` + `meta.json` into the data dir, verify, register) |
 | `daemon/omikomorebi/voice/wake.py` | model listing from `wakewords/*/meta.json` |
 | `THIRD_PARTY.md` | openWakeWord, the embedding/mel models, the ACAV100M/RIR datasets, piper voices |
 
@@ -199,7 +199,7 @@ streaming and voice cloning stay out of scope.
 | --- | --- |
 | `daemon/omikomorebi/voice/providers/pocket.py` | the provider contract, NDJSON worker client, keep-warm lifecycle |
 | `daemon/omikomorebi/config.py` | `tts` enum + bounded `pocket` knobs |
-| `daemon/omikomorebi/wire.py`, `bin/omikomorebi-wire` | `voice pocket status\|setup\|verify\|remove`, sandbox-testable |
+| `daemon/omikomorebi/setup/wire.py`, `bin/omikomorebi-wire` | `voice pocket status\|setup\|verify\|remove`, sandbox-testable |
 | `qml/plugins/cards/{VoicePicker,SettingsCard,SetupCard}.qml`, `SettingsIndex.js` | shared rows and search anchor |
 | `tools/voice/tts/pocket/`, `mise.toml` | `pocket_worker.py`, pinned requirements/config, `voice:tts:pocket:*` tasks |
 | `daemon/tests/fixtures/`, `daemon/tests/` | fake Pocket worker, enum/health/catalog/chunk/wire tests |

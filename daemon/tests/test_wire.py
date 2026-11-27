@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from omikomorebi import wire
+from omikomorebi.setup import wire
 
 
 @pytest.fixture(autouse=True)

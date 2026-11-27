@@ -147,7 +147,7 @@ run = "node tools/preview/build-gif.js"
 [tasks."qml:bubble:check"]
 description = "Check the speech bubble's top/bottom/right/left placement"
 alias = ["check-bubble"]
-run = "node tools/bubble.js"
+run = "node tools/qml/bubble.js"
 
 [tasks."qml:lint"]
 description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
@@ -168,12 +168,12 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
 [tasks."qml:settings:check"]
 description = "Check the settings search index: anchors, sections, and the searches that must land"
 alias = ["check-settings"]
-run = "node tools/settings.js"
+run = "node tools/qml/settings.js"
 
 [tasks."qml:size:check"]
 description = "Check the character size range shared by the slider, the wheel, the drag and the CLI"
 alias = ["check-size"]
-run = "node tools/size.js"
+run = "node tools/qml/size.js"
 
 [tasks."vendor:avatars:build"]
 description = "Regenerate the avatar data (Ghostmi kit, app tables, conformance, kits.js)"

@@ -273,7 +273,7 @@ def test_speak_keeps_the_first_chunk_when_a_later_one_fails(
 
 
 def test_speak_records_first_chunk_and_playback(speak_daemon, monkeypatch, tmp_path):
-    from omikomorebi import probe
+    from omikomorebi.voice import probe
 
     monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
     meter = probe.load()

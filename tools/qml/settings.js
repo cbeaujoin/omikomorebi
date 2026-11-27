@@ -1,6 +1,6 @@
 // The settings search index.
 //
-//   node tools/settings.js            the checks (also run by `mise run check`)
+//   node tools/qml/settings.js        the checks (also run by `mise run check`)
 //
 // SettingsCard.qml scrolls to a Section by `objectName`; this makes sure every
 // entry points at one that still exists, that the section ids are the nav's,
@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const source = fs
   .readFileSync(path.join(root, "qml/plugins/cards/SettingsIndex.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");

@@ -101,7 +101,7 @@ Editing the checkout does **not** change the running shell until
   `bench/` (dev probe), `workers/` (shared runtime pins), `tts/kokoro/`,
   `tts/pocket/` and `wake/wakeword/` (engine-owned tooling).
 - **The voice bench is dev tooling, not an Omi feature.** Its meter, gate,
-  summary and CLI live in `tools/voice/bench/`; `daemon/omikomorebi/probe.py`
+  summary and CLI live in `tools/voice/bench/`; `daemon/omikomorebi/voice/probe.py`
   is the only loader and `daemon.stats` the only call surface. Keep new spans
   as no-op-by-default `probe` calls at the existing voice call sites. Never
   add an `instrumentation` config key, a settings row, a `omikomorebi-ctl`
@@ -112,20 +112,21 @@ Editing the checkout does **not** change the running shell until
   the upstream character kit under `vendor/avatars/omi/`; the QML folder draws
   any installed kit. Keep the two names distinct.
 - **Agent code and assets are grouped too.** The runtime is
-  `daemon/omikomorebi/agent/`; the plugin's skill and the A2UI toolchain live
+  `daemon/omikomorebi/agent/` (agents, brain, chat, contract, policy, skills); the
+  plugin's skill and the A2UI toolchain live
   in the root `agent/` tree (`agent/skills/`, `agent/tools/a2ui/`); the design
   note is `docs/agent/a2ui.md`. Do not put new agent tooling back in `tools/`
   or a new agent doc at the `docs/` root.
 - **Host integrations are snippets, not installs.** `integrations/` holds
   copy-paste fragments for config files the host owns, grouped by the system
   that owns the destination (`integrations/hyprland/bindings.lua`,
-  `integrations/omarchy/menu.jsonc`). Nothing links or writes them: `wire.py`
+  `integrations/omarchy/menu.jsonc`). Nothing links or writes them: `setup/wire.py`
   installs only `bin/omikomorebi-ctl` and `systemd/omikomorebi.service`. Keep
   that distinction — do not fold `bin/` or `systemd/` into `integrations/`, or
   call these files "installed".
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
   rejects them. The dev venv is at `~/.venvs/omikomorebi`, outside the repo.
-- **Skills are links outside the plugin.** `skills.py` links
+- **Skills are links outside the plugin.** `agent/skills.py` links
   `~/.agents/skills/<name>` at the plugin's own `agent/skills/` and at Mocchi's
   checkout: never copies, never replaces a real folder or a foreign link, and
   heals only its own dangling links. `skills: off` creates nothing. `HOME` is
@@ -251,7 +252,7 @@ Editing the checkout does **not** change the running shell until
 2. Heavy engines run in a worker: `voice/providers/worker.py` gives the spawn,
    the hello handshake and id-matched requests; ship the program under its
    engine folder in `tools/voice/` and provision its venv/assets from
-   `wire.py voice setup` (or `voice pocket setup` for Pocket's CPU-index
+   `omikomorebi-wire voice setup` (or `voice pocket setup` for Pocket's CPU-index
    install).
 3. Add the engine to the `tts` enum and its knobs block in `config.py`; the
    daemon serialises utterances and chunks the text, so the provider only
@@ -288,7 +289,7 @@ Editing the checkout does **not** change the running shell until
    vendored files, update the pin in `SOURCE.md` instead.
 2. A new pack is a directory `vendor/avatars/<id>/` with `kit.json`,
    `app.json`, and `LICENSE`; add it to `vendor/avatars/index.json`.
-3. `app.json` must carry `state_faces` (subset of `schema.STATES`),
+3. `app.json` must carry `state_faces` (subset of `contract.STATES`),
    `idle_moods` (calm/balanced/lively, no state face, each mood once),
    `anchors` (`eyeLeft`, `eyeRight`, `mouth`, plus an optional `spin` box for
    an on-demand turn), and `capabilities.motion_styles` (`full` or
@@ -299,7 +300,7 @@ Editing the checkout does **not** change the running shell until
 5. Run `mise run vendor:avatars:previews` and look at `ghostmi-modes.png` plus the strip for
    the mode you touched. A sheet is the shared `Paint.js` mapping, so it is
    what the canvas draws, not a sketch.
-6. The daemon reads the packs through `daemon/omikomorebi/avatars.py`; do not
+6. The daemon reads the packs through `daemon/omikomorebi/desktop/avatars.py`; do not
    add a second table in `activity.py`, `commands.py`, or the QML.
 
 ### Touch the settings card or the wizard
@@ -404,7 +405,7 @@ Editing the checkout does **not** change the running shell until
   `docs/voice/wake/wakeword-ghostmi-metrics.md` — the trained head as measured;
   `docs/voice/wake/wakeword-ghostmi-download.md` — the pinned-download plan.
 - `tools/voice/bench/README.md` — the development-only latency/RSS/counter
-  probe; `daemon/omikomorebi/probe.py` is the tiny loader, not the feature.
+  probe; `daemon/omikomorebi/voice/probe.py` is the tiny loader, not the feature.
 - `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
 - `qml/plugins/avatar/Animations.js` — the per-character state→mode map and holds.
 - `qml/plugins/avatar/Paint.js` — the kit→pixel mapping the canvas and the checks
@@ -412,7 +413,7 @@ Editing the checkout does **not** change the running shell until
   `qml/plugins/avatar/Gaze.js` — the pointer→gaze vector.
 - `tools/avatars/render.js` — frames, morphs and sizes; `face.js` and `gaze.js`
   — the mouth and gaze scenarios; `preview.js` — the sheets.
-- `tools/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings
+- `tools/qml/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings
   search index and the anchor checks.
 - `tools/preview/` — the generator for the root `preview.gif` social/marketplace
   card.

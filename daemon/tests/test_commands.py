@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from omikomorebi import commands, config, wire
+from omikomorebi import commands, config
+from omikomorebi.setup import wire
 from omikomorebi.server import Daemon
 
 

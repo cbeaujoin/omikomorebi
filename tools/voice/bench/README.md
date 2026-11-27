@@ -9,7 +9,7 @@ verb; the settings card, QML and the user-facing CLI are untouched.
 ## Layout
 
 - `meter.py` — the bounded ring, lifetime counters, `/proc` RSS reads, the
-  `voice-stats` verb and its gate. Loaded by `daemon/omikomorebi/probe.py`.
+  `voice-stats` verb and its gate. Loaded by `daemon/omikomorebi/voice/probe.py`.
 - `stats.py` — the operator CLI (table or `--json`) that reads through the
   daemon's normal ctl socket.
 - `tests/` — sandboxed tests (no live config, mic, ONNX or worker).

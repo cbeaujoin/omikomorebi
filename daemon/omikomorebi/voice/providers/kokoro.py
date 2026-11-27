@@ -18,8 +18,8 @@ import os
 import threading
 from pathlib import Path
 
-from ... import config, probe
-from .. import paths
+from ... import config
+from .. import paths, probe
 from . import worker as workers
 from .base import Synth, clip
 

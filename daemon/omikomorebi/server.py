@@ -30,13 +30,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops, probe, schema, skills
-from . import avatars
-from .agent import agentchat, policy
+from . import commands, config, loops
+from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
-from .desktop import activity, hyprland, placement, roaming
+from .desktop import activity, avatars, hyprland, placement, roaming
 from .state import write
-from .voice import ear, ptt, speak
+from .voice import ear, probe, ptt, speak
 from .voice.mutes import Mutes, SLEEP_KEYS
 from .voice.providers import kokoro, pocket
 from .voice.wake import Wake
@@ -612,7 +611,7 @@ class Daemon:
             print("omikomorebi: resumed (disconnect)", flush=True)
 
     def set_state(self, state: str) -> None:
-        if state not in schema.STATES:
+        if state not in contract.STATES:
             return
         previous = self.state
         self.state = state
@@ -778,8 +777,8 @@ class Daemon:
             return {"ok": False, "error": str(reply.get("error"))}
 
         text = str(reply.get("text") or "")
-        envelope = schema.envelope(text)
-        return self._deliver(envelope if envelope is not None else schema.plain(text))
+        envelope = contract.envelope(text)
+        return self._deliver(envelope if envelope is not None else contract.plain(text))
 
     def _ask_companion(self, text: str) -> dict:
         """The no-agent fallback: the strict-JSON voice brain."""
@@ -793,13 +792,13 @@ class Daemon:
 
     def _deliver(self, instruction: dict) -> dict:
         """Normalize one instruction, apply it, and speak it if configured."""
-        omi = schema.normalize(instruction)
+        omi = contract.normalize(instruction)
         if self.cancel_event.is_set():
             self.set_state("idle")
             return {"ok": False, "error": "cancelled"}
 
         settings = config.config()
-        # The second mood gate: `schema.normalize` already dropped anything
+        # The second mood gate: `contract.normalize` already dropped anything
         # outside the shared vocabulary; the activity level decides whether
         # this Omi is allowed to show this one. A refused mood is not pushed:
         # he stays on the idle/state face.

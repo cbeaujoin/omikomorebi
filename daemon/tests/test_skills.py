@@ -12,8 +12,7 @@ from pathlib import Path
 import pytest
 
 from omikomorebi import config as configmod
-from omikomorebi import skills
-from omikomorebi.agent import agentchat
+from omikomorebi.agent import agentchat, skills
 
 
 @pytest.fixture(autouse=True)

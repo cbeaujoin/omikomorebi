@@ -33,7 +33,7 @@ def sandbox(monkeypatch):
     monkeypatch.setenv("HOME", str(root / "home"))
     # The settings card's skill status asks `omarchy plugin list`; no test
     # should read the machine's plugin registry.
-    from omikomorebi import skills
+    from omikomorebi.agent import skills
 
     monkeypatch.setattr(skills, "_plugin_enabled", lambda plugin_id: False)
     # The companion workspace is a real path under HOME by default. Tests that

@@ -32,7 +32,7 @@ from .providers.base import Synth
 
 # A spoken line is split into sentences so a slow engine can start playing
 # while it synthesizes the rest. piper is fast enough for one clip and the
-# spoken line is capped at the bubble limit (`schema.MAX_BUBBLE`, 240), so
+# spoken line is capped at the bubble limit (`contract.MAX_BUBBLE`, 240), so
 # with this threshold it always goes out whole — the chunker is for engines
 # that stream, and for the day the cap moves.
 PIPER_CHUNK_OVER = 240

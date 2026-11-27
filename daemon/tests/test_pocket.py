@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from omikomorebi import config, wire
+from omikomorebi import config
+from omikomorebi.setup import wire
 from omikomorebi.voice import paths
 from omikomorebi.voice.providers import pocket
 from omikomorebi.voice.providers.worker import Worker, WorkerError
@@ -223,7 +224,7 @@ def test_uninstalled_engine_names_the_setup_command(sandbox, capsys):
 
 
 def test_worker_rss_is_sampled_when_the_counters_are_on(sandbox, monkeypatch):
-    from omikomorebi import probe
+    from omikomorebi.voice import probe
 
     monkeypatch.setenv("OMIKOMOREBI_VOICE_BENCH", "1")
     meter = probe.load()

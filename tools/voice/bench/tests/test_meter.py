@@ -2,7 +2,8 @@
 
 import json
 
-from omikomorebi import commands, probe
+from omikomorebi import commands
+from omikomorebi.voice import probe
 
 
 def test_a_meter_is_a_no_op_until_enabled(bench):

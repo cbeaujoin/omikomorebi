@@ -1,13 +1,13 @@
 // The character's size range.
 //
-//   node tools/size.js            the cases (also run by `mise run check`)
+//   node tools/qml/size.js        the cases (also run by `mise run check`)
 //
 // `qml/plugins/Size.js` is the one range for the Settings slider, the wheel,
 // the right-drag and (via the constants checked in test_config) the CLI.
 const fs = require("fs");
 const path = require("path");
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const source = fs
   .readFileSync(path.join(root, "qml/plugins/Size.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");

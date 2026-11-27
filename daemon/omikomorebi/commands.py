@@ -14,17 +14,10 @@ import shutil
 import subprocess
 import threading
 
-from . import schema
-from .agent import agentchat, agents
-from . import avatars
 from . import config as configmod
-from . import probe
-from . import skills
-from .desktop import clipboard
-from .voice import ear
-from .voice import speak
-from .voice import providers
-from .voice import welcome
+from .agent import agentchat, agents, contract, skills
+from .desktop import avatars, clipboard
+from .voice import ear, probe, providers, speak, welcome
 
 
 # ----------------------------------------------------------------------- verbs
@@ -60,7 +53,7 @@ def _ptt(daemon, message: dict) -> dict:
 
 
 def _say(daemon, message: dict) -> dict:
-    text = str(message.get("text") or "")[:schema.MAX_BUBBLE]
+    text = str(message.get("text") or "")[:contract.MAX_BUBBLE]
     daemon.set_bubble(text)
     return {"ok": True, "bubble": text}
 
@@ -453,7 +446,7 @@ def _backend(daemon, message: dict) -> dict:
 
 def _set(daemon, message: dict) -> dict:
     state = str(message.get("state") or "")
-    if state not in schema.STATES:
+    if state not in contract.STATES:
         return {"ok": False, "error": f"unknown state {state!r}"}
     daemon.set_state(state)
     return {"ok": True, "state": state}

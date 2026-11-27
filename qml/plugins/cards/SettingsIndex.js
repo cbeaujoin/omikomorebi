@@ -4,7 +4,7 @@
 //
 // Each entry points at a Section heading in SettingsCard.qml by `objectName`.
 // The card switches to `section`, then scrolls to that heading. Keep the
-// anchors in step with the card: `tools/settings.js` fails if an anchor no
+// anchors in step with the card: `tools/qml/settings.js` fails if an anchor no
 // longer exists, and a new heading should get an entry here.
 //
 // `keywords` is what the user might type rather than the label: the layer

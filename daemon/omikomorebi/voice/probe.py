@@ -17,7 +17,7 @@ from pathlib import Path
 
 _TOOL_NAME = "_omikomorebi_voice_bench_meter"
 _TOOL_PATH = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[3]
     / "tools" / "voice" / "bench" / "meter.py"
 )
 

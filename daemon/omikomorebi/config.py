@@ -26,7 +26,7 @@ import json
 import os
 from pathlib import Path
 
-from . import avatars
+from .desktop import avatars
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
 

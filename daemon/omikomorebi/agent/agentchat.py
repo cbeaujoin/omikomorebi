@@ -33,8 +33,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import agents
-from .. import avatars, config, schema, skills
+from . import agents, contract, skills
+from .. import config
+from ..desktop import avatars
 
 SERVICE = "~/.local/state/opencode/service.json"
 TIMEOUT = 4.0
@@ -209,7 +210,7 @@ def _display_press(text: str) -> str:
 
 
 def _display_text(text: str) -> str:
-    envelope = schema.envelope(text)
+    envelope = contract.envelope(text)
     if envelope is not None:
         return str(envelope.get("detail") or envelope.get("bubble") or text).strip()
     return text
@@ -236,7 +237,7 @@ def _ui_payload(raw: str) -> list:
     """
     if not ui_enabled():
         return []
-    envelope = schema.envelope(raw)
+    envelope = contract.envelope(raw)
     if envelope is None:
         return []
     messages = envelope.get("ui")
@@ -905,7 +906,7 @@ def _ask_opencode(text: str, timeout: float, cancel) -> dict:
     reply, error = _wait_for_reply(before.get("messages") or [], timeout, cancel)
     if reply is None:
         return {"ok": False, "error": error, "sent": True}
-    if schema.envelope(reply) is None:
+    if contract.envelope(reply) is None:
         # The agent ignored the contract; the next turn repeats it.
         state = _load()
         state["instructed"] = ""

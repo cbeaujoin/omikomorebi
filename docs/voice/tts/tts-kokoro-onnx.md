@@ -243,7 +243,7 @@ chunk 3:                          synthesize ──► tts:play(seq 3/3) ──�
 - Any chunk failure is logged and skipped; all chunks failing is a silent
   skip (today's behaviour). A partial reply is better than no reply.
 - Piper is **always one clip** in practice: the spoken line is capped at the
-  bubble limit (`schema.MAX_BUBBLE`, 240 characters), and the chunk threshold
+  bubble limit (`contract.MAX_BUBBLE`, 240 characters), and the chunk threshold
   is that same cap, so a piper reply can never trip it. The chunker is
   provider-agnostic — the seam is what makes an engine that streams a
   one-line change — and it starts earning its keep when the bubble cap grows

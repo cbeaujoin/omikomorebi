@@ -67,11 +67,11 @@ curl -sI https://huggingface.co/<org>/ghostmi-wakeword/resolve/main/model.onnx
 curl -s  https://huggingface.co/<org>/ghostmi-wakeword/resolve/main/model.onnx | sha256sum
 ```
 
-4. Record the pins in §2 and carry them into `wire.py` (§4). If the endpoints
+4. Record the pins in §2 and carry them into `setup/wire.py` (§4). If the endpoints
    answer 403 to a bare `urllib` request, send
    `urllib.request.Request(url, headers={"User-Agent": "omikomorebi-wire"})`.
 
-## 4. `daemon/omikomorebi/wire.py`
+## 4. `daemon/omikomorebi/setup/wire.py`
 
 Next to the existing asset tables:
 
@@ -192,7 +192,7 @@ built-ins present ("(not installed)" plus a selectable builtin).
 
 One commit — `feat: Omikomorebi 0.27.0 — Ghostmi as a hash-pinned download` —
 after `mise run check` and `mise run install`. Then re-check the published card
-against `wire.py` so the two never drift.
+against `setup/wire.py` so the two never drift.
 
 Risks: the manifest merge (read-modify-write, never clobber), and the inner-meta
 cross-check (without it a pinned `meta.json` could name any model). Everything

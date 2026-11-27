@@ -21,10 +21,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import config as configmod
+from .. import config as configmod
 
-# daemon/omikomorebi/skills.py -> the plugin folder.
-PLUGIN = Path(__file__).resolve().parents[2]
+# daemon/omikomorebi/agent/skills.py -> the plugin folder.
+PLUGIN = Path(__file__).resolve().parents[3]
 OURS = PLUGIN / "agent" / "skills" / "omikomorebi"
 
 OWN = "omikomorebi"

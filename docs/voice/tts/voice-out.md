@@ -112,7 +112,7 @@ sleep) and by key — that is what the tests cover.
 ## Where we deliberately diverge
 
 - **No sanitize step.** Komorebi ports `sanitize_for_tts` because its model
-  returns prose. Ours returns one strict JSON object (the `schema.py` gate
+  returns prose. Ours returns one strict JSON object (the `agent/contract.py` gate
   flattens and bounds every string to 240 characters before anything is
   shown or spoken), so there is nothing to sanitize: the `say` field is
   already the plain line that is synthesized. The strict contract makes the

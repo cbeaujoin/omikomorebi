@@ -1,7 +1,7 @@
 """Voice-path bench probe: bounded timings, RSS samples and counters.
 
 This is development tooling, not an Omi feature. The daemon only knows about
-the tiny loader in `daemon/omikomorebi/probe.py`; everything here is optional
+the tiny loader in `daemon/omikomorebi/voice/probe.py`; everything here is optional
 and is never started unless `OMIKOMOREBI_VOICE_BENCH` is set in the daemon's
 environment.
 

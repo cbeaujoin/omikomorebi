@@ -26,7 +26,7 @@ than replace it.
 | Ear (always) | `voice/ear.py::stream` | one `pw-record` pipe, RMS VAD, 30 ms frames, 750 ms trailing silence, `ask` per phrase |
 | Mutes | `voice/mutes.py` | baseline + holders (`sleep`, `media`); "effectively muted" = baseline ∪ holders |
 | TTS | `voice/speak.py` + `server._speak` | piper binary → temp WAV → envelope → `speak.play` (`pw-play`/`paplay`/`aplay`) |
-| States | `schema.STATES` | `offline idle listening transcribing thinking speaking sleeping error` |
+| States | `contract.STATES` | `offline idle listening transcribing thinking speaking sleeping error` |
 | Bar mirror | `state.py` | `state.json` so the bar works while the socket is down |
 
 Two constraints from `AGENTS.md` shape every decision below:
@@ -121,7 +121,7 @@ any PCM rate from the WAV header.
 
 ## 4. The state machine
 
-`schema.STATES` is closed and the QML faces key off it, so voice-v2 adds **no
+`contract.STATES` is closed and the QML faces key off it, so voice-v2 adds **no
 state**. "Armed" is a runtime flag, not a face.
 
 ```
@@ -305,7 +305,7 @@ unless asked otherwise.
 The budgets in §6 are checked with a **development probe**, not with a user
 setting. `tools/voice/bench/` owns the meter, the gate, the aggregation, the
 `voice-stats` verb and the CLI (`mise run voice:bench:read`, `--json` for raw).
-`daemon/omikomorebi/probe.py` just loads that tool from the plugin root and
+`daemon/omikomorebi/voice/probe.py` just loads that tool from the plugin root and
 exposes it as `daemon.stats`; the voice call sites are no-op calls into that
 object. There is no config key, no Settings row, no ctl help entry and no
 runtime dependency. With the gate off, no span runs and nothing reads `/proc`.

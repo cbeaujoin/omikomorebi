@@ -3,7 +3,8 @@
 Monitor: 1920x1080 at (0,0). Omi box 240 unless stated otherwise.
 """
 
-from omikomorebi import avatars, schema
+from omikomorebi.agent import contract
+from omikomorebi.desktop import avatars
 from omikomorebi.desktop import activity, placement
 from omikomorebi.desktop import roaming
 from omikomorebi.desktop.placement import common
@@ -825,7 +826,7 @@ def test_the_kit_tables_agree():
                 assert mood not in seen  # each mood appears at exactly one level
                 seen.add(mood)
         assert state_faces <= modes
-        assert set(app.get("state_faces") or {}) <= schema.STATES
+        assert set(app.get("state_faces") or {}) <= contract.STATES
 
 
 def test_idle_moods_off_has_no_rotation_pool():

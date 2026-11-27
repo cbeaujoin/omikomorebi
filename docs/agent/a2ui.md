@@ -15,7 +15,7 @@ agent answer (one JSON object)
         │
         │  OpenCode session text  /  headless agent stdout
         ▼
-agent/agentchat.py   schema.envelope() → the `ui` array (shape-checked, capped)
+agent/agentchat.py   contract.envelope() → the `ui` array (shape-checked, capped)
         │                             dropped entirely when chat.a2ui is off
         ▼
 chat transcript row { role, text, raw, ui: [...] }
