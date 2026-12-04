@@ -41,32 +41,6 @@ The pack in `vendor/avatars/` for Omi comes from
 The root MIT license does **not** cover the Omi design, and nothing in this
 repository claims otherwise.
 
-## A2UI
-
-The chat can draw the agent's optional controls from an
-[A2UI](https://a2ui.org) document. Only the protocol/state half of the library
-is vendored, as the generated file `vendor/a2ui/a2ui.js`:
-
-- **@a2ui/web_core**, pinned at **0.15.0** —
-  [a2ui-project/a2ui](https://github.com/a2ui-project/a2ui), **Apache-2.0**,
-  copyright © Google LLC and the A2UI contributors. The bundle carries the
-  version and a body checksum in its header; `agent/tools/a2ui/build.js` rebuilds it
-  from the pinned npm package and fails if the source moved.
-  
-  The file is transformed, not modified in spirit: syntax is lowered for Qt's
-  JavaScript engine, three Unicode-property regexes are replaced with ASCII
-  ranges, and a small prelude supplies the standard built-ins that engine
-  lacks. Nothing of the library's behaviour is changed, and the patches are
-  listed with assertions in that build script.
-- The **v1.0 basic catalog** (`specification/v1_0/catalogs/basic/catalog.json`
-  in the same repository, Apache-2.0) is embedded in the same file. It is the
-  vocabulary the agent composes from; the QML adapter draws a subset and keeps
-  a placeholder for the rest.
-
-The Lit, React, Angular, Flutter, SwiftUI and Compose renderers are **not**
-vendored: the QML in `qml/plugins/cards/A2ui*.qml` is this plugin's own native
-renderer.
-
 ## Omarchy
 
 The shell this plugin runs inside —

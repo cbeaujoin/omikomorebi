@@ -206,8 +206,6 @@ function checkSettings(fail) {
     ["colour", "sec-ink"],
     ["systemd", "sec-service"],
     ["mocchi", "sec-skills"],
-    ["controls", "sec-controls"],
-    ["a2ui", "sec-controls"],
     ["credits", "sec-about-credits"],
     ["window perimeter", "sec-where"],
     ["roaming", "sec-roaming"],

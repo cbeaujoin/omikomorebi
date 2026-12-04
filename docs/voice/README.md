@@ -3,7 +3,7 @@
 Every voice design, implementation and measurement doc lives under this
 folder. The layout mirrors [`tools/voice/`](../../tools/voice/): `pipeline/`
 holds the cross-cutting contract, and `stt/`, `tts/` and `wake/` own one stage
-each. `docs/agent/a2ui.md` is the other doc tree — the agent/A2UI contract.
+each.
 
 | Question | Start here |
 | --- | --- |

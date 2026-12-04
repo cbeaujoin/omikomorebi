@@ -120,6 +120,11 @@ def test_a_stored_sovits_choice_becomes_silence(sandbox):
     assert "sovits" not in settings
 
 
+def test_a_stored_a2ui_switch_is_dropped(sandbox):
+    write_stored({"chat": {"a2ui": True}})
+    assert "chat" not in config.config()
+
+
 # A provider is never persisted with replies silenced. The two directions use
 # different precedences: a stored mute wins on load, an explicit pick wins on
 # write; `speak: true` with `tts: off` is a valid state in both.

@@ -24,5 +24,5 @@ THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 This license covers this project's own code and its original character,
 Ghostmi. It does not cover third-party material that is vendored, inspired by
 someone else's design, or installed separately — see THIRD_PARTY.md. In short:
-the Omi character design is not MIT, the vendored A2UI core is Apache-2.0, and
-Ghostmi's silhouette is inspired by the Ghostty mascot (a Ghostty trademark).
+the Omi character design is not MIT, and Ghostmi's silhouette is inspired by
+the Ghostty mascot (a Ghostty trademark).

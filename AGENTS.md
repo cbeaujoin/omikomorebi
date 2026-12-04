@@ -73,27 +73,6 @@ Editing the checkout does **not** change the running shell until
 - **Never hand-edit generated data.** `vendor/avatars/kits.js` and
   `vendor/avatars/ghostmi/{kit.json,app.json,conformance.json}` are written by
   `node tools/avatars/build.js`. Edit the source, rebuild, commit both.
-- **`vendor/a2ui/a2ui.js` is generated too.** `agent/tools/a2ui/build.js` bundles the
-  pinned `@a2ui/web_core`, lowers it for Qt's engine, patches what that engine
-  cannot parse, and stamps a version + body hash in the header. Change the
-  pinned version in `agent/tools/a2ui/package.json`, run
-  `mise run agent:a2ui:build`, commit the bundle; never edit the file. Then
-  `mise run agent:a2ui:verify` rebuilds and diffs, and
-  `mise run agent:a2ui:check` runs a surface inside a headless quickshell —
-  that pair is the only thing standing between a silent V4 quirk and a broken
-  chat.
-- **Nodes are addressed by id, never handed around.** A `ComponentNode` held in
-  a QML `var` property is copied by value when a delegate or an inline
-  `Component` reads it, and its `props` signal does not survive: reads return
-  empty and a Button loses its child. `A2uiEngine.js` keeps the objects and
-  `A2uiNode.qml` passes `instanceId` strings. For the same reason, child
-  Loaders set no explicit `height` (a Loader resizes its item to one) and
-  containers lay their children out by hand — see `docs/agent/a2ui.md`.
-- **The A2UI adapter stays a view.** `A2uiEngine.js` is a plain script (`.pragma
-  library`, no `import`; Qt's engine does not allow one script to import
-  another), attached to the bundle namespace by `A2uiSurface.qml`. Protocol,
-  validation, binding and templates are the vendored core; the QML only maps
-  resolved nodes to widgets. Do not reimplement a resolver in QML.
 - **The daemon is stdlib-only.** Do not add a runtime dependency. `pytest` is
   the only thing in `daemon/requirements.in`, and it lives in the dev venv.
   Heavy voice engines run as **worker processes** (numpy/onnxruntime/torch live
@@ -117,9 +96,8 @@ Editing the checkout does **not** change the running shell until
   any installed kit. Keep the two names distinct.
 - **Agent code and assets are grouped too.** The runtime is
   `daemon/omikomorebi/agent/` (agents, brain, chat, contract, policy, skills); the
-  plugin's skill and the A2UI toolchain live
-  in the root `agent/` tree (`agent/skills/`, `agent/tools/a2ui/`); the design
-  note is `docs/agent/a2ui.md`. Do not put new agent tooling back in `tools/`
+  plugin's skill lives in the root `agent/` tree (`agent/skills/`), and agent
+  docs go under `docs/agent/`. Do not put new agent tooling back in `tools/`
   or a new agent doc at the `docs/` root.
 - **Host integrations are snippets, not installs.** `integrations/` holds
   copy-paste fragments for config files the host owns, grouped by the system
@@ -178,9 +156,6 @@ Editing the checkout does **not** change the running shell until
 | Regenerate avatar data | `mise run vendor:avatars:build` | after editing `tools/avatars/sources/` |
 | Avatar checks | `mise run vendor:avatars:check` | after a pack/source change |
 | Preview sheets | `mise run vendor:avatars:previews` | after a visual change |
-| Rebuild the A2UI bundle | `mise run agent:a2ui:build` | after changing the pinned `@a2ui/web_core` |
-| Verify the A2UI bundle | `mise run agent:a2ui:verify` | before committing a rebuild |
-| A2UI offline check | `mise run agent:a2ui:check` | part of `check`; no npm needed |
 | All generated bundles | `mise run vendor:build` / `mise run vendor:check` | after changing a generator |
 | Wake-word venv | `mise run voice:wake:setup` | once before the first training run |
 | Pocket TTS check | `mise run voice:tts:pocket:check` | after editing `tools/voice/tts/pocket/` (no install; its tests also run in `check`) |
@@ -195,7 +170,7 @@ Editing the checkout does **not** change the running shell until
 | Rescan the registry | `mise run rescan` | manifest/panel changes only |
 | Drive the daemon | `mise run ctl status` | when checking behaviour |
 
-- Task names mirror the tree: `<area>:<subsystem>:<action>` — `agent:a2ui:*`,
+- Task names mirror the tree: `<area>:<subsystem>:<action>` —
   `voice:wake:*` (future voice tooling: `voice:stt:*`, `voice:tts:*`),
   `qml:*:check`, `vendor:avatars:*`. Whole-tree meta tasks (`setup`, `test`,
   `check`, `install`, `log`, `rescan`, `ctl`) stay unprefixed. Every renamed
@@ -209,8 +184,7 @@ Editing the checkout does **not** change the running shell until
   shell. It excludes `.git`, `*.pid` and `.venv`.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
   + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
-  + `agent:a2ui:check` (pin, hash, headless surface) +
-  `qml:settings:check` (search anchors) + `qml:size:check` (the shared
+  + `qml:settings:check` (search anchors) + `qml:size:check` (the shared
   160–320 range) + `qml:bubble:check`. Run it before saying a change is done.
 - A **new** `qmllint` warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
@@ -387,12 +361,10 @@ Editing the checkout does **not** change the running shell until
 - `vendor/avatars/omi/README.md` — the official kit's data format and layer
   ownership.
 - `agent/` — the agent assets: the plugin's own
-  `agent/skills/omikomorebi/SKILL.md` and the A2UI toolchain in
-  `agent/tools/a2ui/` (the daemon side is `daemon/omikomorebi/agent/`).
+  `agent/skills/omikomorebi/SKILL.md` (the daemon side is
+  `daemon/omikomorebi/agent/`).
 - `daemon/omikomorebi/agent/instructions.md` — the character's runtime
   instructions.
-- `vendor/a2ui/README.md` — what the generated A2UI bundle is and how to update
-  it; `docs/agent/a2ui.md` — the protocol, the V4 gaps, and the renderer contract.
 - `docs/voice/README.md` — the index of every voice doc (and the dev bench);
   voice docs mirror `tools/voice/`, so a new one goes in `pipeline/`,
   `stt/`, `tts/` or `wake/`, never at the old `docs/` root.

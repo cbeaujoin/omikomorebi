@@ -188,8 +188,8 @@ read-only, and `pocket.rss` is a no-op without the environment gate.
 
 ## 6. Acceptance
 
-1. `mise run check` is green: tests, marketplace gate, avatar checks and
-   A2UI conformance. The new tests drive a fake worker, not torch.
+1. `mise run check` is green: tests, marketplace gate and avatar checks.
+   The new tests drive a fake worker, not torch.
 2. `omikomorebi-wire voice pocket setup` provisions offline-usable assets in
    a sandbox (covered by tests); `verify` passes, `remove` deletes only what
    it wrote, and no `nvidia-*` wheel appears in the venv.

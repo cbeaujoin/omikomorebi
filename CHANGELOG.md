@@ -5,7 +5,10 @@ versions are `MAJOR.MINOR.PATCH`.
 
 ## Unreleased — phase 8
 
-Pocket TTS is the third optional TTS provider, behind the existing worker seam.
+- Agent-composed chat controls (A2UI) moved to the `feat/a2ui` branch. The
+  dedicated `agent/tools/a2ui/` toolchain, its generated QML/JS bundle, and
+  its protocol seam in the daemon and overlay are removed from `dev`.
+- Pocket TTS is the third optional TTS provider, behind the existing worker seam.
 
 - Settings → Voice and the first-run wizard offer `off / piper / kokoro /
   pocket`. Pocket shares the existing Python 3.13 voice venv — no second venv,

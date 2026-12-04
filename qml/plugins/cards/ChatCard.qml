@@ -16,9 +16,6 @@ Item {
   property var chat: ({})
   property string notice: ""
   property bool active: false
-  // Draw the agent's optional `ui` block (A2UI) under an answer. Off leaves
-  // the chat as markdown; the daemon does not even forward the block then.
-  property bool a2ui: false
   // The daemon's state and listening mute: they drive the dictation button
   // and the activity line (listening / transcribing / agent working).
   property string state: ""
@@ -79,9 +76,7 @@ Item {
       var message = root.messages[i]
       if (!message || message.role !== "user") continue
       var text = String(message.text || "").trim()
-      var raw = String(message.raw !== undefined ? message.raw : message.text || "").trim()
       if (text === "") continue
-      if (raw.indexOf("[ui] ") === 0) continue
       if (root.followUps.indexOf(text) >= 0) continue
       return text
     }
@@ -130,15 +125,6 @@ Item {
     sendGuard.restart()
     root.send(text)
   }
-  // The last control the user pressed, shown in the activity line for a
-  // moment: an agent turn takes a second, and a silent click reads as broken.
-  property string lastAction: ""
-  Timer {
-    id: actionTimer
-    interval: 2500
-    onTriggered: root.lastAction = ""
-  }
-
   readonly property bool recording: root.active && root.state === "listening"
   // Listening itself is not a blocked state: the microphone button doubles as
   // "stop", so it stays live while its own capture runs.
@@ -147,7 +133,6 @@ Item {
     root.state === "thinking" || root.state === "speaking"
   readonly property string activity: {
     if (root.notice !== "") return ""
-    if (root.lastAction !== "") return "sent: " + root.lastAction
     if (root.state === "listening") return "listening…"
     if (root.state === "transcribing") return "transcribing…"
     if (root.state === "thinking" || root.busy) return "the agent is working…"
@@ -434,44 +419,8 @@ Item {
 
         width: ListView.view ? ListView.view.width : 0
         readonly property bool mine: modelData && modelData.role === "user"
-        // The agent's optional controls (A2UI). Off in Settings → Agent, in
-        // which case the answer is the markdown body and nothing else.
-        readonly property var ui: modelData && modelData.ui ? modelData.ui : []
-        readonly property bool hasUi: root.a2ui && !row.mine && ui.length > 0
         readonly property string copyText: modelData ? String(modelData.text || "") : ""
-        // A pressed control is a message, so a card that a `[ui]` turn follows
-        // has already been answered — also after the panel is reopened.
-        readonly property bool uiUsed: {
-          var next = root.messages[row.index + 1]
-          if (!next || next.role !== "user") return false
-          return String(next.raw !== undefined ? next.raw : next.text).indexOf("[ui] ") === 0
-        }
-        // The answer reads first, then its controls: the text introduces
-        // them, and the buttons are the last thing under it.
-        readonly property real uiHeight: row.hasUi ? surface.height + 6 : 0
-        height: bubble.height + 4 + row.uiHeight
-
-        A2uiSurface {
-          id: surface
-          y: row.hasUi ? bubble.height + 6 : 0
-          width: row.width
-          visible: row.hasUi
-          used: row.uiUsed
-          envelopes: row.ui
-          foreground: root.foreground
-          accent: root.accent
-          background: root.background
-          // A control click is a turn: the context is what the component's
-          // action named, so a field the agent asked for is in the message.
-          onAction: function (name, context) {
-            // Not guarded by `busy`: the daemon refuses a second turn with a
-            // notice, which is feedback. Swallowing the click is not.
-            console.log("omikomorebi: a2ui action " + name + " " + JSON.stringify(context))
-            root.lastAction = name
-            actionTimer.restart()
-            root.sendOnce("[ui] " + name + " " + JSON.stringify(context))
-          }
-        }
+        height: bubble.height + 4
 
         Rectangle {
           id: bubble

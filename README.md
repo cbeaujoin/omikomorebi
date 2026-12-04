@@ -279,17 +279,6 @@ A reply outside the envelope is shown as plain text. There is no second model
 call either way. **new session** starts a fresh conversation and clears the
 voice turns with it.
 
-**Controls.** With Settings → Agent → *draw controls* on, that envelope may
-also carry a `ui` key: an array of [A2UI](https://a2ui.org) 1.0 messages, which
-the panel draws natively under the text — a choice of a few options, a small
-form, a checklist, a card. The markdown `detail` stays the answer; the controls
-are a shortcut. Clicking one sends `[ui] <name> {context}` back to the agent, so
-a surface closes its own loop through the same conversation. Nothing executable
-crosses the boundary: the agent sends layout data, validated against a catalog,
-and only components the panel knows are drawn (anything else keeps its place as
-a placeholder). Off, the chat is markdown only and the daemon does not even
-forward the block.
-
 Under the transcript, **copy**, **retry**, **go on** and **simpler** act on the
 last answer or question. While the agent works, a **stop** button interrupts
 the run: OpenCode through its own session route, a headless agent by killing
@@ -377,7 +366,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Behavior** | Idle mood (off/calm/balanced/lively), fall asleep after (off/5/15/30/60 min of quiet), at-startup visibility, and the daemon service. |
 | **Voice** | Standing listening and voice mutes; hearing with voxtype (2/4/8 s, a record button for the hearing check (capture, transcribe, send as a turn), the voxtype settings cog, **hearing language** — written to voxtype's active engine key for our capture only; the choices come from voxtype's own schema, and an English-only whisper model still needs a multilingual sibling for other languages); **Hands-free listening** (off / wake word / always listen / push to talk, one at a time — they share the microphone; the wake mode adds model, threshold, trailing silence, a play/stop button for the 30 s score log, armed/unavailable status; push to talk holds the chosen key — captured by pressing it, or a mouse button, just below the mode — and sends the phrase on release without touching voxtype's own keys or config); TTS provider (off/piper/kokoro/pocket, a play/stop button that speaks a localized welcome line — reply language, then hearing language, else English — and a picker of the voices found on the machine, hidden while Voice is off and greyed when the engine is not installed); **Kokoro** voice and speed; **Pocket** voice, full/int8 weights and install note (all 27 pinned voices shown as `name (language)`; three carry non-commercial terms); whether agent replies are spoken or bubble-only (speech can be enabled before a provider is chosen). |
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
-| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn; it does not switch TTS engines), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), **draw controls** (native A2UI surfaces under an answer, or text only), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
+| **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn; it does not switch TTS engines), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy), and **Skills** (the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character, and a play/stop control replays or stops it (stop returns the current face). |
 | **About** | The version, the author credit, and the character/kit note. |
 
@@ -646,12 +635,6 @@ The invariants that keep the layers decoupled:
 - `qml/plugins/avatar/OmiMenu.qml`, `MenuRow.qml` — the right-click menu.
 - `qml/plugins/cards/ChatCard.qml`, `SettingsCard.qml`, `ColorPicker.qml` — the
   chat, the settings sections (including Character), and the ink picker.
-- `qml/plugins/cards/A2uiSurface.qml`, `A2uiNode.qml` — the native A2UI
-  renderer: a resolved surface and its components, drawn with the panel's own
-  widgets; `A2uiEngine.js` is the protocol/binding half, attached to the
-  vendored core.
-- `vendor/a2ui/a2ui.js` — generated: the pinned A2UI core plus its v1.0 basic
-  catalog, rebuilt by `agent/tools/a2ui/build.js` (`mise run agent:a2ui:build`).
 - `vendor/avatars/kits.js` — generated: every pack's kit and app table bundled
   for the QML. Do not edit it by hand.
 
@@ -727,7 +710,7 @@ The daemon's plumbing and shared state stay at the top. It is stdlib-only.
 | `state.py` | The state file (`$XDG_STATE_HOME/omikomorebi/state.json`) the bar reads when the socket is down, written atomically. It carries `state`, `bubble`, and `avatar`, so the bar draws the right character too. |
 | `agent/agents.py` | Omarchy's agent contract: `default_agent()` reads the user's choice live, `resolve()` applies the `agent` setting over it (adopting an installed default once), and the table holds what Omi needs to drive each agent headlessly plus the reasoned `INTERACTIVE_ONLY` list. `tests/test_agents.py` checks both against the live menu and `omarchy-agent`. `catalogue()` is the settings card's list. |
 | `agent/brain.py` | The no-agent fallback: resolves an OpenAI-compatible endpoint and asks it for one strict JSON pet object. The normal voice path goes through the agent session instead; the Brain keeps Omi answering when no agent is drivable, and powers `omikomorebi-ctl --loopback`. |
-| `agent/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. It also carries an answer's optional `ui` block (A2UI) through to the panel, size-capped, and only while `chat.a2ui` is on. |
+| `agent/agentchat.py` | The character's own chat session — never the user's current one. OpenCode: a dedicated session named after the active character in the `agent_dir` workspace, created and read through OpenCode's service API, remembered in `$XDG_STATE_HOME/omikomorebi/chat.json`. Other agents: their non-interactive mode runs in the same folder, and the daemon keeps the transcript there. |
 | `agent/contract.py` | The only gate between the model and Omi: the shared state vocabulary (`offline`, `idle`, `listening`, `transcribing`, `thinking`, `speaking`, `sleeping`, `error`), the mood set, text flattened and bounded to 240 characters, unknown moods/expressions/actions dropped. The contract is `daemon/schemas/instruction.schema.json`. |
 | `agent/skills.py` | The `~/.agents/skills` links: ours at the plugin's `agent/skills/`, Omarchy's, and the optional Mocchi pack. Never copies, never replaces a real folder or a foreign link, heals only its own dangling links, and `skills: off` creates nothing. |
 | `agent/instructions.md` | The editable contract (content, not code): the JSON envelope, the no-questions rule, the character's voice, and a standing-answers section. It is written to the workspace as `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` and carried inline in the first turn of a session. |
@@ -758,8 +741,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   ├── hyprland/bindings.lua       # → ~/.config/hypr/bindings.lua
 │   └── omarchy/menu.jsonc          # → ~/.config/omarchy/extensions/omarchy-menu.jsonc
 ├── agent/                          # the umbrella for everything agent-related
-│   ├── skills/omikomorebi/SKILL.md # the plugin's own skill (linked into ~/.agents/skills)
-│   └── tools/a2ui/                 # A2UI build, patches, prelude, conformance
+│   └── skills/omikomorebi/SKILL.md # the plugin's own skill (linked into ~/.agents/skills)
 ├── qml/
 │   └── plugins/                    # the views (the controller injects the daemon state)
 │       ├── Client.qml              # the socket: pushed verbs → QML properties
@@ -779,9 +761,6 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   └── MenuRow.qml         # one menu row
 │       └── cards/
 │           ├── ChatCard.qml        # the character's own session transcript + composer
-│           ├── A2uiSurface.qml     # one agent-composed surface, drawn natively
-│           ├── A2uiNode.qml        # one resolved component (recursive)
-│           ├── A2uiEngine.js       # A2UI protocol/binding adapter (singleton)
 │           ├── SettingsCard.qml    # the section menu + Look/Movement/Behavior/Voice/Media/Agent/Animations/About
 │           ├── SetupCard.qml       # the five-page first-run wizard
 │           └── ColorPicker.qml     # the ink picker
@@ -839,9 +818,6 @@ omikomorebi/                        # the plugin root Omarchy loads
 │           ├── roaming.py          # when: the dwell, the follows, the click-safe guard
 │           ├── activity.py         # the idle mood rotation by level
 │           └── media.py            # MPRIS + fullscreen
-├── vendor/a2ui/
-│   ├── a2ui.js                     # generated: pinned A2UI core + basic catalog (Apache-2.0)
-│   └── README.md                   # what the bundle is, and how to update it
 ├── vendor/avatars/                 # the character packs + the shared player
 │   ├── index.json                  # installed packs, names, licenses, default
 │   ├── kits.js                     # generated QML bundle (node tools/avatars/build.js)
@@ -886,7 +862,6 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── settings.js             # settings search index: anchors and expected hits
 │       └── size.js                 # the shared 160–320 size range
 ├── docs/
-│   ├── a2ui.md                     # the A2UI protocol and renderer contract
 │   ├── assets/                     # README images: hero, tour GIF, idle character stills
 │   └── voice/                      # the umbrella for all voice documentation
 │       ├── README.md               # index: design → STT/TTS/wake → measurements
@@ -894,7 +869,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── stt/                    # voxtype: capture → VAD → transcription
 │       ├── tts/                    # voice-out + Kokoro-ONNX/Pocket providers
 │       └── wake/                   # openWakeWord, LiveKit-WakeWord, Ghostmi
-├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/a2ui/install…)
+├── mise.toml                       # the dev environment: tools + tasks (setup/test/gate/avatars/install…)
 ├── AGENTS.md                       # the development guide for coding agents
 ├── README.md
 └── LICENSE
@@ -920,11 +895,7 @@ so the venv holds just the dev toolchain.
 (`omarchy plugin validate` plus Qt 6's `qmllint` over every QML file and the
 JS libraries), the avatar checks (the generated data, every pack's structure,
 the official Omi conformance, and the Ghostmi conformance), the settings
-index, and the A2UI check — the vendored bundle's pin and checksum, then a
-real surface driven through a headless quickshell. To rebuild that bundle from
-the pinned `@a2ui/web_core`, use `mise run agent:a2ui:build`; its npm toolchain
-lives in the cache, not in the plugin root, for the same symlink reason as the
-venv. `mise run voice:wake:train` is separate on purpose: it creates a 3.12
+index, and the size and speech-bubble checks. `mise run voice:wake:train` is separate on purpose: it creates a 3.12
 torch venv, downloads ~1 GB of training data and takes about half an hour on
 CPU. See [AGENTS.md](AGENTS.md) for the full development loop.
 
@@ -1044,7 +1015,6 @@ omarchy plugin disable io.github.cbeaujoin.omikomorebi
 - [Implementation plan and phase status](docs/voice/pipeline/voice-v2-implementation-plan.md)
 - [Measured voice costs](docs/voice/pipeline/voice-v2-measurements.md)
 - [Pocket TTS](docs/voice/tts/tts-pocket.md)
-- [A2UI design note](docs/agent/a2ui.md)
 - [Changelog](CHANGELOG.md)
 - [Third-party notices](THIRD_PARTY.md)
 - [Working contract for code changes](AGENTS.md)
@@ -1157,10 +1127,6 @@ Support is optional; code and feedback matter more.
 - **[Omarchy](https://omarchy.org)** ([omacom/omarchy](https://github.com/omacom/omarchy)):
   the shell, the plugin system, voxtype, the agent registry and the agent
   skills (`omarchy`, `diagnose-crash`, `omarchy-app`) the companion builds on.
-- **[A2UI](https://a2ui.org)** ([a2ui-project/a2ui](https://github.com/a2ui-project/a2ui)):
-  the agent-to-UI protocol behind the chat's optional controls. Its protocol and
-  state core (`@a2ui/web_core` 0.15.0) and the v1.0 basic catalog are vendored
-  as one generated file, Apache-2.0; the QML renderer is this plugin's own.
 - **[Pawmpt](https://github.com/qempexe/omarchy-pawmpt)** by
   [qempexe](https://github.com/qempexe): another desktop pal for Omarchy. Its
   feature set — chat actions and stop, approval cards, selection prompts,

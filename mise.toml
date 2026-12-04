@@ -11,7 +11,7 @@
 # toolchain, and the [tools] below are what mise installs for it.
 #
 # Task names mirror the directory tree: <area>:<subsystem>:<action>, e.g.
-# `agent:a2ui:build`, `voice:wake:train`, `qml:settings:check`. The whole-tree
+# `vendor:avatars:build`, `voice:wake:train`, `qml:settings:check`. The whole-tree
 # meta tasks (setup, test, check, install, rescan, ctl) stay unprefixed.
 # Every renamed task keeps its old name as an alias, so existing scripts and
 # muscle memory keep working; new docs use the canonical names.
@@ -95,45 +95,6 @@ run = 'qs log -p "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarch
 # Tree-mirrored tasks — alphabetical by full task name.
 # ---------------------------------------------------------------------------
 
-[tasks."agent:a2ui:build"]
-description = "Rebuild vendor/a2ui/a2ui.js from the pinned @a2ui/web_core"
-alias = ["a2ui"]
-run = '''
-set -e
-# npm is a build-time tool, never a dependency of the plugin. The build
-# checkout lives in the cache, not in the repo: `omarchy plugin validate`
-# rejects symlinks and npm puts them in node_modules/.bin — the same reason the
-# dev venv sits outside the plugin root.
-repo="$(pwd)"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
-mkdir -p "$cache"
-rsync -a --exclude node_modules agent/tools/a2ui/ "$cache/"
-cd "$cache"
-if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
-npm ci --no-audit --no-fund
-node build.js --repo "$repo"
-'''
-
-[tasks."agent:a2ui:check"]
-description = "Check the vendored A2UI bundle: pin + body hash, then a real surface in a headless quickshell"
-alias = ["check-a2ui"]
-run = "node agent/tools/a2ui/build.js --check && node agent/tools/a2ui/conformance.js"
-
-[tasks."agent:a2ui:verify"]
-description = "Rebuild the A2UI bundle and check it matches what is committed"
-alias = ["a2ui-verify"]
-run = '''
-set -e
-repo="$(pwd)"
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/omikomorebi/a2ui"
-mkdir -p "$cache"
-rsync -a --exclude node_modules agent/tools/a2ui/ "$cache/"
-cd "$cache"
-if [ ! -f package-lock.json ]; then npm install --no-audit --no-fund; fi
-npm ci --no-audit --no-fund
-node build.js --repo "$repo" --verify
-'''
-
 [tasks."daemon:test"]
 description = "Run the daemon test suite (sandboxed: no live config touched)"
 depends = ["setup"]
@@ -196,12 +157,12 @@ alias = ["previews"]
 run = "node tools/avatars/preview.js --pack all --png"
 
 [tasks."vendor:build"]
-description = "Rebuild every generated bundle (avatars + A2UI)"
-depends = ["vendor:avatars:build", "agent:a2ui:build"]
+description = "Rebuild every generated bundle"
+depends = ["vendor:avatars:build"]
 
 [tasks."vendor:check"]
-description = "Check every generated bundle (avatars + A2UI)"
-depends = ["vendor:avatars:check", "agent:a2ui:check"]
+description = "Check every generated bundle"
+depends = ["vendor:avatars:check"]
 
 [tasks."voice:bench:read"]
 description = "Read the voice bench counters from a running daemon: mise run voice:bench:read [--json]"

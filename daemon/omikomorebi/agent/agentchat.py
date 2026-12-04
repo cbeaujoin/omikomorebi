@@ -46,10 +46,6 @@ CONTEXT_TURNS = 8
 CONTEXT_CHARS = 1200
 MAX_REPLY = 12000
 MAX_MESSAGES = 80
-# An A2UI surface is a JSON array of protocol messages. The cap keeps a runaway
-# agent from putting a megabyte into the panel's transcript file; anything
-# bigger is dropped and the answer's text is all that shows.
-MAX_UI = 20000
 
 # OpenCode's permission ids are `per…`; decisions are its own three words.
 PERMISSION_ID = re.compile(r"^per[A-Za-z0-9_-]{1,128}$")
@@ -150,10 +146,6 @@ def instructions() -> str:
 
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
-# A control press is sent to the agent as `[ui] <name> {context}`, because that
-# is what it needs to act on. Nobody wants to read that in the transcript.
-UI_PRESS = re.compile(r"^\[ui\]\s+(?P<name>[^\s{]+)\s*(?P<json>\{.*\})?\s*$", re.S)
-
 PROTOCOL_START = "[[omikomorebi companion protocol]]"
 PROTOCOL_END = "[[/omikomorebi companion protocol]]"
 
@@ -178,35 +170,7 @@ def _display_user(text: str) -> str:
         text = text.split(PROTOCOL_END, 1)[1].strip()
     elif text.startswith("<!-- Managed by omikomorebi") and marker in text:
         text = text.split(marker, 1)[1].strip()
-    return _display_press(text)
-
-
-def _display_press(text: str) -> str:
-    """`[ui] pick {"choice": "ramen"}` → `picked ramen`.
-
-    The agent keeps the raw line (it is the action it must act on); the panel
-    shows what the user did. A form with several fields keeps the names, so the
-    line stays truthful.
-    """
-    match = UI_PRESS.match(text)
-    if match is None:
-        return text
-    name = match.group("name") or "control"
-    try:
-        context = json.loads(match.group("json") or "{}")
-    except ValueError:
-        context = {}
-    if not isinstance(context, dict):
-        context = {}
-    values = [v for v in context.values() if str(v).strip() != ""]
-    if len(values) == 1:
-        return "picked " + str(values[0])[:80]
-    if values:
-        pairs = ", ".join(
-            f"{key}: {str(value)[:40]}" for key, value in list(context.items())[:4]
-        )
-        return "pressed " + name + " (" + pairs + ")"
-    return "pressed " + name
+    return text
 
 
 def _display_text(text: str) -> str:
@@ -214,46 +178,6 @@ def _display_text(text: str) -> str:
     if envelope is not None:
         return str(envelope.get("detail") or envelope.get("bubble") or text).strip()
     return text
-
-
-def ui_enabled() -> bool:
-    """Whether the chat panel draws agent-composed controls at all.
-
-    The agent is always allowed to send them (its instructions describe the
-    key); with the setting off they are simply not forwarded, so the panel is
-    markdown and nothing else.
-    """
-    try:
-        return bool(config.config().get("chat", {}).get("a2ui"))
-    except Exception:  # noqa: BLE001 - a broken config must not break a turn
-        return False
-
-
-def _ui_payload(raw: str) -> list:
-    """The answer's optional `ui` block: A2UI messages, or nothing.
-
-    Shape-checked here rather than in QML so a malformed payload never reaches
-    the renderer: one bad surface would otherwise cost the whole answer.
-    """
-    if not ui_enabled():
-        return []
-    envelope = contract.envelope(raw)
-    if envelope is None:
-        return []
-    messages = envelope.get("ui")
-    if not isinstance(messages, list):
-        return []
-    messages = [m for m in messages if isinstance(m, dict)]
-    if not messages:
-        return []
-    try:
-        size = len(json.dumps(messages))
-    except (TypeError, ValueError):
-        return []
-    if size > MAX_UI:
-        print(f"omikomorebi: dropped a {size}-byte ui block", flush=True)
-        return []
-    return messages
 
 
 def _ensure_instructions(directory: Path) -> None:
@@ -337,7 +261,6 @@ def _shape(session: dict, busy: bool, messages: list[dict], permissions: list[di
                 "text": m.get("text"),
                 "raw": m.get("raw", m.get("text")),
                 "id": m.get("id"),
-                "ui": m.get("ui") or [],
             }
             for m in messages
         ],
@@ -477,7 +400,6 @@ def _absorb(rows: list[dict]) -> list[dict]:
             "role": message.get("type"),
             "text": text,
             "raw": raw,
-            "ui": _ui_payload(raw) if message.get("type") == "assistant" else [],
             "created": int((message.get("time") or {}).get("created") or 0),
         }
     merged = sorted(known.values(), key=lambda m: m["created"])
@@ -713,8 +635,7 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         if state.get("agent") != agent_id:
             state = {"agent": agent_id, "session": "", "messages": []}
         state.setdefault("messages", []).append(
-            {"role": "assistant", "text": output[:MAX_REPLY], "id": _new_id(),
-             "ui": _ui_payload(output)}
+            {"role": "assistant", "text": output[:MAX_REPLY], "id": _new_id()}
         )
         state["messages"] = state["messages"][-MAX_MESSAGES:]
         _save(state)
@@ -736,7 +657,6 @@ def _local_history(agent_id: str, limit: int) -> dict:
             "text": _display_user(raw) if role == "user" else _display_text(raw),
             "raw": raw,
             "id": message.get("id"),
-            "ui": message.get("ui") or [],
         })
     session = {"id": "omi", "title": character_name(), "agent": agents.name(agent_id)}
     return _shape(session, busy, shaped)

@@ -141,9 +141,6 @@ DEFAULTS = {
     # Ask before the agent runs a command, edits, or reaches the web. Writes
     # the companion workspace's opencode.json; off leaves OpenCode's default.
     "agent_ask": True,
-    # Whether the chat panel draws the agent's optional `ui` block (A2UI).
-    # Off by default: the answer's text is always there, the controls are extra.
-    "chat": {"a2ui": False},
     "media": {
         "mute_voice": False,
         "mute_listen": False,
@@ -261,6 +258,9 @@ def _migrate(stored: dict) -> dict:
     migrated.pop("sovits", None)
     if str(migrated.get("tts") or "") == "sovits":
         migrated["tts"] = "off"
+    # The agent-composed chat controls (A2UI) moved to the feat/a2ui branch;
+    # their `chat` switch is dropped.
+    migrated.pop("chat", None)
 
     if position is not None and "position_mode" not in migrated:
         migrated["position_mode"] = POSITION_ALIASES.get(str(position), "smart_follow")

@@ -1238,28 +1238,6 @@ Item {
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
 
-        SectionLabel { dialect: root;  text: "Controls"; objectName: "sec-controls"; width: parent.width }
-        Row {
-          spacing: 6
-          ChoiceBtn { dialect: root; 
-            label: "draw controls"
-            active: root.cfg("chat.a2ui", false) === true
-            onClicked: root.patch(root.nested("chat.a2ui", true))
-          }
-          ChoiceBtn { dialect: root; 
-            label: "text only"
-            active: root.cfg("chat.a2ui", false) === false
-            onClicked: root.patch(root.nested("chat.a2ui", false))
-          }
-        }
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Some answers can carry native controls under the text: pick one of a few options, a small form, a checklist. Drawn by the chat panel from the A2UI document the agent sends, never from code. Off, every answer is markdown."
-        }
-
         SectionLabel { dialect: root;  text: "Acting"; objectName: "sec-acting"; width: parent.width }
         AgentAskPicker { dialect: root }
 
@@ -1386,12 +1364,6 @@ Item {
           detail: "the mascot Ghostmi's silhouette and prompt face are inspired by; "
                   + "no asset, frame or code is copied"
           url: "https://ghostty.org"
-        }
-        CreditLine { dialect: root; 
-          who: "A2UI"
-          detail: "the agent-UI protocol behind the chat's optional controls; "
-                  + "the core is vendored under Apache-2.0"
-          url: "https://a2ui.org"
         }
         CreditLine { dialect: root; 
           who: "Pawmpt"
