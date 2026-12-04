@@ -346,14 +346,19 @@ Item {
 
   // Where the mouth is, in item pixels: the kit-space patch under the eyes
   // the talking bar lives in, mapped through the same whole-cell transform
-  // the canvas uses. Generous enough to be an easy click target.
+  // the canvas uses. The anchor is where the mouth is drawn, and Omi's is a
+  // thin 52x20 bar (about 18x7 px at 160 px); the click target is grown
+  // around its centre to at least 60 kit units a side, Ghostmi's box, so
+  // the mouth is an easy target on every pack without moving the drawing.
   function mouthHit(px, py) {
     var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
     var s = L.s, ox = L.ox, oy = L.oy;
     var m = (root.app && root.app.anchors && root.app.anchors.mouth)
       || [124, 200, 176, 220];
-    return px >= m[0] * s + ox && px <= m[2] * s + ox &&
-           py >= m[1] * s + oy && py <= m[3] * s + oy;
+    var hw = Math.max(30, (m[2] - m[0]) / 2), hh = Math.max(30, (m[3] - m[1]) / 2);
+    var cx = (m[0] + m[2]) / 2, cy = (m[1] + m[3]) / 2;
+    return px >= (cx - hw) * s + ox && px <= (cx + hw) * s + ox &&
+           py >= (cy - hh) * s + oy && py <= (cy + hh) * s + oy;
   }
 
   // The hem: a still click there spins the ghost once. It is an app anchor,

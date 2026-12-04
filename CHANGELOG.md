@@ -65,6 +65,10 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   names it, the regenerated `kits.js` stamps it as `Kits.defaultAvatar`, and
   the daemon's unknown-id fallback uses it. `config.DEFAULTS["avatar"]`
   already matched; a stored character choice is still never overwritten.
+- Omi's mouth is clickable again: the click target grows around the
+  `anchors.mouth` centre to at least 60 kit units a side (Ghostmi's box).
+  Omi's thin 52×20 anchor was only about 18×7 px at 160 px. The talking bar
+  is still drawn at the anchor.
 
 Tests: 562 (549 daemon, 13 bench).
 
