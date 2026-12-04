@@ -1,6 +1,6 @@
 # Ghostmi
 
-Ghostmi is the default character: an original terminal ghost for the
+Ghostmi is the alternate character (Omi is the default): an original terminal ghost for the
 `omi-kit` v1 format.
 
 - **Design (0.27.12):** a hollow outline — the body is one 10-unit wall

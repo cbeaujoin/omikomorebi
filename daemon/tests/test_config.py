@@ -67,7 +67,7 @@ def test_a_stored_avatar_survives(sandbox):
 
 def test_an_unknown_avatar_falls_back_to_the_default(sandbox):
     write_stored({"avatar": "not-a-character"})
-    assert config.config()["avatar"] == "ghostmi"
+    assert config.config()["avatar"] == "omi"
 
 
 def test_stored_overrides(sandbox):

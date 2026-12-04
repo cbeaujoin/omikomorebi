@@ -797,18 +797,17 @@ def test_a_user_drag_is_adopted():
 
 
 def test_rotation_pools_are_cumulative_by_level():
-    # Ghostmi is the default pack: 4 calm, 11 balanced, 13 lively (the
-    # balanced tier gained the kit's `spin` mode).
+    # Omi is the default pack: 4 calm, 13 balanced, 23 lively.
     assert len(activity.rotation_pool("calm")) == 4
-    assert len(activity.rotation_pool("balanced")) == 11
-    assert len(activity.rotation_pool("lively")) == 13
+    assert len(activity.rotation_pool("balanced")) == 13
+    assert len(activity.rotation_pool("lively")) == 23
     assert activity.rotation_pool("calm") == [
-        "thinking-dots", "wink", "peek", "shy",
+        "thinking-dots", "wink", "shy", "peek",
     ]
-    # The official Omi pack keeps its 4 / 13 / 23 tiers.
-    assert len(activity.rotation_pool("calm", "omi")) == 4
-    assert len(activity.rotation_pool("balanced", "omi")) == 13
-    assert len(activity.rotation_pool("lively", "omi")) == 23
+    # Ghostmi's smaller pools stay available when selected.
+    assert len(activity.rotation_pool("calm", "ghostmi")) == 4
+    assert len(activity.rotation_pool("balanced", "ghostmi")) == 11
+    assert len(activity.rotation_pool("lively", "ghostmi")) == 13
 
 
 def test_the_kit_tables_agree():

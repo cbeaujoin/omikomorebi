@@ -11,8 +11,8 @@ description: >-
 
 Omikomorebi is a desktop companion for [Omarchy](https://omarchy.org/): a
 small figure on a Hyprland overlay layer, a bar widget that wears its face,
-and a Python bridge daemon. The default character is **Ghostmi** (original,
-MIT); **Omi**, the Omarchy mascot, is selectable. It hears through voxtype,
+and a Python bridge daemon. The default character is **Omi**, the Omarchy
+mascot; **Ghostmi** (original, MIT) is selectable. It hears through voxtype,
 thinks with a coding-agent session, answers on screen, and optionally speaks.
 
 This skill is background knowledge. When a reply travels through the

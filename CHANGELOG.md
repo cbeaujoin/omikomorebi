@@ -61,6 +61,10 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
 - The three QML meta-checkers move from `tools/` to `tools/qml/`
   (`bubble.js`, `settings.js`, `size.js`); the `qml:*:check` mise tasks and
   their callers follow the new path.
+- The default character is now consistently Omi: `vendor/avatars/index.json`
+  names it, the regenerated `kits.js` stamps it as `Kits.defaultAvatar`, and
+  the daemon's unknown-id fallback uses it. `config.DEFAULTS["avatar"]`
+  already matched; a stored character choice is still never overwritten.
 
 Tests: 562 (549 daemon, 13 bench).
 

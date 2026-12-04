@@ -8,14 +8,14 @@ from omikomorebi.desktop import activity
 def test_the_expected_packs_are_installed():
     assert "ghostmi" in avatars.ids()
     assert "omi" in avatars.ids()
-    assert avatars.default_id() == "ghostmi"
+    assert avatars.default_id() == "omi"
     assert avatars.valid("omi") is True
     assert avatars.valid("not-a-character") is False
 
 
 def test_an_unknown_pack_falls_back_to_the_default():
-    assert avatars.normalize("not-a-character") == "ghostmi"
-    assert avatars.normalize(None) == "ghostmi"
+    assert avatars.normalize("not-a-character") == "omi"
+    assert avatars.normalize(None) == "omi"
 
 
 def test_state_faces_are_schema_states_and_existing_modes():
@@ -40,10 +40,10 @@ def test_idle_moods_exist_and_never_reuse_a_state_face():
                 seen.add(mood)
 
 
-def test_the_default_pack_has_the_expected_tiers():
-    # Ghostmi gained the `spin` mood at the default (balanced) level; the
-    # cumulative pool is 4 calm, 11 balanced, 13 lively.
-    assert len(activity.rotation_pool("calm", "ghostmi")) == 4
+def test_both_packs_have_the_expected_tiers():
+    # Omi is the default: 4 calm, 13 balanced, 23 lively. Ghostmi's smaller
+    # pools still hold for anyone who selects it.
+    assert len(activity.rotation_pool("calm")) == 4
+    assert len(activity.rotation_pool("balanced")) == 13
+    assert len(activity.rotation_pool("lively")) == 23
     assert len(activity.rotation_pool("balanced", "ghostmi")) == 11
-    assert len(activity.rotation_pool("lively", "ghostmi")) == 13
-    assert len(activity.rotation_pool("balanced", "omi")) == 13

@@ -144,6 +144,11 @@ description = "Rebuild the root preview.gif social/marketplace card"
 alias = ["preview"]
 run = "node tools/preview/build-gif.js"
 
+[tasks."preview:tour"]
+description = "Rebuild docs/assets/tour.gif, the README's 30-second feature tour"
+alias = ["tour"]
+run = "node tools/preview/build-tour.js"
+
 [tasks."qml:bubble:check"]
 description = "Check the speech bubble's top/bottom/right/left placement"
 alias = ["check-bubble"]

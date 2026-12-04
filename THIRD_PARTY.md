@@ -9,7 +9,7 @@ the Python daemon, the build tools, and everything in `tools/`.
 
 ## Ghostmi
 
-The default character in `vendor/avatars/ghostmi/` is an original design by
+The character in `vendor/avatars/ghostmi/` is an original design by
 cbeaujoin, released under the MIT license (see
 `vendor/avatars/ghostmi/LICENSE`). It is drawn from axis-aligned rectangles on
 its own 10-unit grid.

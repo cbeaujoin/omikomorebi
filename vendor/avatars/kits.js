@@ -2,7 +2,7 @@
 // The kits and app tables the QML side reads. JSON sources:
 // vendor/avatars/<id>/kit.json and app.json.
 .pragma library
-var defaultAvatar = "ghostmi"
+var defaultAvatar = "omi"
 var order = ["ghostmi","omi"]
 var avatars = [
   {

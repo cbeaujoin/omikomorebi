@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DIR = ROOT / "vendor" / "avatars"
-FALLBACK = "ghostmi"
+# Keep in sync with `vendor/avatars/index.json`; used when the index is unreadable.
+FALLBACK = "omi"
 
 
 @lru_cache(maxsize=1)

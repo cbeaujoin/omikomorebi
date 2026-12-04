@@ -1,7 +1,7 @@
 # Omikomorebi
 
 <p align="center">
-  <img src="docs/assets/hero.png" alt="Omikomorebi on the Omarchy desktop, greeting bubble open" width="960">
+  <img src="preview.gif" alt="Omikomorebi: a companion for the shell you already shaped." width="1280">
 </p>
 
 <p align="center">
@@ -61,22 +61,14 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 
 ## 30-second tour
 
-<table>
-  <tr>
-    <td align="center" valign="top">
-      <img src="docs/assets/omi-idle.png" alt="Omi at idle with the greeting bubble" width="300"><br>
-      <sub>Omi — official Omarchy mascot, idle</sub>
-    </td>
-    <td align="center" valign="top">
-      <img src="docs/assets/ghostmi-idle.png" alt="Ghostmi at idle with the greeting bubble" width="300"><br>
-      <sub>Ghostmi — original MIT character, idle</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/assets/tour.gif" alt="Animated tour of the shell overlay, agent chat, local voices, movement, settings and sleep" width="1280">
+</p>
 
-Both open with a greeting bubble and use the default idle motion. The stills
-are rendered from the same kit data and paint mapping the shell uses; a full
-screen recording will follow.
+A different loop from the card above: this one walks through the features —
+where the companion lives, a chat turn, local speech, placement and motion,
+the first-run wizard, and sleep/media. The character is rendered from the same
+kit data and paint mapping the shell uses.
 
 ## What it is
 
@@ -113,6 +105,22 @@ What you get:
   speech tools are one Omarchy installer away.
 
 ### Characters
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="docs/assets/omi-idle.png" alt="Omi at idle with the greeting bubble" width="300"><br>
+      <sub>Omi — official Omarchy mascot, idle</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="docs/assets/ghostmi-idle.png" alt="Ghostmi at idle with the greeting bubble" width="300"><br>
+      <sub>Ghostmi — original MIT character, idle</sub>
+    </td>
+  </tr>
+</table>
+
+Both open with a greeting bubble and use the default idle motion. The stills
+are rendered from the same kit data and paint mapping the shell uses.
 
 - **Ghostmi** — the original MIT character. An original terminal ghost drawn
   as a hollow outline: a 10-unit wall traces a rounded cowl, a wide body and a
@@ -664,7 +672,7 @@ vendor/avatars/
 │   ├── kit.json  app.json  conformance.json  omi.schema.json
 │   ├── README.md  LICENSE     # upstream license: code MIT, design reserved
 │   └── SOURCE.md              # commit, checksums, provenance
-└── ghostmi/                  # the original default character
+└── ghostmi/                  # the original MIT character
     ├── kit.json              # omi-kit v1 data
     ├── app.json              # state faces, idle tiers, anchors, capabilities
     ├── conformance.json      # sampled from the official player
@@ -845,7 +853,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── omi.schema.json         # the kit's JSON Schema
 │   │   ├── README.md  LICENSE      # upstream docs + license (code MIT, design reserved)
 │   │   └── SOURCE.md               # commit, checksums, provenance
-│   └── ghostmi/                    # original MIT default
+│   └── ghostmi/                    # original MIT character
 │       ├── kit.json                # omi-kit v1 data (generated)
 │       ├── app.json                # state faces, idle tiers, anchors, capabilities
 │       ├── conformance.json        # sampled from the official player
@@ -870,12 +878,16 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── tts/pocket/             # the Pocket worker, CPU pin and YAML
 │   │   └── wake/wakeword/          # openWakeWord worker + the Ghostmi trainer
 │   │                               #   (generate → features → train → export → evaluate)
+│   ├── preview/                    # README GIF generators (hero card + feature tour)
+│   │   ├── build-gif.js            # root preview.gif: social/marketplace card
+│   │   └── build-tour.js           # docs/assets/tour.gif: 30-second feature tour
 │   └── qml/                        # the QML checkers (also run by `mise run check`)
 │       ├── bubble.js               # speech-bubble placement cases
 │       ├── settings.js             # settings search index: anchors and expected hits
 │       └── size.js                 # the shared 160–320 size range
 ├── docs/
 │   ├── a2ui.md                     # the A2UI protocol and renderer contract
+│   ├── assets/                     # README images: hero, tour GIF, idle character stills
 │   └── voice/                      # the umbrella for all voice documentation
 │       ├── README.md               # index: design → STT/TTS/wake → measurements
 │       ├── pipeline/               # end-to-end design, phase plan, measurements
@@ -1133,12 +1145,11 @@ Support is optional; code and feedback matter more.
 
 ## Credits
 
-- **Ghostmi**, the default character, is this project's original work, released
-  under the MIT license. Its solid silhouette and `>_` prompt face are original
-  rectangle geometry inspired by the Ghostty mascot (Ghostty is MIT; the mascot
-  is a Ghostty trademark). No third-party asset, frame data, or code is
-  included.
-- **Omi**, the Omarchy mascot, is designed by
+- **Ghostmi**, this project's original character, is released under the MIT
+  license. Its solid silhouette and `>_` prompt face are original rectangle
+  geometry inspired by the Ghostty mascot (Ghostty is MIT; the mascot is a
+  Ghostty trademark). No third-party asset, frame data, or code is included.
+- **Omi**, the default character and the Omarchy mascot, is designed by
   [Taha Hossein Nejad](https://github.com/tahayvr) — see the
   [Omi project page](https://taha.gg/projects/design/omi/). The official
   `omi-kit` code is MIT; the Omi design is a derivative of the Omarchy logo and

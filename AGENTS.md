@@ -47,6 +47,10 @@ Editing the checkout does **not** change the running shell until
 - **Packs are data; the player is shared.** `kit.json` is an `omi-kit` v1 file.
   App decisions (state faces, idle tiers, anchors, motion capability) live in
   `app.json`. Never put daemon state or app tables into `kit.json`.
+- **Omi is the default character.** `vendor/avatars/index.json` is the source:
+  `tools/avatars/build.js` stamps `Kits.defaultAvatar` from it and the daemon
+  falls back to it for an unknown id; `config.DEFAULTS["avatar"]` must agree.
+  A stored choice is never overwritten.
 - **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
   reference player. Do not add a second `omi.js` under `qml/`, and do not edit
   the vendored copy.
@@ -165,6 +169,7 @@ Editing the checkout does **not** change the running shell until
 | All tests | `mise run test` | after Python changes |
 | Daemon tests only | `mise run daemon:test` | after a daemon-only change |
 | Social preview GIF | `mise run preview:gif` | after changing the storyboard or brand copy |
+| Feature tour GIF | `mise run preview:tour` | after changing the tour storyboard |
 | Voice-bench tests only | `mise run voice:test` | after a bench-only change |
 | Marketplace gate | `mise run qml:lint` | after QML/manifest changes |
 | Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
@@ -415,7 +420,7 @@ Editing the checkout does **not** change the running shell until
   — the mouth and gaze scenarios; `preview.js` — the sheets.
 - `tools/qml/settings.js`, `qml/plugins/cards/SettingsIndex.js` — the settings
   search index and the anchor checks.
-- `tools/preview/` — the generator for the root `preview.gif` social/marketplace
-  card.
+- `tools/preview/` — the generators for the root `preview.gif` social/marketplace
+  card and the `docs/assets/tour.gif` feature tour.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
   4 Hz) next to the desktop, activity, media and listen loops.

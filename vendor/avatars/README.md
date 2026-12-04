@@ -8,8 +8,8 @@ metadata (`app.json`). The same official reference player
 index.json   installed packs, names, licenses, and the default
 kits.js      generated bundle the QML reads (do not edit)
 lib/omi.js   the official reference player (MIT, pinned)
-omi/         the official Omarchy mascot, unmodified + SOURCE.md/LICENSE
-ghostmi/     the original MIT default
+omi/         the default, official Omarchy mascot, unmodified + SOURCE.md/LICENSE
+ghostmi/     the original MIT character
 ```
 
 `app.json` is ours, not the kit's:
