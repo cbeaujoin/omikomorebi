@@ -775,7 +775,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── Paint.js            # kit→pixel mapping shared with the render checks
 │       │   ├── Face.js             # the diamond mouth's state table
 │       │   ├── Gaze.js             # the pointer→gaze vector
-│       │   ├── OmiMenu.qml         # the right-click menu window (pure view)
+│       │   ├── OmiMenu.qml         # the right-click menu (pure view, in the overlay window)
 │       │   └── MenuRow.qml         # one menu row
 │       └── cards/
 │           ├── ChatCard.qml        # the character's own session transcript + composer

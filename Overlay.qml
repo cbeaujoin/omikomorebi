@@ -657,12 +657,13 @@ Item {
     // Input over Omi only. The bubble is display-only, so it never needs the
     // mask; keeping the mask on the character also keeps the mouth and the
     // menu reachable when the bubble flips below or beside it. Everywhere else
-    // stays click-through.
+    // stays click-through. While the menu is open the mask is the whole
+    // screen, so its dismissal area sees every outside click.
     mask: Region {
-      x: omi.x
-      y: omi.y
-      width: omi.width
-      height: omi.height
+      x: root.menuOpen ? 0 : omi.x
+      y: root.menuOpen ? 0 : omi.y
+      width: root.menuOpen ? win.width : omi.width
+      height: root.menuOpen ? win.height : omi.height
     }
 
     OmiAvatar {
@@ -905,6 +906,27 @@ Item {
         font.pixelSize: 12
       }
     }
+
+    // The right-click menu, drawn in this window (see OmiMenu.qml for why it
+    // is not a window of its own). The rows and their actions are decided
+    // below (the controller knows the client's state and the open/close
+    // functions); OmiMenu is the pure view. Last child, so it sits above Omi,
+    // the pointer area and the bubble.
+    OmiMenu {
+      id: menu
+      anchors.fill: parent
+      open: root.menuOpen
+      omiX: omi.x
+      omiY: omi.y
+      omiSize: root.omiSize
+      avoid: root.bubbleBlockers
+      model: root.menuModel()
+      foreground: root.fg
+      accent: root.acc
+      background: root.bg
+      onPicked: (action) => root.menuAction(action)
+      onDismissRequested: root.menuOpen = false
+    }
   }
 
   // -------------------------------------------------------------------- menu
@@ -972,26 +994,6 @@ Item {
     } else if (action === "quit") {
       quitOmi()
     }
-  }
-
-  // The rows and their actions are decided here (the controller knows the
-  // client's state and the open/close functions); the window itself is the
-  // pure view OmiMenu.
-  OmiMenu {
-    id: menu
-    open: root.menuOpen
-    hostOpen: root.opened
-    vanished: client.vanish
-    screenInfo: root.screenInfo
-    omiX: root.omiX
-    omiY: root.omiY
-    omiSize: root.omiSize
-    model: root.menuModel()
-    foreground: root.fg
-    accent: root.acc
-    background: root.bg
-    onPicked: (action) => root.menuAction(action)
-    onDismissRequested: root.menuOpen = false
   }
 
   // ---------------------------------------------------------------- settings

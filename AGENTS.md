@@ -212,8 +212,7 @@ Editing the checkout does **not** change the running shell until
   + `agent:a2ui:check` (pin, hash, headless surface) +
   `qml:settings:check` (search anchors) + `qml:size:check` (the shared
   160–320 range) + `qml:bubble:check`. Run it before saying a change is done.
-- If the gate prints the known `uncreatable-type` warning for `PanelWindow` in
-  `OmiMenu.qml`, that is pre-existing. A **new** warning is a regression.
+- A **new** `qmllint` warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
 

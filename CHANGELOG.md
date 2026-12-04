@@ -70,6 +70,13 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   describes Omi first. Each card's character is centred and live, like the
   bar icon: it shows its own animated face for the companion's current
   state instead of a still idle frame.
+- The right-click menu works when the GPU is nearly full. It was a second
+  full-screen layer window, which needs a whole-screen buffer each time it
+  opens; with VRAM taken (a local LLM) Qt's EGL surface allocation failed
+  (`EGL_BAD_ALLOC`), so the layer mapped but never drew or took input. The
+  menu is now drawn inside the overlay's existing window, whose input mask
+  widens to the whole screen while the menu is open, so an outside click
+  still dismisses it.
 - Omi's mouth is clickable again: the click target grows around the
   `anchors.mouth` centre to at least 60 kit units a side (Ghostmi's box).
   Omi's thin 52×20 anchor was only about 18×7 px at 160 px. The talking bar

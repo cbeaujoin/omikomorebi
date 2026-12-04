@@ -7,35 +7,34 @@ pragma ComponentBehavior: Bound
 // action, enabled}) and a pick is reported back through the `picked` signal;
 // which rows exist and what they do is decided by the overlay.
 //
-// The window itself is full-screen (the proven omarchy-shell keyboard-panel
-// pattern): the visible card is positioned inside it, and a dismissal
-// MouseArea covers the rest of the screen. A PanelWindow has no
-// keyboard-focus-loss signal to watch, so "focus went elsewhere" is
-// observed the way the shell does — any click the card didn't swallow
-// closes the menu. Consequences accepted: clicking Omi again while the menu
-// is open closes it (the click lands on the dismissal area, above Omi's own
-// surface), and a middle-click on Omi while it is open closes the menu
-// instead of toggling the listening mute.
-//
-// Single output, like the rest of the plugin: one window on Omi's screen.
+// An Item drawn inside the overlay's own full-screen window, not a window of
+// its own. A second full-screen layer needs a whole-screen GPU buffer each
+// time it maps (about 30 MB at 5120x1440); with VRAM nearly full (a local
+// LLM) Qt's EGL surface allocation failed, the layer mapped without ever
+// drawing, and right-click looked dead. The overlay widens its input mask to
+// the whole screen while the menu is open, so the dismissal MouseArea below
+// still sees every outside click. A Wayland surface has no focus-loss signal
+// to watch, so "focus went elsewhere" is observed the way the shell does: any
+// click the card didn't swallow closes the menu. Consequences accepted:
+// clicking Omi again while the menu is open closes it (the click lands on the
+// dismissal area, above Omi), and a middle-click on Omi while it is open
+// closes the menu instead of toggling the listening mute.
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 
-PanelWindow {
+Item {
   id: root
 
   property bool open: false
-  property bool hostOpen: false
-  property bool vanished: false
-  // Omi's box in global screen pixels (the card is screen-relative),
-  // and the screen it sits on.
-  property var screenInfo: null
+  // Omi's box in the overlay window's coordinates; the item fills the window.
   property real omiX: 0
   property real omiY: 0
   property int omiSize: 240
   property var model: []
+  // Boxes of the open cards ({x, y, w, h}, same frame). The cards are
+  // overlay-layer windows above this one, so the menu must not open under
+  // one.
+  property var avoid: []
   property color foreground: "#cacccc"
   property color accent: "#9ece6a"
   property color background: "#1a1b26"
@@ -45,31 +44,7 @@ PanelWindow {
   // A click anywhere outside the card.
   signal dismissRequested()
 
-  visible: root.open && root.hostOpen && !root.vanished
-  screen: root.screenInfo
-  color: "transparent"
-  WlrLayershell.namespace: "omikomorebi-menu"
-  WlrLayershell.layer: WlrLayer.Overlay
-  exclusionMode: ExclusionMode.Ignore
-  // Full-screen layer-shell: the card below is positioned inside, and the
-  // dismissal area catches everything else.
-  anchors {
-    top: true
-    bottom: true
-    left: true
-    right: true
-  }
-
-  // The clickable region is the whole screen, so the dismissal area really
-  // gets the click no matter where the pointer is.
-  readonly property int _screenW:
-    screenInfo && screenInfo.width > 0 ? screenInfo.width : 1920
-  readonly property int _screenH:
-    screenInfo && screenInfo.height > 0 ? screenInfo.height : 1080
-  mask: Region {
-    width: root._screenW
-    height: root._screenH
-  }
+  visible: root.open
 
   readonly property int menuWidth: 200
   // The card must cover every row: the model decides (the voice rows come and
@@ -78,26 +53,31 @@ PanelWindow {
   readonly property int menuHeight:
     Math.max(1, root.model ? root.model.length : 0) * 30 + 16
 
-  // The card's position: beside Omi's box, flipping to the left when it
-  // would run off the right edge, pinned near the bottom of the box.
-  readonly property real panelX: {
-    const right = root.omiX + root.omiSize + 8
-    if (root._screenW > 0 && right + menuWidth > root._screenW)
-      return Math.max(8, root.omiX - menuWidth - 8)
-    return right
-  }
+  // The card's position: beside Omi's box, pinned near the bottom of the
+  // box. The right side first, then the left; a side is skipped when it runs
+  // off the screen or under an open card. When neither is clear the side
+  // that stays on screen wins.
   readonly property real panelY:
     Math.max(8, root.omiY + root.omiSize - menuHeight)
+  readonly property real panelX: {
+    const right = root.omiX + root.omiSize + 8
+    const left = root.omiX - menuWidth - 8
+    const onScreen = (x) => x >= 8 && (root.width <= 0 || x + menuWidth <= root.width - 8)
+    const clear = (x) => (root.avoid || []).every((b) =>
+      x + menuWidth <= b.x || x >= b.x + b.w ||
+      root.panelY + menuHeight <= b.y || root.panelY >= b.y + b.h)
+    for (const x of [right, left])
+      if (onScreen(x) && clear(x)) return x
+    return onScreen(right) ? right : Math.max(8, left)
+  }
 
   // --- outside-click dismissal --------------------------------------------
 
-  // Catches clicks anywhere the card didn't swallow them. Disabled while
-  // closed so a dying overlay never steals the click meant for what is
-  // underneath.
+  // Catches clicks anywhere the card didn't swallow them. The item is
+  // hidden while closed, so it never steals a click meant for Omi.
   MouseArea {
     id: dismissArea
     anchors.fill: parent
-    enabled: root.open
     acceptedButtons: Qt.AllButtons
     onClicked: root.dismissRequested()
   }
