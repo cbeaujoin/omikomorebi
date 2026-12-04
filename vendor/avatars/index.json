@@ -3,18 +3,18 @@
   "default": "omi",
   "avatars": [
     {
-      "id": "ghostmi",
-      "name": "Ghostmi",
-      "author": "cbeaujoin",
-      "license": "MIT",
-      "dir": "ghostmi"
-    },
-    {
       "id": "omi",
       "name": "Omi",
       "author": "Taha Hossein Nejad",
       "license": "Code MIT; the Omi design is owned by the Omacom Foundation (all rights reserved)",
       "dir": "omi"
+    },
+    {
+      "id": "ghostmi",
+      "name": "Ghostmi",
+      "author": "cbeaujoin",
+      "license": "MIT",
+      "dir": "ghostmi"
     }
   ]
 }

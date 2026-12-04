@@ -65,6 +65,11 @@ Pocket TTS is the third optional TTS provider, behind the existing worker seam.
   names it, the regenerated `kits.js` stamps it as `Kits.defaultAvatar`, and
   the daemon's unknown-id fallback uses it. `config.DEFAULTS["avatar"]`
   already matched; a stored character choice is still never overwritten.
+  The index lists Omi first, so Settings → Look and the wizard show Omi on
+  the left and Ghostmi on the right, and the licence note under them
+  describes Omi first. Each card's character is centred and live, like the
+  bar icon: it shows its own animated face for the companion's current
+  state instead of a still idle frame.
 - Omi's mouth is clickable again: the click target grows around the
   `anchors.mouth` centre to at least 60 kit units a side (Ghostmi's box).
   Omi's thin 52×20 anchor was only about 18×7 px at 160 px. The talking bar

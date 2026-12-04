@@ -6,8 +6,8 @@ from omikomorebi.desktop import activity
 
 
 def test_the_expected_packs_are_installed():
-    assert "ghostmi" in avatars.ids()
-    assert "omi" in avatars.ids()
+    # The index order is the Look picker's order: the default comes first.
+    assert avatars.ids() == ("omi", "ghostmi")
     assert avatars.default_id() == "omi"
     assert avatars.valid("omi") is True
     assert avatars.valid("not-a-character") is False

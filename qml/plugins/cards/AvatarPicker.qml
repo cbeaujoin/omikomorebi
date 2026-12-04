@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-import "../avatar/Animations.js" as Animations
 import "../avatar"
 import QtQuick
 
@@ -36,15 +35,15 @@ Column {
               Column {
                 anchors.centerIn: parent
                 spacing: 3
+                // Live, like the bar icon: each character shows its own face
+                // for the companion's current state, animated, in place.
                 OmiAvatar {
+                  anchors.horizontalCenter: parent.horizontalCenter
                   width: 64
                   height: 64
                   viewPixels: 64
                   avatar: String(avatarCard.modelData.id)
-                  status: "idle"
-                  overrideMode: Animations.modeFor(String(avatarCard.modelData.id), "idle")
-                  animate: false
-                  bodyMotion: false
+                  status: host.dialect.daemonState || "idle"
                   ink: host.dialect.inkColor
                 }
                 Text {
@@ -77,7 +76,7 @@ Column {
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
           font.pixelSize: 10
-          text: "Ghostmi is an original character under this plugin's MIT license. "
-                + "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
-                + "the Omi design is not covered by the MIT license."
+          text: "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
+                + "the Omi design is not covered by the MIT license. "
+                + "Ghostmi is an original character under this plugin's MIT license."
         }}
