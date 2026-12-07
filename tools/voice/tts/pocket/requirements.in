@@ -1,0 +1,10 @@
+# Pocket TTS runs in the shared voice venv, next to Kokoro/wake. Install with
+#   uv pip install --python <voice-venv>/bin/python \
+#     --index https://download.pytorch.org/whl/cpu \
+#     -r tools/voice/tts/pocket/requirements.in
+# `--index` is an EXTRA index: the CPU wheel index has torch's own dependencies
+# but not Pocket's (einops, typer). PyPI's Linux torch wheel drags in GB of
+# nvidia-* wheels; this pin resolves torch==2.15.0+cpu (200 MB) with none.
+torch==2.15.0+cpu
+pocket-tts==4.0.1
+numpy==2.5.5

@@ -1,0 +1,57 @@
+# Security and privacy
+
+Omarchy shell plugins are **not sandboxed**: the QML runs inside the
+long-lived `omarchy-shell` process, and the daemon is a user service. Both run
+as you, with your files, and a compromised plugin is a compromised session.
+The plugin asks for no sudo, no pkexec, and no extra group.
+
+**What it writes.** The daemon owns `~/.config/omikomorebi/config.json` and
+`~/.local/state/omikomorebi/` (`state.json`, `chat.json`, the sleep/service
+markers). His own agent workspace (`~/.local/share/omikomorebi/agent` by
+default) gets an `AGENTS.md` carrying the reply contract, and `CLAUDE.md` and
+`GEMINI.md` alongside it. A workspace you chose yourself in Settings is never
+given a file it did not already have, and a file without Omi's managed header
+is never replaced — yours stay yours. `opencode.json` is written
+there **only** when *ask before acting* is on, and only if you did not already
+have one; turning it off removes exactly that file. `~/.agents/skills` gains a
+link only once you turn skills on (off by default); the first-load wiring adds
+two symlinks (`~/.local/bin/omikomorebi-ctl`, the systemd unit) and the
+`service-off` marker. Nothing else leaves the plugin folder.
+
+**Microphone.** The mic opens only for a turn you started: the bar/menu listen
+action, the composer's mic button, the wizard, or *always listen* when you
+turned it on. Captured audio is 16 kHz PCM handed to local `voxtype`; the
+plugin uploads no audio. Voice output is local piper, Kokoro-ONNX or Pocket TTS.
+
+**What leaves the machine.** The text of a turn goes to whichever agent and
+model you configured — that agent's own network calls and terms — or, for the
+no-agent brain, the OpenAI-compatible endpoint you configure. The daemon opens
+no network connections itself; the provisioning helpers download pinned engine
+assets from Hugging Face and CPU-only torch wheels from PyTorch's index.
+
+**Permissions.** OpenCode runs in the workspace with your permissions; *ask
+before acting* adds the plugin's ask rules there. The same setting governs the
+headless adapters: by default none of their allow-all flags (`--auto-approve`,
+`--permission-mode auto`, `--allow-all-tools`, `--yolo`, `bypassPermissions`,
+`--approval-mode never` — `ALLOW_ALL` in `agent/agents.py`) are passed, so a
+headless agent keeps its own approval policy and an unapproved tool call is
+denied. Only turning ask-before-acting off adds them, which is also when a
+daemon with no terminal to answer a prompt would otherwise stall. Keep that in
+mind before asking a headless agent to touch something you care about. The
+**terminal** hand-off opens an empty interactive session and leaves the draft
+on the clipboard: `omarchy agent prompt` would put the draft in an argument and
+pre-approve it whatever ask-before-acting says, and the launcher takes no
+prompt on stdin.
+
+**The chat's process arguments.** A turn sent to a headless agent reaches it on
+stdin, or through a `0600` file for the agent that only takes `--prompt-file`,
+so the conversation text does not sit in `/proc/<pid>/cmdline`.
+
+**Selection and clipboard.** **Explain/Summarize selection** reads the primary
+selection only when you pick the row, caps it at 4000 characters, strips
+control characters and wraps it as data with a random delimiter. Copy goes to
+`wl-copy` on stdin, never as an argument. Notifications are used only for a
+wiring failure, at most once per login.
+
+There is no telemetry, no analytics endpoint, and no update checker.
+

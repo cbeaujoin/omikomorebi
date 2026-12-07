@@ -1,0 +1,159 @@
+{
+  "description": "Everything the Ghostmi model was trained from. Re-running the pipeline with this file reproduces the data, if not bit-for-bit the weights.",
+  "openwakeword": "0.6.0",
+  "torch": "CPU wheel from https://download.pytorch.org/whl/cpu",
+  "features": {
+    "url": "https://huggingface.co/datasets/davidscripka/openwakeword_features/resolve/main/validation_set_features.npy",
+    "size": 184836608,
+    "licence": "CC-BY-NC-SA-4.0",
+    "split": "first 80 % (8.56 h) trains and is swept for hard negatives; last 20 % (2.14 h) is the false-accept estimate"
+  },
+  "impulse_responses": {
+    "source": "https://huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses",
+    "folder": "16khz",
+    "count": 30,
+    "note": "24-bit PCM; read_wav converts to int16"
+  },
+  "voices": [
+    "en_US-lessac-medium",
+    "en_US-amy-medium",
+    "en_US-ryan-medium",
+    "en_GB-alba-medium",
+    "en_GB-northern_english_male-medium",
+    "fr_FR-siwis-medium"
+  ],
+  "phrases": {
+    "positives": [
+      "ghostmi",
+      "ghost me",
+      "ghost mee",
+      "ghost mii",
+      "goast me",
+      "ghost mi"
+    ],
+    "negatives": [
+      "ghost",
+      "ghostly",
+      "ghosty",
+      "goast",
+      "toast me",
+      "mostly",
+      "roast me",
+      "coast me",
+      "post me",
+      "host me",
+      "homie",
+      "on me",
+      "oh my",
+      "ommy",
+      "omi"
+    ],
+    "distractors": [
+      "hello there",
+      "good morning",
+      "how are you",
+      "thank you very much",
+      "what is the weather",
+      "what time is it",
+      "turn on the lights",
+      "turn off the music",
+      "play some music",
+      "open the browser",
+      "set a timer for ten minutes",
+      "remind me tomorrow",
+      "take a note",
+      "read my messages",
+      "the quick brown fox",
+      "one two three four",
+      "stop",
+      "cancel that",
+      "yes please",
+      "no thanks",
+      "I am working",
+      "let us go",
+      "check the news",
+      "where is my phone",
+      "call my mother",
+      "send an email",
+      "search the web",
+      "show me the calendar",
+      "lock the screen",
+      "volume up",
+      "bonjour",
+      "merci beaucoup",
+      "il fait beau aujourd hui",
+      "ouvre le navigateur",
+      "quel temps fait il"
+    ]
+  },
+  "augmentation": {
+    "rates": [
+      0.9,
+      1.0,
+      1.1
+    ],
+    "resamples": [
+      0.96,
+      1.0,
+      1.04
+    ],
+    "positive_augmentations": 8,
+    "negative_augmentations": 6,
+    "clean_copy": true,
+    "clip_seconds": 2.6,
+    "head_tail_seconds": 0.15,
+    "rir_probability": 0.7,
+    "rir_max_seconds": 0.5,
+    "shift_seconds": 0.2,
+    "noise_snr_db": [
+      5,
+      25
+    ],
+    "gain": [
+      0.25,
+      1.0
+    ],
+    "trailing_silence_seconds": 0.2,
+    "trailing_silence_applies_to": "negatives only",
+    "negative_tail_frames": 5,
+    "positive_tail_frames": 2,
+    "negative_random_windows": 3
+  },
+  "training": {
+    "steps": 16000,
+    "batch": 128,
+    "positives_per_batch": 32,
+    "adversarial_per_batch": 24,
+    "hard_per_batch": 48,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "dropout": 0.15,
+    "seed": 1,
+    "shape": [
+      16,
+      96
+    ],
+    "layers": [
+      128,
+      128
+    ],
+    "mine_every": 1000,
+    "mine_threshold": 0.3,
+    "hard_pool": 6000,
+    "eval_every": 1000,
+    "mine_adv_threshold": 0.2
+  },
+  "evaluation": {
+    "threshold_grid": [
+      0.05,
+      0.95,
+      0.05
+    ],
+    "fa_budget_per_hour": 0.2,
+    "min_threshold": 0.6,
+    "event_gap_frames": 16,
+    "prefer_zero_adversarial": true,
+    "adversarial_window_ceiling": 0.0005
+  },
+  "notes": "The background features are CC-BY-NC-SA-4.0, so a model trained with them is a local artefact: it is not committed, and redistribution inherits those terms (see THIRD_PARTY.md)."
+}

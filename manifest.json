@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.cbeaujoin.omikomorebi",
+  "name": "Omikomorebi",
+  "version": "1.0.0",
+  "author": "cbeaujoin",
+  "license": "MIT",
+  "description": "A desktop companion for Hyprland, drawn in QML. Omi is the default character (the Omarchy mascot); the original Ghostmi is selectable too. It listens through voxtype, thinks with the machine's configured default agent, and answers on screen (and out loud when a TTS voice is configured).",
+  "repository": "https://github.com/cbeaujoin/omikomorebi",
+  "kinds": [
+    "overlay",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Overlay.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omikomorebi",
+    "description": "Status light for the desktop companion: listening, thinking, speaking, asleep.",
+    "category": "Productivity",
+    "aliases": [
+      "avatar",
+      "desktop avatar",
+      "character",
+      "companion",
+      "ghostmi",
+      "omi"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showLabel": true
+    },
+    "schema": [
+      {
+        "key": "showLabel",
+        "type": "boolean",
+        "label": "Show state as text",
+        "description": "One word next to the icon: listening, thinking, speaking.",
+        "defaultValue": true
+      }
+    ]
+  }
+}

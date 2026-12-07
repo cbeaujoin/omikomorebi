@@ -1,0 +1,938 @@
+"""Omi's own conversation with the machine's agent.
+
+The chat panel is Omi's *own* session, never the one the user is working in:
+
+  * opencode — its local service API (`~/.local/state/opencode/service.json`)
+    creates and drives a real session. Omi asks for one titled "Omi" in its
+    own folder (`agent_dir`) and remembers the id, so the panel shows that
+    session's transcript with its tool steps and busy state — and the same
+    session is visible in opencode's own list for that project.
+  * every other agent — Omarchy agents are terminal programs, so Omi runs the
+    agent's non-interactive mode in the same folder, with the recent turns as
+    context, and keeps its own transcript in
+    `$XDG_STATE_HOME/omikomorebi/chat.json`.
+
+The agent itself is a setting (`agent` in the config). An empty setting is
+"not chosen yet": while the machine has a default of its own, Omi adopts it
+into his config once (see `agents.resolve`) and owns the choice since —
+changing Omarchy's default afterwards no longer moves him. Switching agents
+starts a fresh transcript; nothing leaks from one agent to another.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import agents, contract, skills
+from .. import config
+from ..desktop import avatars
+
+SERVICE = "~/.local/state/opencode/service.json"
+TIMEOUT = 4.0
+RUN_TIMEOUT = 240  # a headless agent answering a chat message
+WAIT_INTERVAL = 0.5  # how often a waiting ask checks the session
+ASK_TIMEOUT = 300.0  # a voice turn waiting for its answer
+CONTEXT_TURNS = 8
+CONTEXT_CHARS = 1200
+MAX_REPLY = 12000
+MAX_MESSAGES = 80
+
+# OpenCode's permission ids are `per…`; decisions are its own three words.
+PERMISSION_ID = re.compile(r"^per[A-Za-z0-9_-]{1,128}$")
+PERMISSION_DECISIONS = {"once", "always", "reject"}
+PERMISSION_ACTIONS = {
+    "bash": "Run a command",
+    "shell": "Run a command",
+    "execute": "Run code",
+    "edit": "Edit a file",
+    "write": "Write a file",
+    "read": "Read a file",
+    "webfetch": "Open a web page",
+    "websearch": "Search the web",
+    "codesearch": "Search code online",
+    "grep": "Search the files",
+    "task": "Start another agent",
+    "subagent": "Start another agent",
+    "skill": "Use a skill",
+    "external_directory": "Work outside the workspace",
+}
+
+
+# --------------------------------------------------------------------- state
+
+
+def _state_path() -> Path:
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+    return Path(base) / "omikomorebi" / "chat.json"
+
+
+def _load() -> dict:
+    try:
+        data = json.loads(_state_path().read_text())
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("agent", "")
+    data.setdefault("session", "")
+    data.setdefault("messages", [])
+    data.setdefault("instructed", "")
+    return data
+
+
+def _save(state: dict) -> None:
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1) + "\n")
+    os.replace(tmp, path)
+
+
+INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")
+FALLBACK_INSTRUCTIONS = (
+    "Answer directly; never ask questions or use the question tool. Reply "
+    'with exactly one JSON object: {"detail": ..., "bubble": ..., "say": ..., '
+    '"expression": ..., "mood": ...}.'
+)
+
+try:
+    INSTRUCTIONS = INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip() + "\n"
+except OSError as error:  # a stripped install must still work
+    print(f"omikomorebi: cannot read instructions.md ({error})", flush=True)
+    INSTRUCTIONS = FALLBACK_INSTRUCTIONS + "\n"
+
+
+def character_name() -> str:
+    """The active character's display name, or a neutral fallback."""
+    try:
+        avatar = str(config.config().get("avatar") or "")
+        name = str((avatars.app(avatar) or {}).get("name") or "")
+        return name or "the companion"
+    except Exception:  # noqa: BLE001 - a face name must never break a turn
+        return "the companion"
+
+
+def reply_language() -> str:
+    """Omi's reply language as a display name ("Français"), or "" to match."""
+    return str(config.config().get("language") or "").strip()
+
+
+def instructions() -> str:
+    """The contract with the active character's name and skills filled in."""
+    language = reply_language()
+    line = (
+        f"Always answer in {language}, whatever language the request is in."
+        if language
+        else "Answer in the user's language: read the request and match it."
+    )
+    text = INSTRUCTIONS.replace("{{character}}", character_name())
+    text = text.replace("{{language}}", line)
+    try:
+        block = skills.context()
+    except Exception as error:  # noqa: BLE001 - a skill must never break a turn
+        print(f"omikomorebi: cannot describe the skills ({error})", flush=True)
+        block = ""
+    return text.replace("{{skills}}", block).strip() + "\n"
+
+INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
+MANAGED_MARKER = "<!-- Managed by omikomorebi"
+
+PROTOCOL_START = "[[omikomorebi companion protocol]]"
+PROTOCOL_END = "[[/omikomorebi companion protocol]]"
+
+
+def _with_protocol(text: str) -> str:
+    """The first turn of a session carries the contract inline.
+
+    OpenCode caches a project's instructions when the project is first seen,
+    so an existing workspace may never pick up a newly written AGENTS.md.
+    Repeating the contract in the first user turn makes it reliable; the
+    panel strips it (see `_display_user`).
+    """
+    return (PROTOCOL_START + "\n" + instructions().strip() + "\n"
+            + PROTOCOL_END + "\n\n" + text)
+
+
+def _display_user(text: str) -> str:
+    # Older inline contracts (and manual tests) carried the managed header
+    # without the end marker; keep them out of the panel too.
+    marker = "\n\nUser: "
+    if PROTOCOL_END in text:
+        text = text.split(PROTOCOL_END, 1)[1].strip()
+    elif text.startswith("<!-- Managed by omikomorebi") and marker in text:
+        text = text.split(marker, 1)[1].strip()
+    return text
+
+
+def _display_text(text: str) -> str:
+    envelope = contract.envelope(text)
+    if envelope is not None:
+        return str(envelope.get("detail") or envelope.get("bubble") or text).strip()
+    return text
+
+
+def _ensure_instructions(directory: Path) -> None:
+    """Put the output contract where the selected agent can read it.
+
+    OpenCode and Codex read `AGENTS.md`; Claude reads `CLAUDE.md`; Gemini
+    reads `GEMINI.md`. The default workspace is Omi's own folder, so all three
+    are written there; a user-chosen workspace only gets a file that already
+    carries our managed marker. A foreign file, or a symlink, is never
+    replaced, and a user-chosen folder never gains a file it did not have.
+    """
+    body = instructions()
+    owned = _is_owned_workspace(directory)
+    for name in INSTRUCTION_FILES:
+        path = directory / name
+        if path.is_symlink():
+            continue
+        try:
+            existing = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            existing = None
+        except OSError:
+            continue
+        if existing is None:
+            if not owned:
+                continue
+        elif existing == body:
+            continue
+        elif not existing.startswith(MANAGED_MARKER):
+            continue
+        try:
+            path.write_text(body, encoding="utf-8")
+        except OSError as error:
+            print(f"omikomorebi: cannot write {name} ({error})", flush=True)
+
+
+def _is_owned_workspace(directory: Path) -> bool:
+    """Whether `directory` is Omi's own folder rather than one the user chose."""
+    default = Path(str(config.DEFAULTS.get("agent_dir") or ""))
+    try:
+        return directory.resolve() == default.expanduser().resolve()
+    except OSError:
+        return False
+
+
+def agent_dir() -> Path:
+    """Where Omi's agent session lives: a folder of its own, created lazily."""
+    raw = str(config.config().get("agent_dir") or "").strip()
+    path = Path(os.path.expanduser(raw)) if raw else (
+        Path.home() / ".local/share/omikomorebi/agent"
+    )
+    path.mkdir(parents=True, exist_ok=True)
+    _ensure_instructions(path)
+    return path
+
+
+def selected_agent() -> str:
+    return agents.resolve(str(config.config().get("agent") or ""))
+
+
+# A headless run owns its agent for the duration: one message at a time, so
+# two prompts cannot interleave in the transcript.
+_LOCK = threading.Lock()
+# Headless runs are one per agent, killable while they work: the Stop button
+# sets the event and the watcher kills the process. OpenCode is stopped
+# through its own interrupt route instead.
+_BUSY: dict[str, bool] = {}
+_PROCS: dict[str, subprocess.Popen] = {}
+_CANCEL: dict[str, threading.Event] = {}
+
+
+# ------------------------------------------------------------------ the reply
+
+
+def _unsupported(agent_id: str) -> str:
+    if not agent_id:
+        return ("no agent is set yet: pick one in Settings under Chat agent, "
+                "or choose Omarchy's default agent")
+    agent = agents.get(agent_id)
+    if agent is None:
+        return f"unknown agent {agent_id!r}: pick one in Settings"
+    if not agents.installed(agent_id):
+        return (f"{agent.name} is not installed: install it from Omarchy's "
+                f"agent menu, or pick another agent in Settings")
+    if not agent.drivable:
+        return (f"{agent.name} runs in a terminal: use the chat's terminal "
+                f"button to hand the text to Omarchy's default agent, or pick "
+                f"another agent in Settings")
+    return ""
+
+
+def _shape(session: dict, busy: bool, messages: list[dict], permissions: list[dict] | None = None) -> dict:
+    return {
+        "ok": True,
+        "chat": True,
+        "session": session,
+        "busy": busy,
+        # OpenCode may be waiting for the user before it continues. An empty
+        # list for headless agents, which run one prompt to completion.
+        "permissions": permissions or [],
+        "messages": [
+            {
+                "role": m.get("role"),
+                "text": m.get("text"),
+                "raw": m.get("raw", m.get("text")),
+                "id": m.get("id"),
+            }
+            for m in messages
+        ],
+    }
+
+
+# --------------------------------------------------------------- opencode API
+
+
+def _endpoint() -> tuple[str, str] | None:
+    try:
+        with open(os.path.expanduser(SERVICE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    url = str(data.get("url") or "").rstrip("/")
+    password = str(data.get("password") or "")
+    if not url or not password:
+        return None
+    return url, password
+
+
+def _request(path: str, payload: dict | None = None) -> object:
+    endpoint = _endpoint()
+    if endpoint is None:
+        raise RuntimeError("opencode is not running")
+    url, password = endpoint
+    token = base64.b64encode(("opencode:" + password).encode()).decode()
+    data = None
+    headers = {"Authorization": "Basic " + token, "Accept": "application/json"}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(
+        url + path, data=data, headers=headers, method="POST" if data else "GET"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            body = response.read().decode() or "null"
+    except urllib.error.HTTPError as error:
+        detail = ""
+        try:
+            detail = error.read().decode()[:200]
+        except OSError:
+            pass
+        raise RuntimeError(f"opencode API {error.code}: {detail or error.reason}") from error
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise RuntimeError(f"cannot reach opencode: {error}") from error
+    try:
+        return json.loads(body)
+    except ValueError as error:
+        raise RuntimeError("opencode returned something that is not JSON") from error
+
+
+def _payload_data(reply: object) -> object:
+    return reply.get("data") if isinstance(reply, dict) else None
+
+
+def _session_id(info: object) -> str:
+    if isinstance(info, dict):
+        return str(info.get("id") or "")
+    return ""
+
+
+def _opencode_session(directory: Path) -> tuple[str, dict]:
+    """Omi's session: the remembered one, recreated if opencode lost it."""
+    state = _load()
+    remembered = str(state.get("session") or "")
+    if state.get("agent") == "opencode" and remembered:
+        try:
+            info = _payload_data(_request(f"/api/session/{remembered}"))
+        except RuntimeError:
+            info = None
+        if _session_id(info):
+            where = str((info.get("location") or {}).get("directory") or "")
+            if where and os.path.abspath(where) != os.path.abspath(str(directory)):
+                # The workspace setting moved: take the session with it.
+                _request(
+                    f"/api/session/{remembered}/move", {"directory": str(directory)}
+                )
+                info["location"] = {"directory": str(directory)}
+            return remembered, info
+
+    info = _payload_data(
+        _request(
+            "/api/session",
+            {"title": character_name(), "location": {"directory": str(directory)}},
+        )
+    )
+    session_id = _session_id(info)
+    if not session_id:
+        raise RuntimeError("opencode did not return a session id")
+    state.update({"agent": "opencode", "session": session_id, "messages": []})
+    _save(state)
+    return session_id, info if isinstance(info, dict) else {}
+
+
+# The daemon keeps the last transcript it showed. Fetches are reconciled into
+# it by message id: polls ask only for the newest handful (the API sends whole
+# tool steps, so a wide poll would move megabytes per second), while opening
+# the panel pays once for a deep page. A session switch starts over.
+_CACHE: dict = {"session": None, "messages": []}
+
+
+def _raw_text(message: dict) -> str:
+    """The message's own text, before any display shaping."""
+    if message.get("type") == "user":
+        return str(message.get("text") or "").strip()
+    if message.get("type") != "assistant":
+        return ""
+    parts = []
+    for part in message.get("content") or []:
+        if part.get("type") == "text" and part.get("text"):
+            parts.append(str(part["text"]).strip())
+    return "\n\n".join(part for part in parts if part)
+
+
+def _message_text(message: dict) -> str:
+    """One transcript row: the user's words, or the agent's full detail."""
+    raw = _raw_text(message)
+    if message.get("type") == "user":
+        return _display_user(raw)
+    return _display_text(raw)
+
+
+def _absorb(rows: list[dict]) -> list[dict]:
+    known = {m["id"]: m for m in _CACHE["messages"]}
+    for message in reversed(rows):
+        raw = _raw_text(message)
+        text = _message_text(message)
+        if not text:
+            continue
+        if len(text) > 4000:
+            text = text[:4000].rstrip() + " …"
+        known[str(message.get("id"))] = {
+            "id": str(message.get("id")),
+            "role": message.get("type"),
+            "text": text,
+            "raw": raw,
+            "created": int((message.get("time") or {}).get("created") or 0),
+        }
+    merged = sorted(known.values(), key=lambda m: m["created"])
+    _CACHE["messages"] = merged[-MAX_MESSAGES:]
+    return _CACHE["messages"]
+
+
+def _opencode_history(limit: int, full: bool) -> dict:
+    directory = agent_dir()
+    session_id, info = _opencode_session(directory)
+    if _CACHE["session"] != session_id:
+        _CACHE["session"] = session_id
+        _CACHE["messages"] = []
+        full = True
+    page = 200 if full else 12
+    reply = _request(f"/api/session/{session_id}/message?limit={page}&order=desc")
+    rows = _payload_data(reply)
+    messages = _absorb(rows if isinstance(rows, list) else [])
+    times = (info.get("time") if isinstance(info, dict) else {}) or {}
+    busy = int(times.get("busy") or 0) > int(times.get("idle") or 0)
+    session = {
+        "id": session_id,
+        "title": str((info or {}).get("title") or character_name()),
+        "agent": str((info or {}).get("agent") or ""),
+    }
+    return _shape(session, busy, messages[-limit:], _permissions(session_id))
+
+
+def _permissions(session_id: str) -> list[dict]:
+    """Pending permission requests, shaped for the panel.
+
+    A failure here is never fatal: the transcript still loads, and a request
+    that cannot be read simply does not show. The panel is one place to
+    answer; OpenCode's own TUI can answer the same request.
+    """
+    try:
+        reply = _request(f"/api/session/{session_id}/permission")
+    except RuntimeError:
+        return []
+    rows = _payload_data(reply)
+    if not isinstance(rows, list):
+        return []
+    shaped = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        request_id = str(row.get("id") or "")
+        if not PERMISSION_ID.match(request_id):
+            continue
+        action = str(row.get("action") or "")
+        title = str(row.get("message") or "").strip()
+        if not title:
+            title = PERMISSION_ACTIONS.get(action, action or "Continue")
+        resources = [
+            str(item) for item in (row.get("resources") or []) if str(item).strip()
+        ]
+        detail = "\n".join(resources[:3])
+        if len(resources) > 3:
+            detail += f"\n… and {len(resources) - 3} more"
+        if len(detail) > 600:
+            detail = detail[:600].rstrip() + " …"
+        shaped.append({
+            "id": request_id,
+            "title": title[:200],
+            "detail": detail,
+        })
+    return shaped[:4]
+
+
+def reply_permission(request_id: str, decision: str) -> dict:
+    """Answer one pending request: once, always, or reject."""
+    if selected_agent() != "opencode":
+        return {
+            "ok": False,
+            "chat": True,
+            "error": "permission requests are only available for opencode",
+        }
+    if not PERMISSION_ID.match(str(request_id or "")):
+        return {"ok": False, "chat": True, "error": "unknown permission request"}
+    if decision not in PERMISSION_DECISIONS:
+        return {"ok": False, "chat": True, "error": "unknown permission decision"}
+    try:
+        session_id, _ = _opencode_session(agent_dir())
+        _request(
+            f"/api/session/{session_id}/permission/{request_id}/reply",
+            {"decision": decision},
+        )
+    except RuntimeError as error:
+        return {"ok": False, "chat": True, "error": str(error)}
+    return {"ok": True, "chat": True, "permission": {"id": request_id, "decision": decision}}
+
+
+def _opencode_send(text: str) -> dict:
+    session_id, _ = _opencode_session(agent_dir())
+    state = _load()
+    # The contract is sent once per session — and again when the reply language
+    # changed, because it is part of that contract: a session told to answer in
+    # English stays English until it is told otherwise.
+    language = reply_language()
+    prefix = (
+        state.get("instructed") != session_id
+        or str(state.get("language") or "") != language
+    )
+    payload = _with_protocol(text) if prefix else text
+    _request(f"/api/session/{session_id}/prompt", {"text": payload})
+    if prefix:
+        state["instructed"] = session_id
+        state["language"] = language
+        _save(state)
+    return {"ok": True, "chat": True, "sent": True, "session": session_id}
+
+
+# ------------------------------------------------------------- headless agent
+
+
+def _prompt_with_context(state: dict, text: str) -> str:
+    """Recent turns replayed for agents whose own session store Omi cannot use."""
+    turns = (state.get("messages") or [])[:-1][-CONTEXT_TURNS:]
+    if not turns:
+        return text
+    lines = []
+    for turn in turns:
+        role = "Assistant" if turn.get("role") == "assistant" else "User"
+        raw = str(turn.get("text") or "")
+        body = _display_user(raw) if turn.get("role") != "assistant" else _display_text(raw)
+        body = body.strip()
+        if len(body) > CONTEXT_CHARS:
+            body = body[:CONTEXT_CHARS].rstrip() + " …"
+        lines.append(f"{role}: {body}")
+    return (
+        "We are continuing this conversation from the desktop companion.\n\n"
+        + "\n".join(lines)
+        + "\n\nNew message:\n"
+        + text
+    )
+
+
+def _prompt_delivery(spec, prompt):
+    """Split a headless spec into (argv, stdin_text, prompt_file).
+
+    The prompt never rides in argv: agents that read a pipe get it on stdin;
+    `muse`, which only takes `--prompt-file`, gets a 0600 temp file whose path
+    (not contents) is the argument.
+    """
+    if "{prompt_file}" in spec:
+        fd, path = tempfile.mkstemp(prefix="omikomorebi-prompt-", suffix=".md")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(prompt)
+        return [part.replace("{prompt_file}", path) for part in spec], None, Path(path)
+    argv = [part for part in spec if part != "{prompt}"]
+    return argv, prompt, None
+
+
+def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
+    """Run one headless agent command.
+
+    A `subprocess.run` cannot be reached once it starts, so Stop needs the
+    handle while it runs: `process_ready` gets the Popen, and the caller
+    kills it from the watcher. The prompt arrives on stdin (or, for agents
+    that only take a file, in `stdin_text=None` and a `{prompt_file}` path),
+    so private chat text never shows in `/proc/<pid>/cmdline`. Tests replace
+    this whole function.
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        # One process group: Claude, Codex and the custom commands start
+        # children of their own, and Stop must end those too.
+        start_new_session=True,
+    )
+    if process_ready is not None:
+        process_ready(process)
+    try:
+        out, err = process.communicate(input=stdin_text, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop_process(process, grace=0.3)
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(argv, process.returncode, out, err)
+
+
+def _stop_process(process, grace: float = 0.3) -> None:
+    """Stop a headless run and everything it started.
+
+    SIGTERM first, so an agent can write its own state; SIGKILL the group if
+    it is still there after the grace. A process that already exited is fine.
+    """
+    def send(sig: int) -> None:
+        try:
+            os.killpg(os.getpgid(process.pid), sig)
+        except OSError:
+            try:
+                process.send_signal(sig)
+            except OSError:
+                pass
+
+    send(signal.SIGTERM)
+    if grace and process.poll() is None:
+        deadline = time.time() + grace
+        while process.poll() is None and time.time() < deadline:
+            time.sleep(0.05)
+        if process.poll() is None:
+            send(signal.SIGKILL)
+
+
+def _run_headless(agent_id: str, text: str, directory: Path) -> None:
+    output = ""
+    cancel = _CANCEL.setdefault(agent_id, threading.Event())
+    cancel.clear()
+
+    def started(process) -> None:
+        _PROCS[agent_id] = process
+
+        def watch() -> None:
+            while process.poll() is None:
+                if cancel.is_set():
+                    _stop_process(process)
+                    return
+                time.sleep(0.1)
+
+        threading.Thread(target=watch, name="omi-chat-watch", daemon=True).start()
+
+    prompt_file = None
+    try:
+        state = _load()
+        prompt = _prompt_with_context(state, text)
+        ask = bool(config.config().get("agent_ask", True))
+        spec = agents.headless(agent_id, ask=ask) or ()
+        argv, stdin_text, prompt_file = _prompt_delivery(spec, prompt)
+        result = _run_command(
+            argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text
+        )
+        output = (result.stdout or "").strip()
+        if not output:
+            output = (result.stderr or "").strip()
+        if not output:
+            output = f"{agents.name(agent_id)} exited with status {result.returncode}"
+    except subprocess.TimeoutExpired:
+        output = f"{agents.name(agent_id)} took too long and was stopped"
+    except OSError as error:
+        output = f"cannot run {agents.name(agent_id)}: {error}"
+    except Exception as error:  # noqa: BLE001 - an answer always lands
+        output = f"{agents.name(agent_id)} failed: {error}"
+    finally:
+        if prompt_file is not None:
+            prompt_file.unlink(missing_ok=True)
+        _PROCS.pop(agent_id, None)
+
+    if cancel.is_set() and not output.strip():
+        output = "Stopped."
+
+    with _LOCK:
+        state = _load()
+        if state.get("agent") != agent_id:
+            state = {"agent": agent_id, "session": "", "messages": []}
+        state.setdefault("messages", []).append(
+            {"role": "assistant", "text": output[:MAX_REPLY], "id": _new_id()}
+        )
+        state["messages"] = state["messages"][-MAX_MESSAGES:]
+        _save(state)
+        _BUSY.pop(agent_id, None)
+
+
+def _local_history(agent_id: str, limit: int) -> dict:
+    with _LOCK:
+        state = _load()
+        busy = bool(_BUSY.get(agent_id))
+    if state.get("agent") != agent_id:
+        state = {"agent": "", "session": "", "messages": []}
+    shaped = []
+    for message in (state.get("messages") or [])[-limit:]:
+        raw = str(message.get("text") or "")
+        role = message.get("role")
+        shaped.append({
+            "role": role,
+            "text": _display_user(raw) if role == "user" else _display_text(raw),
+            "raw": raw,
+            "id": message.get("id"),
+        })
+    session = {"id": "omi", "title": character_name(), "agent": agents.name(agent_id)}
+    return _shape(session, busy, shaped)
+
+
+def _local_send(agent_id: str, text: str) -> dict:
+    try:
+        directory = agent_dir()
+    except OSError as error:
+        return {"ok": False, "chat": True,
+                "error": f"cannot use the character's workspace: {error}"}
+    payload = _with_protocol(text)
+    with _LOCK:
+        if _BUSY.get(agent_id):
+            return {"ok": False, "chat": True, "error": "the agent is already working"}
+        state = _load()
+        if state.get("agent") != agent_id:
+            state = {"agent": agent_id, "session": "", "messages": []}
+        state.setdefault("messages", []).append(
+            {"role": "user", "text": payload, "id": _new_id()}
+        )
+        state["messages"] = state["messages"][-MAX_MESSAGES:]
+        _save(state)
+        _BUSY[agent_id] = True
+    threading.Thread(
+        target=_run_headless,
+        args=(agent_id, payload, directory),
+        name="omi-chat",
+        daemon=True,
+    ).start()
+    return {"ok": True, "chat": True, "sent": True, "session": "omi"}
+
+
+# ------------------------------------------------------------------- the API
+
+
+def history(limit: int = 30, full: bool = False) -> dict:
+    """Omi's last `limit` messages, ready for the panel."""
+    agent_id = selected_agent()
+    problem = _unsupported(agent_id)
+    if problem:
+        return {"ok": False, "chat": True, "error": problem}
+    try:
+        if agent_id == "opencode":
+            return _opencode_history(limit, full)
+        return _local_history(agent_id, limit)
+    except RuntimeError as error:
+        return {"ok": False, "chat": True, "error": str(error)}
+
+
+def send(text: str) -> dict:
+    """Put a prompt into Omi's own session; the chosen agent does the rest."""
+    text = text.strip()
+    if not text:
+        return {"ok": False, "chat": True, "error": "nothing to send"}
+    agent_id = selected_agent()
+    problem = _unsupported(agent_id)
+    if problem:
+        return {"ok": False, "chat": True, "error": problem}
+    try:
+        if agent_id == "opencode":
+            return _opencode_send(text)
+        return _local_send(agent_id, text)
+    except RuntimeError as error:
+        return {"ok": False, "chat": True, "error": str(error)}
+
+
+def interrupt() -> dict:
+    """Stop the current chat turn, whichever agent is running it.
+
+    A headless run can outlive a switch in Settings, so every live process is
+    stopped first; only then is the selected agent's own stop used.
+    """
+    stopped = False
+    with _LOCK:
+        running = list(_PROCS.items())
+    for running_id, process in running:
+        cancel = _CANCEL.setdefault(running_id, threading.Event())
+        cancel.set()
+        _stop_process(process)
+        stopped = True
+
+    agent_id = selected_agent()
+    problem = _unsupported(agent_id)
+    if problem:
+        if stopped:
+            return {"ok": True, "chat": True, "cancelled": True}
+        return {"ok": False, "chat": True, "error": problem}
+
+    if agent_id == "opencode":
+        try:
+            session_id, _ = _opencode_session(agent_dir())
+            # OpenCode's own stop: the session keeps its partial answer and
+            # the transcript reconciles on the next poll.
+            _request(f"/api/session/{session_id}/interrupt", {})
+            return {"ok": True, "chat": True, "cancelled": True, "session": session_id}
+        except RuntimeError as error:
+            return {"ok": False, "chat": True, "error": str(error)}
+
+    # Nothing is running yet (the thread may be about to start): flag it so
+    # the watcher stops it on its first check.
+    cancel = _CANCEL.setdefault(agent_id, threading.Event())
+    cancel.set()
+    return {"ok": True, "chat": True, "cancelled": stopped}
+
+
+def _new_id() -> str:
+    return f"m{time.time_ns()}"
+
+
+def _assistant_count(messages: list[dict]) -> int:
+    return sum(1 for message in messages if message.get("role") == "assistant")
+
+
+def _last_assistant_id(messages: list[dict]) -> str:
+    for message in reversed(messages or []):
+        if message.get("role") == "assistant":
+            return str(message.get("id") or "")
+    return ""
+
+
+def _last_assistant_text(messages: list[dict]) -> str:
+    for message in reversed(messages or []):
+        if message.get("role") == "assistant":
+            # Raw: the envelope is what the daemon parses; the panel shows
+            # its `detail` (the shaped `text`), so the wait must not lose it.
+            return str(message.get("raw") or message.get("text") or "")
+    return ""
+
+
+def _wait_for_reply(
+    before: list[dict], timeout: float, cancel
+) -> tuple[str | None, str]:
+    """Poll Omi's session until a new assistant turn lands and it is idle."""
+    base_id = _last_assistant_id(before)
+    base_count = _assistant_count(before)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if cancel is not None and cancel():
+            return None, "cancelled"
+        time.sleep(WAIT_INTERVAL)
+        current = history(limit=MAX_MESSAGES)
+        if not current.get("ok"):
+            continue
+        messages = current.get("messages") or []
+        fresh = (
+            _assistant_count(messages) > base_count
+            or _last_assistant_id(messages) != base_id
+        )
+        if fresh and not current.get("busy"):
+            return _last_assistant_text(messages), ""
+    return None, "the agent took too long"
+
+
+def _ask_opencode(text: str, timeout: float, cancel) -> dict:
+    before = history(limit=MAX_MESSAGES)
+    if not before.get("ok"):
+        return {
+            "ok": False,
+            "error": before.get("error") or "chat unavailable",
+            "sent": False,
+            "fallback": True,
+        }
+    sent = _opencode_send(text)
+    if not sent.get("ok"):
+        return {"ok": False, "error": sent.get("error") or "send failed", "sent": False}
+    reply, error = _wait_for_reply(before.get("messages") or [], timeout, cancel)
+    if reply is None:
+        return {"ok": False, "error": error, "sent": True}
+    if contract.envelope(reply) is None:
+        # The agent ignored the contract; the next turn repeats it.
+        state = _load()
+        state["instructed"] = ""
+        _save(state)
+    return {"ok": True, "text": reply, "sent": True, "agent": "opencode"}
+
+
+def _ask_headless(agent_id: str, text: str, timeout: float, cancel) -> dict:
+    before = history(limit=MAX_MESSAGES)
+    if not before.get("ok"):
+        return {
+            "ok": False,
+            "error": before.get("error") or "chat unavailable",
+            "sent": False,
+            "fallback": True,
+        }
+    sent = _local_send(agent_id, text)
+    if not sent.get("ok"):
+        return {"ok": False, "error": sent.get("error") or "send failed", "sent": False}
+    reply, error = _wait_for_reply(before.get("messages") or [], timeout, cancel)
+    if reply is None:
+        return {"ok": False, "error": error, "sent": True}
+    return {"ok": True, "text": reply, "sent": True, "agent": agent_id}
+
+
+def ask(text: str, timeout: float = ASK_TIMEOUT, cancel=None) -> dict:
+    """Send a turn into Omi's session and wait for the assistant reply.
+
+    Voice, dictation and the chat composer all use this one session. Returns
+    `{"ok", "text"}` on success; `fallback=True` means no agent was reachable
+    at all (the daemon may then use the strict-JSON companion path).
+    """
+    text = text.strip()
+    if not text:
+        return {"ok": False, "error": "nothing to send", "sent": False}
+    agent_id = selected_agent()
+    problem = _unsupported(agent_id)
+    if problem:
+        return {"ok": False, "error": problem, "sent": False, "fallback": True}
+    try:
+        if agent_id == "opencode":
+            return _ask_opencode(text, timeout, cancel)
+        return _ask_headless(agent_id, text, timeout, cancel)
+    except RuntimeError as error:
+        return {"ok": False, "error": str(error), "sent": True}
+
+
+def reset() -> dict:
+    """Forget Omi's session: the next call starts a fresh one."""
+    agent_id = selected_agent()
+    with _LOCK:
+        if _BUSY.get(agent_id):
+            return {"ok": False, "chat": True, "error": "the agent is working"}
+        state = _load()
+        state.update({"session": "", "messages": [], "instructed": ""})
+        _save(state)
+        _CACHE["session"] = None
+        _CACHE["messages"] = []
+    return {"ok": True, "chat": True, "reset": True}

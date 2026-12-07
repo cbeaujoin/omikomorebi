@@ -1,0 +1,14 @@
+// Omikomorebi — optional Omarchy menu entry.
+//
+// Paste this into ~/.config/omarchy/extensions/omarchy-menu.jsonc, inside the
+// existing top-level object (keep the other entries and their commas). It adds
+// "Omikomorebi" under Learn and to the menu search.
+//
+// The action is the same CLI the bar widget calls; the daemon starts on the
+// first summon if the user service is not running.
+"learn.omikomorebi": {
+  "icon": "\uf075",
+  "label": "Omikomorebi",
+  "description": "Summon the desktop companion",
+  "action": "omikomorebi-ctl toggle"
+}

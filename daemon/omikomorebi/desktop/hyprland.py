@@ -1,0 +1,81 @@
+"""Hyprland's geometry, read through `hyprctl`.
+
+Quickshell 0.3.2's toplevel API gives us app ids and activation but no
+geometry, so Omi's desktop comes from Hyprland's own IPC (`hyprctl` JSON).
+This is Omarchy-on-Hyprland by design; elsewhere the daemon simply has no
+desktop to read and Omi stays where the user put him.
+
+Only *reading* lives here: the snapshot the placement layer works on, the
+monitor, and the cursor. The cursor is read by the gaze loop and by the one
+placement that steers with it (smart follow); it is not a general placement
+input.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+# The overlay's default box, in pixels (Overlay.qml's omiSize).
+OMI_BOX = 240
+# How far a window perch sits from the window's edge.
+MARGIN = 24
+# The shell bar's height: the very top of the screen is not free.
+BAR = 52
+
+
+def _json(*args: str) -> object:
+    try:
+        result = subprocess.run(
+            ["hyprctl", *args], capture_output=True, text=True, timeout=5
+        )
+        return json.loads(result.stdout or "null")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def available() -> bool:
+    return _json("version", "-j") is not None
+
+
+def cursor() -> tuple[int, int] | None:
+    """The global pointer, for the gaze and for cursor-steered smart follow."""
+    try:
+        result = subprocess.run(
+            ["hyprctl", "cursorpos"], capture_output=True, text=True, timeout=5
+        )
+        x, y = (part.strip() for part in result.stdout.strip().split(","))
+        return (int(x), int(y))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def snapshot() -> dict:
+    """The desktop snapshot the placement layer reads: windows, monitors, active."""
+    return {
+        "clients": _json("clients", "-j") or [],
+        "monitors": _json("monitors", "-j") or [],
+        "active": _json("activewindow", "-j") or {},
+    }
+
+
+def monitor(snap: dict) -> dict | None:
+    """The focused monitor, else the first one."""
+    for entry in snap.get("monitors") or []:
+        if entry.get("focused"):
+            return entry
+    monitors = snap.get("monitors") or []
+    return monitors[0] if monitors else None
+
+
+def inside(omi: tuple[int, int], box: int, point: tuple[int, int] | None) -> bool:
+    """Whether a point is inside the character's box.
+
+    Movement no longer uses this to avoid the pointer; it is the click-safe
+    guard: while the pointer is on Omi, a cursor-steered move waits so the
+    mouth and the menu stay reachable.
+    """
+    if point is None:
+        return False
+    x, y = omi
+    return x <= point[0] <= x + box and y <= point[1] <= y + box

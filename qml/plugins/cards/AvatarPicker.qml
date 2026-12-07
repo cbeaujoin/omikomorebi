@@ -1,0 +1,82 @@
+pragma ComponentBehavior: Bound
+import "../avatar"
+import QtQuick
+
+
+// The character cards from Settings → Look, reused by the first-run wizard.
+
+Column {
+  id: host
+  // A pure row set: the host card supplies the config dialect and the theme.
+  property var dialect: null
+  width: parent.width
+  spacing: host.dialect.rowGap
+        Flow {
+          width: parent.width
+          spacing: 8
+          Repeater {
+            model: host.dialect.avatarList
+            delegate: Rectangle {
+              id: avatarCard
+              required property var modelData
+              readonly property bool active:
+                String(modelData.id) === host.dialect.activeAvatar
+              width: 104
+              height: 132
+              radius: 8
+              color: avatarCard.active
+                ? Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.16)
+                : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.05)
+              border.width: 1
+              border.color: avatarCard.active
+                ? host.dialect.accent
+                : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.22)
+
+              Column {
+                anchors.centerIn: parent
+                spacing: 3
+                // Live, like the bar icon: each character shows its own face
+                // for the companion's current state, animated, in place.
+                OmiAvatar {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: 64
+                  height: 64
+                  viewPixels: 64
+                  avatar: String(avatarCard.modelData.id)
+                  status: host.dialect.daemonState || "idle"
+                  ink: host.dialect.inkColor
+                }
+                Text {
+                  width: 92
+                  horizontalAlignment: Text.AlignHCenter
+                  text: String(avatarCard.modelData.name || avatarCard.modelData.id)
+                  color: avatarCard.active ? host.dialect.accent : host.dialect.foreground
+                  font.pixelSize: 11
+                  font.bold: avatarCard.active
+                }
+                Text {
+                  width: 92
+                  horizontalAlignment: Text.AlignHCenter
+                  elide: Text.ElideRight
+                  text: String(avatarCard.modelData.license || "")
+                  color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.42)
+                  font.pixelSize: 8
+                }
+              }
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: host.dialect.patch(host.dialect.nested("avatar", String(avatarCard.modelData.id)))
+              }
+            }
+          }
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
+          font.pixelSize: 10
+          text: "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
+                + "the Omi design is not covered by the MIT license. "
+                + "Ghostmi is an original character under this plugin's MIT license."
+        }}
