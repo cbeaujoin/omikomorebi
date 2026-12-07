@@ -50,18 +50,18 @@ def _mocchi_plugin() -> Path:
 
 
 def test_heal_links_our_own_skill(home):
-    result = skills.heal()
+    result = skills.heal(True)
     assert result["ok"] is True
     link = home / ".agents" / "skills" / "omikomorebi"
     assert link.is_symlink()
     assert link.resolve() == skills.OURS.resolve()
     # A second heal is a no-op, not a replacement.
-    assert skills.heal()["linked"] == ["omikomorebi"]
+    assert skills.heal(True)["linked"] == ["omikomorebi"]
 
 
 def test_heal_links_mocchi_when_its_checkout_is_present(home):
     _install_mocchi(_mocchi_plugin())
-    result = skills.heal()
+    result = skills.heal(True)
     assert result["ok"] is True
     assert "mocchi" in result["linked"]
     link = home / ".agents" / "skills" / "mocchi"
@@ -76,11 +76,18 @@ def test_heal_respects_the_off_setting(home):
     assert not (home / ".agents" / "skills" / "omikomorebi").exists()
 
 
+def test_skills_are_off_until_the_user_opts_in(home):
+    assert configmod.config()["skills"] == "off"
+    assert skills.heal()["linked"] == []
+    assert not (home / ".agents" / "skills" / "omikomorebi").exists()
+    assert skills.context() == ""
+
+
 def test_heal_never_replaces_a_real_folder(home):
     folder = home / ".agents" / "skills" / "omikomorebi"
     folder.mkdir()
     (folder / "mine.md").write_text("mine\n")
-    result = skills.heal()
+    result = skills.heal(True)
     assert result["ok"] is False
     assert "real folder" in result["problems"][0]
     assert (folder / "mine.md").read_text() == "mine\n"
@@ -91,7 +98,7 @@ def test_heal_leaves_someone_elses_link(home, sandbox):
     elsewhere.mkdir()
     link = home / ".agents" / "skills" / "omikomorebi"
     link.symlink_to(elsewhere)
-    result = skills.heal()
+    result = skills.heal(True)
     assert result["ok"] is False
     assert "leaving it alone" in result["problems"][0]
     assert link.resolve() == elsewhere.resolve()
@@ -103,7 +110,7 @@ def test_heal_repoints_a_link_to_another_copy_of_our_skill(home, sandbox):
     other.mkdir(parents=True)
     link = home / ".agents" / "skills" / "omikomorebi"
     link.symlink_to(other)
-    result = skills.heal()
+    result = skills.heal(True)
     assert result["ok"] is True
     assert link.resolve() == skills.OURS.resolve()
 
@@ -111,12 +118,12 @@ def test_heal_repoints_a_link_to_another_copy_of_our_skill(home, sandbox):
 def test_heal_removes_our_dead_mocchi_link(home):
     link = home / ".agents" / "skills" / "mocchi"
     link.symlink_to(skills._plugins_dir() / "gone" / "skills" / "mocchi")
-    skills.heal()
+    skills.heal(True)
     assert not link.is_symlink()
 
 
 def test_unlink_removes_only_our_links(home, sandbox):
-    skills.heal()
+    skills.heal(True)
     assert skills.unlink("omikomorebi")["ok"] is True
     assert not (home / ".agents" / "skills" / "omikomorebi").is_symlink()
 
@@ -140,7 +147,7 @@ def test_link_verb_links_an_installed_mocchi(home):
 
 def test_status_names_the_three_tiers(home):
     _install_mocchi(_mocchi_plugin())
-    skills.heal()
+    skills.heal(True)
     info = skills.status()
     by_id = {row["id"]: row for row in info["skills"]}
     assert by_id["omikomorebi"]["managed"] is True
@@ -209,8 +216,8 @@ def test_context_offers_mocchi_only_when_it_is_missing(home):
     assert "Do not install it yourself" in block
 
     _install_mocchi(_mocchi_plugin())
-    skills.heal()
-    block = skills.context()
+    skills.heal(True)
+    block = skills.context(True)
     assert "Mocchi's triage skill is available at" in block
     assert "not installed" not in block
 
@@ -218,7 +225,7 @@ def test_context_offers_mocchi_only_when_it_is_missing(home):
 def test_context_lists_the_omarchy_skills_that_exist(home):
     link = home / ".agents" / "skills" / "omarchy"
     link.symlink_to("/usr/share/omarchy/default/agents/skills/omarchy")
-    block = skills.context()
+    block = skills.context(True)
     assert "`omarchy`" in block
     assert "`mocchi`" not in block  # not installed
 

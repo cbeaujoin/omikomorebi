@@ -162,7 +162,7 @@ def _heal_dead(name: str) -> None:
 def heal(enabled: bool | None = None) -> dict:
     """Create and repair the links, unless the user turned skills off."""
     if enabled is None:
-        enabled = str(configmod.config().get("skills") or "auto") != "off"
+        enabled = str(configmod.config().get("skills") or "off") != "off"
     problems: list[str] = []
     linked: list[str] = []
     _heal_dead(MOCCHI)
@@ -317,13 +317,17 @@ def install_mocchi() -> dict:
 # ------------------------------------------------------------ the reply contract
 
 
-def context() -> str:
+def context(enabled: bool | None = None) -> str:
     """The "Desktop help and skills" block, or "" when skills are off.
 
-    Called once per turn, so it only reads the filesystem; the slow
-    `omarchy plugin list` belongs in `status()`, for the settings card.
+    `enabled` mirrors the `skills` setting when the caller already knows it;
+    left as None it reads the setting itself. Called once per turn, so it only
+    reads the filesystem; the slow `omarchy plugin list` belongs in
+    `status()`, for the settings card.
     """
-    if str(configmod.config().get("skills") or "auto") == "off":
+    if enabled is None:
+        enabled = str(configmod.config().get("skills") or "off") != "off"
+    if not enabled:
         return ""
     home = skills_home()
     lines = [

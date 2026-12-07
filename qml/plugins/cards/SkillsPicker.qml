@@ -14,12 +14,12 @@ Column {
           spacing: 6
           ChoiceBtn { dialect: host.dialect; 
             label: "auto"
-            active: host.dialect.cfg("skills", "auto") !== "off"
+            active: host.dialect.cfg("skills", "off") !== "off"
             onClicked: host.dialect.patch(host.dialect.nested("skills", "auto"))
           }
           ChoiceBtn { dialect: host.dialect; 
             label: "off"
-            active: host.dialect.cfg("skills", "auto") === "off"
+            active: host.dialect.cfg("skills", "off") === "off"
             onClicked: host.dialect.patch(host.dialect.nested("skills", "off"))
           }
         }

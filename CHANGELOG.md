@@ -12,6 +12,19 @@ worker below.
 - Agent-composed chat controls (A2UI) moved to the `feat/a2ui` branch. The
   dedicated `agent/tools/a2ui/` toolchain, its generated QML/JS bundle, and
   its protocol seam in the daemon and overlay are removed from `dev`.
+- Marketplace review pass — startup now touches less. The skill links are
+  opt-in (`skills` defaults to `off`); the reply contract is written only into
+  the character's own workspace, and a file without the managed header is never
+  replaced; the headless agents keep their own approval policy unless *ask
+  before acting* is turned off (the allow-all flags live in `agents.ALLOW_ALL`);
+  and the chat text reaches an agent on its stdin — or a private `0600` file —
+  instead of sitting in its process arguments.
+- The agent roster survives Omarchy 4.6. That release dropped the menu's
+  `setup.default.agent.*` section, which left the plugin with no agents at all
+  (Settings → Agent empty, and the chat answering "unknown agent"). When the
+  menu carries no agent rows, the roster is now `omarchy-default-agent`'s own
+  catalogue; `commandcode` and `kiro-cli`, which Omarchy's own migration
+  retired, are gone from the interactive-only table.
 - Pocket TTS is the third optional TTS provider, behind the existing worker seam.
 
 - Settings → Voice and the first-run wizard offer `off / piper / kokoro /

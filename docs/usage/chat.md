@@ -54,12 +54,19 @@ is missing). It hands the composer's text to `omarchy agent prompt`, so Omarchy
 opens the system default agent in a terminal with its own per-agent flags. That
 is the way through for the TUI-only agents (Antigravity, Amp, Kimi, Ori,
 OpenClaw, …): the row is not a dead button, and the plugin never re-implements
-the launcher. The prompt is one argument, never a shell string.
+the launcher. The prompt is never a shell string: it goes to the agent on stdin,
+or through a private file for the two that cannot read one, so it never shows
+up in `ps`.
 
 Omarchy's default is adopted once, and never while its binary is missing:
 adopting a name that cannot run would only move the failure to the first turn.
 Settings says when the default is set but not installed, and a **follow
 Omarchy's default** button clears the pin when the machine's default changed.
+
+The list itself is Omarchy's: the menu's `setup.default.agent.*` rows, and on
+Omarchy 4.6 — which dropped that section — `omarchy-default-agent`'s own
+catalogue. A `~/.config/omikomorebi/agents.json` overlay can rename a row or
+add a custom command.
 
 **float** turns the chat into a normal window you can move, resize or tile;
 **dock** returns it to the character's side. Hyprland tiles new windows by
@@ -84,13 +91,22 @@ outside folders and subagents. Off removes exactly that file; a config you
 already have in the workspace is left untouched. The plugin owns that one
 file, not your global OpenCode configuration.
 
+The same setting decides how a **headless** agent is launched. The default
+adds no permission flag, so Claude, Codex, Copilot, Cursor and the rest keep
+their own approval policy and an unapproved tool call is denied rather than
+silently allowed; turning ask-before-acting off is what adds the allow-all
+flags (`--auto-approve`, `--permission-mode auto`, `--yolo`, …). The chat
+text reaches the agent on its stdin — or through a private `0600` file for the
+one agent that cannot read a pipe — so it never shows up in `ps`.
+
 ## Skills
 
-The plugin links its own skill — and any installed skill pack — into
-`~/.agents/skills`, the shared directory OpenCode and other agents scan:
+Off until you ask for it. **Settings → Agent → Skills** links the plugin's own
+skill — and any installed skill pack — into `~/.agents/skills`, the shared
+directory OpenCode and other agents scan:
 
 - **`omikomorebi`** — what the companion is, its CLI, where its settings, state
-  and workspace live. Linked on first start.
+  and workspace live. Linked once you switch skills on.
 - **`omarchy`, `diagnose-crash`, `omarchy-app`** — installed by Omarchy;
   listed in the UI, never touched.
 - **`mocchi`** — optional: the Omarchy community's desktop triage workflow

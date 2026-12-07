@@ -17,45 +17,6 @@ from omikomorebi import config as configmod
 from omikomorebi.agent import agents
 
 
-# The system menu, the way the shell serves it: JSONC with a full-line
-# comment and a trailing comma the parser has to forgive.
-SYSTEM_MENU = """\
-{
-  // Defaults
-  "root": {"label": "Root"},
-  "setup": {"label": "Setup"},
-  "setup.default": {"label": "Defaults"},
-  "setup.default.agent": {"label": "Agent"},
-  "setup.default.agent.pi": {"icon": "", "label": "Pi",
-                             "action": "omarchy-default-agent pi"},
-  "setup.default.agent.opencode": {"icon": "", "label": "OpenCode",
-                                   "action": "omarchy-default-agent opencode"},
-  "setup.default.agent.hermes": {"icon": "", "label": "Hermes",
-                                 "action": "omarchy-default-agent hermes"},
-  "setup.default.agent.claude": {"icon": "", "label": "Claude",
-                                 "action": "omarchy-default-agent claude"},
-  "setup.other": {"label": "Other"},
-}
-"""
-
-
-@pytest.fixture
-def menu(monkeypatch, sandbox):
-    """The system menu under a fake OMARCHY_PATH and an empty user
-    extension under the sandbox's config home; both ready to be written."""
-    base = sandbox / "omarchy-share"
-    system_dir = base / "default" / "omarchy"
-    system_dir.mkdir(parents=True)
-    system = system_dir / "omarchy-menu.jsonc"
-    system.write_text(SYSTEM_MENU)
-    monkeypatch.setenv("OMARCHY_PATH", str(base))
-    user_dir = sandbox / "config" / "omarchy" / "extensions"
-    user_dir.mkdir(parents=True)
-    user = user_dir / "omarchy-menu.jsonc"
-    user.write_text("{}")
-    return system, user
-
-
 @pytest.fixture
 def bin_dir(monkeypatch, sandbox):
     """An empty directory as the whole PATH: installed() can only find
@@ -111,6 +72,33 @@ def test_roster_reads_the_system_menu(menu):
     assert by_id["pi"].custom is False
 
 
+def test_the_roster_falls_back_to_omarchy_default_agent(menu, bin_dir):
+    """Omarchy 4.6 dropped the menu's agent section: its own catalogue is it.
+
+    `omarchy-default-agent` pairs every harness id with the label Omarchy
+    shows; `local` is a model recipe, not an agent, so it is not listed.
+    """
+    system, _ = menu
+    menu_text = system.read_text()
+    system.write_text('{\n  "setup": {"label": "Setup"}\n}\n')
+    script = bin_dir / "omarchy-default-agent"
+    script.write_text(
+        '#!/bin/bash\ncase "$1" in\n'
+        'pi) agent="pi"; name="Pi" ;;\n'
+        'omp | oh-my-pi) agent="omp"; name="Oh My Pi" ;;\n'
+        'local) agent="local"; name="Local model" ;;\n'
+        "esac\n"
+    )
+    script.chmod(0o755)
+    assert [(a.id, a.name) for a in agents.roster()] == [
+        ("pi", "Pi"),
+        ("omp", "Oh My Pi"),
+    ]
+    # The menu still wins when it does carry the section.
+    system.write_text(menu_text)
+    assert [a.id for a in agents.roster()] == ["pi", "opencode", "hermes", "claude"]
+
+
 def test_roster_ignores_submenus_and_other_sections(menu):
     ids = [a.id for a in agents.roster()]
     assert "agent" not in ids  # the setup.default.agent parent
@@ -161,9 +149,7 @@ def test_overlay_without_a_command_only_renames(menu):
     _write_overlay([{"id": "claude", "name": "Claude Pro"}])
     by_id = _roster_by_id()
     assert by_id["claude"].name == "Claude Pro"
-    assert by_id["claude"].headless == (
-        "claude", "-p", "--permission-mode", "auto", "{prompt}"
-    )
+    assert by_id["claude"].headless == ("claude", "-p", "{prompt}")
     assert by_id["claude"].custom is True
 
 
@@ -377,9 +363,29 @@ def test_catalogue_without_a_default_selects_nothing(monkeypatch, menu):
     assert not any(row["selected"] for row in rows)
 
 
-def test_every_headless_template_takes_the_prompt():
+def test_every_headless_template_delivers_the_prompt():
     for agent_id, argv in agents.CAPABILITIES.items():
-        assert argv is not None and "{prompt}" in argv, agent_id
+        assert argv is not None and argv[-1].startswith("{prompt"), agent_id
+
+
+def test_headless_keeps_approvals_unless_the_user_opts_out(menu):
+    checked = 0
+    for agent in agents.roster():
+        spec = agents.CAPABILITIES.get(agent.id)
+        if spec is None:
+            continue
+        checked += 1
+        assert agents.headless(agent.id) == spec
+        allowed = agents.headless(agent.id, ask=False)
+        flags = agents.ALLOW_ALL.get(agent.id, ())
+        if not flags:
+            assert allowed == spec, agent.id
+            continue
+        # The bypass flags land before the prompt token, never after it.
+        assert allowed[:-1] == spec[:-1] + flags, agent.id
+        assert allowed[-1].startswith("{prompt}"), agent.id
+    assert checked > 0
+
 
 
 # ------------------------------------------------- the live Omarchy agreement

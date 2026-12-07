@@ -27,6 +27,7 @@ import os
 import re
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -145,6 +146,7 @@ def instructions() -> str:
     return text.replace("{{skills}}", block).strip() + "\n"
 
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
+MANAGED_MARKER = "<!-- Managed by omikomorebi"
 
 PROTOCOL_START = "[[omikomorebi companion protocol]]"
 PROTOCOL_END = "[[/omikomorebi companion protocol]]"
@@ -184,20 +186,43 @@ def _ensure_instructions(directory: Path) -> None:
     """Put the output contract where the selected agent can read it.
 
     OpenCode and Codex read `AGENTS.md`; Claude reads `CLAUDE.md`; Gemini
-    reads `GEMINI.md`. Writing all three is harmless (this is Omi's own
-    folder) and covers the common agents; the rest fall back to plain text.
+    reads `GEMINI.md`. The default workspace is Omi's own folder, so all three
+    are written there; a user-chosen workspace only gets a file that already
+    carries our managed marker. A foreign file, or a symlink, is never
+    replaced, and a user-chosen folder never gains a file it did not have.
     """
+    body = instructions()
+    owned = _is_owned_workspace(directory)
     for name in INSTRUCTION_FILES:
         path = directory / name
+        if path.is_symlink():
+            continue
         try:
-            if path.read_text() == instructions():
-                continue
+            existing = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            existing = None
         except OSError:
-            pass
+            continue
+        if existing is None:
+            if not owned:
+                continue
+        elif existing == body:
+            continue
+        elif not existing.startswith(MANAGED_MARKER):
+            continue
         try:
-            path.write_text(instructions())
+            path.write_text(body, encoding="utf-8")
         except OSError as error:
             print(f"omikomorebi: cannot write {name} ({error})", flush=True)
+
+
+def _is_owned_workspace(directory: Path) -> bool:
+    """Whether `directory` is Omi's own folder rather than one the user chose."""
+    default = Path(str(config.DEFAULTS.get("agent_dir") or ""))
+    try:
+        return directory.resolve() == default.expanduser().resolve()
+    except OSError:
+        return False
 
 
 def agent_dir() -> Path:
@@ -537,17 +562,36 @@ def _prompt_with_context(state: dict, text: str) -> str:
     )
 
 
-def _run_command(argv, cwd, timeout, process_ready=None):
+def _prompt_delivery(spec, prompt):
+    """Split a headless spec into (argv, stdin_text, prompt_file).
+
+    The prompt never rides in argv: agents that read a pipe get it on stdin;
+    `muse`, which only takes `--prompt-file`, gets a 0600 temp file whose path
+    (not contents) is the argument.
+    """
+    if "{prompt_file}" in spec:
+        fd, path = tempfile.mkstemp(prefix="omikomorebi-prompt-", suffix=".md")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(prompt)
+        return [part.replace("{prompt_file}", path) for part in spec], None, Path(path)
+    argv = [part for part in spec if part != "{prompt}"]
+    return argv, prompt, None
+
+
+def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
     """Run one headless agent command.
 
     A `subprocess.run` cannot be reached once it starts, so Stop needs the
     handle while it runs: `process_ready` gets the Popen, and the caller
-    kills it from the watcher. Tests replace this whole function.
+    kills it from the watcher. The prompt arrives on stdin (or, for agents
+    that only take a file, in `stdin_text=None` and a `{prompt_file}` path),
+    so private chat text never shows in `/proc/<pid>/cmdline`. Tests replace
+    this whole function.
     """
     process = subprocess.Popen(
         argv,
         cwd=cwd,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -558,7 +602,7 @@ def _run_command(argv, cwd, timeout, process_ready=None):
     if process_ready is not None:
         process_ready(process)
     try:
-        out, err = process.communicate(timeout=timeout)
+        out, err = process.communicate(input=stdin_text, timeout=timeout)
     except subprocess.TimeoutExpired:
         _stop_process(process, grace=0.3)
         process.communicate()
@@ -607,12 +651,16 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
 
         threading.Thread(target=watch, name="omi-chat-watch", daemon=True).start()
 
+    prompt_file = None
     try:
         state = _load()
         prompt = _prompt_with_context(state, text)
-        spec = agents.headless(agent_id) or ()
-        argv = [part.replace("{prompt}", prompt) for part in spec]
-        result = _run_command(argv, str(directory), RUN_TIMEOUT, started)
+        ask = bool(config.config().get("agent_ask", True))
+        spec = agents.headless(agent_id, ask=ask) or ()
+        argv, stdin_text, prompt_file = _prompt_delivery(spec, prompt)
+        result = _run_command(
+            argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text
+        )
         output = (result.stdout or "").strip()
         if not output:
             output = (result.stderr or "").strip()
@@ -625,6 +673,8 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     except Exception as error:  # noqa: BLE001 - an answer always lands
         output = f"{agents.name(agent_id)} failed: {error}"
     finally:
+        if prompt_file is not None:
+            prompt_file.unlink(missing_ok=True)
         _PROCS.pop(agent_id, None)
 
     if cancel.is_set() and not output.strip():

@@ -9,6 +9,7 @@ starts a fresh conversation; reset forgets the session.
 import json
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -24,6 +25,21 @@ def fake_omarchy(monkeypatch):
     agentchat._PROCS.clear()
     agentchat._CANCEL.clear()
     agentchat._CACHE.update({"session": None, "messages": []})
+
+
+@pytest.fixture(autouse=True)
+def agents_menu(menu):
+    """A roster for every chat test: the live machine's menu is the shell's,
+    not a list of agents, so nothing here may depend on it. Codex and Muse
+    (the only two agents that do not take stdin) come from the user overlay."""
+    overlay = agents.overlay_path()
+    overlay.parent.mkdir(parents=True, exist_ok=True)
+    overlay.write_text(json.dumps({"version": 1, "agents": [
+        {"id": "codex", "name": "Codex", "command": ["codex", "exec", "{prompt}"]},
+        {"id": "muse", "name": "Muse Code",
+         "command": ["muse", "exec", "--prompt-file", "{prompt_file}"]},
+    ]}))
+    return menu
 
 
 @pytest.fixture
@@ -145,7 +161,7 @@ class Finished:
 
 
 def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
-    workspace, monkeypatch
+    workspace, menu, monkeypatch
 ):
     config.update({"agent": "pi"})
     seen = {}
@@ -153,6 +169,7 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     def run(argv, cwd=None, *args, **kwargs):
         seen["argv"] = argv
         seen["cwd"] = cwd
+        seen["stdin"] = kwargs.get("stdin_text")
         return Finished(stdout="hello from pi\n")
 
     monkeypatch.setattr(agentchat, "_run_command", run)
@@ -160,10 +177,9 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     assert agentchat.send("hi pi")["ok"] is True
     _wait_idle("pi")
 
-    assert seen["argv"][0] == "pi"
-    assert seen["argv"][1] == "-p"
-    assert seen["argv"][2].endswith("hi pi")
-    assert agentchat.PROTOCOL_START in seen["argv"][2]
+    assert seen["argv"] == ["pi", "-p"]
+    assert seen["stdin"].endswith("hi pi")
+    assert agentchat.PROTOCOL_START in seen["stdin"]
     assert seen["cwd"] == str(workspace)
     history = agentchat.history(30, True)
     assert history["session"]["agent"] == "Pi"
@@ -173,12 +189,12 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     ]
 
 
-def test_headless_context_replays_the_recent_turns(workspace, monkeypatch):
+def test_headless_context_replays_the_recent_turns(workspace, menu, monkeypatch):
     config.update({"agent": "claude"})
     prompts = []
 
     def run(argv, cwd=None, *args, **kwargs):
-        prompts.append(argv[-1])
+        prompts.append(kwargs.get("stdin_text") or "")
         return Finished(stdout="answer\n")
 
     monkeypatch.setattr(agentchat, "_run_command", run)
@@ -192,7 +208,57 @@ def test_headless_context_replays_the_recent_turns(workspace, monkeypatch):
     assert prompts[-1].endswith("second")
 
 
-def test_a_second_message_while_the_agent_works_is_refused(workspace, monkeypatch):
+def test_the_prompt_reaches_an_agent_that_only_takes_a_file(workspace, menu, monkeypatch):
+    config.update({"agent": "muse"})
+    seen = {}
+
+    def run(argv, cwd=None, *args, **kwargs):
+        path = Path(argv[-1])
+        seen["argv"] = argv
+        seen["stdin"] = kwargs.get("stdin_text")
+        seen["text"] = path.read_text()
+        seen["mode"] = oct(path.stat().st_mode)[-3:]
+        return Finished(stdout="hi muse\n")
+
+    monkeypatch.setattr(agentchat, "_run_command", run)
+    agentchat.send("say ok")
+    _wait_idle("muse")
+
+    history = agentchat.history(30, True)
+    assert history["messages"][-1]["text"] == "hi muse"
+    assert seen["argv"][:2] == ["muse", "exec"]
+    assert seen["argv"][2] == "--prompt-file"
+    assert seen["stdin"] is None
+    assert seen["text"].endswith("say ok")
+    assert seen["mode"] == "600"
+    assert not Path(seen["argv"][-1]).exists()  # the private file is cleaned up
+
+
+def test_bypass_flags_need_an_explicit_opt_out(workspace, menu, monkeypatch):
+    config.update({"agent": "claude"})
+    seen = _capture_headless(monkeypatch)
+    assert seen == ["claude", "-p"]
+
+    config.update({"agent_ask": False})
+    assert _capture_headless(monkeypatch) == [
+        "claude", "-p", "--permission-mode", "auto"
+    ]
+
+
+def _capture_headless(monkeypatch):
+    seen = {}
+
+    def run(argv, cwd=None, *args, **kwargs):
+        seen["argv"] = argv
+        return Finished(stdout="ok\n")
+
+    monkeypatch.setattr(agentchat, "_run_command", run)
+    agentchat.send("hi")
+    _wait_idle(agentchat.selected_agent())
+    return seen["argv"]
+
+
+def test_a_second_message_while_the_agent_works_is_refused(workspace, menu, monkeypatch):
     config.update({"agent": "codex"})
     release = threading.Event()
 
@@ -207,7 +273,7 @@ def test_a_second_message_while_the_agent_works_is_refused(workspace, monkeypatc
     _wait_idle("codex")
 
 
-def test_a_failed_run_still_answers_with_its_error(workspace, monkeypatch):
+def test_a_failed_run_still_answers_with_its_error(workspace, menu, monkeypatch):
     config.update({"agent": "pi"})
 
     def run(argv, cwd=None, *args, **kwargs):
@@ -382,13 +448,37 @@ def test_message_text_shows_the_envelope_detail():
     assert agentchat._message_text(message) == "the full answer"
 
 
-def test_instruction_files_are_written_for_the_common_agents(workspace):
+def test_its_own_workspace_carries_the_contract(sandbox):
     directory = agentchat.agent_dir()
-    assert directory == workspace
+    assert directory == Path(sandbox) / "share" / "omikomorebi" / "agent"
     for name in agentchat.INSTRUCTION_FILES:
-        text = (workspace / name).read_text()
+        text = (directory / name).read_text()
+        assert text.startswith(agentchat.MANAGED_MARKER)
         assert "Output format" in text
-        assert "never use the question tool" in text
+
+
+def test_a_managed_file_is_kept_up_to_date(sandbox):
+    directory = agentchat.agent_dir()
+    (directory / "AGENTS.md").write_text(agentchat.MANAGED_MARKER + "\nstale\n")
+    agentchat._ensure_instructions(directory)
+    assert (directory / "AGENTS.md").read_text() == agentchat.instructions()
+
+
+def test_a_user_file_inside_the_workspace_is_left_alone(sandbox):
+    directory = agentchat.agent_dir()
+    (directory / "CLAUDE.md").write_text("# My notes\n")
+    agentchat._ensure_instructions(directory)
+    assert (directory / "CLAUDE.md").read_text() == "# My notes\n"
+    assert (directory / "AGENTS.md").exists()  # the ones Omi owns are written
+
+
+def test_a_user_workspace_keeps_its_own_files(workspace):
+    directory = agentchat.agent_dir()
+    (directory / "AGENTS.md").write_text("# My agent\n")
+    agentchat._ensure_instructions(workspace)
+    assert (directory / "AGENTS.md").read_text() == "# My agent\n"
+    assert not (directory / "CLAUDE.md").exists()
+    assert not (directory / "GEMINI.md").exists()
 
 
 def test_send_instructs_only_the_first_turn_of_a_session(workspace, monkeypatch):

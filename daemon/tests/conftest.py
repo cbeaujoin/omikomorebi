@@ -52,3 +52,42 @@ def sandbox(monkeypatch):
     )
     yield root
     shutil.rmtree(root, ignore_errors=True)
+
+
+# The system menu, the way the shell serves it: JSONC with a full-line
+# comment and a trailing comma the parser has to forgive.
+SYSTEM_MENU = """\
+{
+  // Defaults
+  "root": {"label": "Root"},
+  "setup": {"label": "Setup"},
+  "setup.default": {"label": "Defaults"},
+  "setup.default.agent": {"label": "Agent"},
+  "setup.default.agent.pi": {"icon": "", "label": "Pi",
+                             "action": "omarchy-default-agent pi"},
+  "setup.default.agent.opencode": {"icon": "", "label": "OpenCode",
+                                   "action": "omarchy-default-agent opencode"},
+  "setup.default.agent.hermes": {"icon": "", "label": "Hermes",
+                                 "action": "omarchy-default-agent hermes"},
+  "setup.default.agent.claude": {"icon": "", "label": "Claude",
+                                 "action": "omarchy-default-agent claude"},
+  "setup.other": {"label": "Other"},
+}
+"""
+
+
+@pytest.fixture
+def menu(monkeypatch, sandbox):
+    """The system menu under a fake OMARCHY_PATH and an empty user
+    extension under the sandbox's config home; both ready to be written."""
+    base = sandbox / "omarchy-share"
+    system_dir = base / "default" / "omarchy"
+    system_dir.mkdir(parents=True)
+    system = system_dir / "omarchy-menu.jsonc"
+    system.write_text(SYSTEM_MENU)
+    monkeypatch.setenv("OMARCHY_PATH", str(base))
+    user_dir = sandbox / "config" / "omarchy" / "extensions"
+    user_dir.mkdir(parents=True)
+    user = user_dir / "omarchy-menu.jsonc"
+    user.write_text("{}")
+    return system, user

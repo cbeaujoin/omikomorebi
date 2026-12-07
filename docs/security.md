@@ -7,12 +7,16 @@ The plugin asks for no sudo, no pkexec, and no extra group.
 
 **What it writes.** The daemon owns `~/.config/omikomorebi/config.json` and
 `~/.local/state/omikomorebi/` (`state.json`, `chat.json`, the sleep/service
-markers). The agent workspace (`~/.local/share/omikomorebi/agent` by default)
-gets an `AGENTS.md` carrying the reply contract. `opencode.json` is written
+markers). His own agent workspace (`~/.local/share/omikomorebi/agent` by
+default) gets an `AGENTS.md` carrying the reply contract, and `CLAUDE.md` and
+`GEMINI.md` alongside it. A workspace you chose yourself in Settings is never
+given a file it did not already have, and a file without Omi's managed header
+is never replaced — yours stay yours. `opencode.json` is written
 there **only** when *ask before acting* is on, and only if you did not already
-have one; turning it off removes exactly that file. The first-load wiring adds
+have one; turning it off removes exactly that file. `~/.agents/skills` gains a
+link only once you turn skills on (off by default); the first-load wiring adds
 two symlinks (`~/.local/bin/omikomorebi-ctl`, the systemd unit) and the
-`service-off` marker; nothing else leaves the plugin folder.
+`service-off` marker. Nothing else leaves the plugin folder.
 
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you
@@ -26,14 +30,21 @@ no network connections itself; the provisioning helpers download pinned engine
 assets from Hugging Face and CPU-only torch wheels from PyTorch's index.
 
 **Permissions.** OpenCode runs in the workspace with your permissions; *ask
-before acting* adds the plugin's ask rules there. The headless adapters
-(`claude -p --permission-mode auto`, `grok … bypassPermissions`, `copilot
---allow-all-tools`, `cursor-agent --yolo`, … in `agent/agents.py`) start with
-each agent's own unattended flags, because a daemon has no terminal to answer
-a prompt. Keep that in mind before asking a headless agent to touch something
-you care about. The **terminal** hand-off uses `omarchy agent prompt`, which
-also pre-approves; the draft is one argv element (visible in `ps` while the
-agent starts, like any command).
+before acting* adds the plugin's ask rules there. The same setting governs the
+headless adapters: by default none of their allow-all flags (`--auto-approve`,
+`--permission-mode auto`, `--allow-all-tools`, `--yolo`, `bypassPermissions`,
+`--approval-mode never` — `ALLOW_ALL` in `agent/agents.py`) are passed, so a
+headless agent keeps its own approval policy and an unapproved tool call is
+denied. Only turning ask-before-acting off adds them, which is also when a
+daemon with no terminal to answer a prompt would otherwise stall. Keep that in
+mind before asking a headless agent to touch something you care about. The
+**terminal** hand-off uses `omarchy agent prompt`, which also pre-approves; the
+draft is one argv element (visible in `ps` while the agent starts, like any
+command).
+
+**The chat's process arguments.** A turn sent to a headless agent reaches it on
+stdin, or through a `0600` file for the agent that only takes `--prompt-file`,
+so the conversation text does not sit in `/proc/<pid>/cmdline`.
 
 **Selection and clipboard.** **Explain/Summarize selection** reads the primary
 selection only when you pick the row, caps it at 4000 characters, strips

@@ -239,7 +239,8 @@ to the live pet as you pick it:
    the wake models keep their `omikomorebi-wire` guidance (`voice setup`,
    `voice pocket setup`) because Omarchy has no installer for them yet.
 5. **Agent** — Omarchy's default or a specific agent, the reply language,
-   ask-before-acting (on by default), and the optional skills.
+   ask-before-acting (on by default), and the skills, which stay off until you
+   switch them on.
 
 **Finish** opens the chat with the character's first session. **skip setup** marks the
 wizard done for this plugin version; **Esc** closes it without marking it, so

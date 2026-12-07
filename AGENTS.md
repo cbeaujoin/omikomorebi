@@ -112,8 +112,16 @@ Editing the checkout does **not** change the running shell until
 - **Skills are links outside the plugin.** `agent/skills.py` links
   `~/.agents/skills/<name>` at the plugin's own `agent/skills/` and at Mocchi's
   checkout: never copies, never replaces a real folder or a foreign link, and
-  heals only its own dangling links. `skills: off` creates nothing. `HOME` is
+  heals only its own dangling links. The default is `skills: off`, so nothing
+  outside the plugin is touched until the user switches it on. `HOME` is
   sandboxed in tests because `~/.agents/skills` is HOME-based.
+- **Startup writes only to the character's own workspace.** The instruction
+  files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) are written when the agent
+  folder is the default one, or when the file already carries the managed
+  header; a user-chosen workspace never gains a file it did not have, and a
+  foreign file is never replaced. The headless agents get no permission flag
+  unless *ask before acting* is off (`agents.ALLOW_ALL`), and the chat text
+  reaches them on stdin or through a `0600` file, never in argv.
 - **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
   runs `omarchy plugin add … --yes` *without* `--enable` (files only, no bar
   icon), then links. The chat must never install it: `instructions.md` offers

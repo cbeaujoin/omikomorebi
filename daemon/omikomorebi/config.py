@@ -98,9 +98,11 @@ DEFAULTS = {
     # gets a dedicated session there).
     "agent": "",
     "agent_dir": str(Path.home() / ".local/share/omikomorebi/agent"),
-    # The agent skills this plugin links into ~/.agents/skills: auto links its
-    # own skill and Mocchi's (when installed); off leaves the directory alone.
-    "skills": "auto",
+    # The agent skills this plugin links into ~/.agents/skills: off by default;
+    # auto (the user turns it on in Settings) links the plugin's own skill and
+    # Mocchi's, when installed. This is the explicit opt-in for touching a
+    # directory outside the plugin.
+    "skills": "off",
     # Omi's reply language (a display name, e.g. "Français"); empty means
     # "match the user". The first-run wizard sets it with the STT language.
     "language": "",

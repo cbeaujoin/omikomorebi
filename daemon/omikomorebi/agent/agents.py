@@ -3,7 +3,9 @@
 The roster is the system menu's `setup.default.agent.*` section — the very
 rows Omarchy shows when you pick its default agent — merged with the user's
 menu extension, so an agent Omarchy adds later shows up here without an
-update to this plugin. A second overlay, `~/.config/omikomorebi/agents.json`
+update to this plugin. Omarchy 4.6 dropped that section; when the menu carries
+no agent rows, `omarchy-default-agent`'s own catalogue is the roster instead.
+A second overlay, `~/.config/omikomorebi/agents.json`
 (app-launcher's format), can rename or shadow a row, or add rows of its own.
 
 The machine's default is what `omarchy-default-agent` prints. Omi adopts it
@@ -16,12 +18,13 @@ usable default leaves Omi in the "pick one" state.
 
 A daemon has no terminal, so an agent is only usable for the chat panel
 when it has a non-interactive mode. The table below is the whole adapter
-list: `headless` is the argv template (with `{prompt}`) that runs one
-prompt and prints the answer, and `service` marks opencode, whose local
-service API can drive a real session (see `agentchat`). Menu agents with
-neither are listed in Settings but greyed out, and the chat's terminal
-button hands a draft to Omarchy's own launcher (`omarchy agent prompt`) so a
-TUI-only agent is never a dead end.
+list: `headless` is the argv template (with `{prompt}`, or `{prompt_file}`
+for an agent that reads the message from a file) that runs one prompt and
+prints the answer, and `service` marks opencode, whose local service API can
+drive a real session (see `agentchat`). Menu agents with neither are listed
+in Settings but greyed out, and the chat's terminal button hands a draft to
+Omarchy's own launcher (`omarchy agent prompt`) so a TUI-only agent is never
+pretended to be drivable.
 
 `INTERACTIVE_ONLY` is the reasoned half of that table: every menu agent
 Omarchy can launch that this daemon cannot drive. `tests/test_agents.py`
@@ -47,7 +50,8 @@ from .. import config as configmod
 class Agent:
     id: str
     name: str
-    # One-shot, non-interactive invocation; `{prompt}` is the whole message.
+    # One-shot, non-interactive invocation. The message reaches the agent on
+    # stdin at the `{prompt}` token, or through a file at `{prompt_file}`.
     headless: tuple[str, ...] | None = None
     # opencode runs a local service with a session API, which agentchat uses.
     service: bool = False
@@ -59,20 +63,37 @@ class Agent:
         return self.service or self.headless is not None
 
 
-# The unattended argv per known agent. Mirrors what Omarchy's own launcher
-# (omarchy-agent) passes for unattended runs, so an agent asked from the
-# desktop never stops to wait for a terminal it does not have — keep the
-# two in sync. An agent absent from the table is listed but greyed out.
+# The unattended argv per known agent. `{prompt}` is a standalone token that
+# agentchat replaces with stdin (or, for `{prompt_file}`, a private file):
+# the chat text never goes into the process arguments. The table carries only
+# the flags that make an agent non-interactive; approval-bypass flags live in
+# ALLOW_ALL and are used only when the user turns "Ask before acting" off.
+# An agent absent from the table is listed but greyed out.
 CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "pi": ("pi", "-p", "{prompt}"),
-    "omp": ("omp", "--auto-approve", "-p", "{prompt}"),
-    "claude": ("claude", "-p", "--permission-mode", "auto", "{prompt}"),
+    "omp": ("omp", "-p", "{prompt}"),
+    "claude": ("claude", "-p", "{prompt}"),
     "codex": ("codex", "exec", "{prompt}"),
-    "grok": ("grok", "--permission-mode", "bypassPermissions", "-p", "{prompt}"),
-    "copilot": ("copilot", "--allow-all-tools", "-p", "{prompt}"),
+    "grok": ("grok", "-p", "{prompt}"),
+    "copilot": ("copilot", "{prompt}"),
     "crush": ("crush", "run", "{prompt}"),
-    "cursor-agent": ("cursor-agent", "--print", "--yolo", "--trust", "{prompt}"),
-    "muse": ("muse", "exec", "--approval-mode", "never", "{prompt}"),
+    "cursor-agent": ("cursor-agent", "--print", "{prompt}"),
+    "muse": ("muse", "exec", "--prompt-file", "{prompt_file}"),
+}
+
+# The unattended flags that let an agent act without asking. They are opt-in
+# (`agent_ask` off): by default a headless run keeps the agent's own approval
+# policy, so an unapproved tool call is denied rather than silently allowed.
+ALLOW_ALL: dict[str, tuple[str, ...]] = {
+    "pi": (),
+    "omp": ("--auto-approve",),
+    "claude": ("--permission-mode", "auto"),
+    "codex": (),
+    "grok": ("--permission-mode", "bypassPermissions"),
+    "copilot": ("--allow-all-tools",),
+    "crush": (),
+    "cursor-agent": ("--yolo", "--trust"),
+    "muse": ("--approval-mode", "never"),
 }
 # Driven through the local service API instead of an argv (see agentchat).
 _SERVICE = {"opencode"}
@@ -84,19 +105,19 @@ _SERVICE = {"opencode"}
 INTERACTIVE_ONLY: dict[str, str] = {
     "agy": "interactive TUI; Omarchy seeds it with --prompt-interactive",
     "amp": "interactive session; the one-shot --execute form is not a session",
-    "commandcode": "interactive TUI seeded by a positional prompt",
     "devin": "interactive TUI seeded by a positional prompt",
     "dsh": "browser UI with no prompt option; Omarchy pastes it instead",
     "freebuff": "no starting prompt; Omarchy pastes it instead",
     "hermes": "TUI-only chat with its own gateway",
     "kilo": "interactive TUI (OpenCode's --prompt keeps the session open)",
     "kimi": "--prompt is print-only and cannot combine with --yolo",
-    "kiro-cli": "interactive chat seeded by a positional prompt",
     "mcode": "no no-approval flag; permissions belong to exec mode",
     "openclaw": "the gateway owns the TUI and its onboarding",
     "ori": "harness launcher; --prompt means one headless turn, not a session",
     "qwen": "interactive TUI seeded by --prompt-interactive",
 }
+# Omarchy's own migration moved commandcode and kiro-cli out of the platform
+# ("no longer Omarchy's agents"), so they are not listed here any more.
 
 
 # ------------------------------------------------------------------ the menu
@@ -205,6 +226,30 @@ def _from_menu(agent_id: str, label: str) -> Agent:
     )
 
 
+# Omarchy 4.6 dropped the menu's `setup.default.agent.*` section: the default
+# agent lives in `omarchy-default-agent`, and that script's case statement is
+# the only place left pairing a harness id with the label Omarchy shows. When
+# the menu carries no agent rows, that script is the roster. `local` is a
+# model recipe rather than an agent, so it is not one.
+_AGENT_ROW = re.compile(r'agent="([^"]+)";\s*name="([^"]+)"')
+
+
+def _default_agent_rows() -> list[tuple[str, str]]:
+    """(id, label) pairs from `omarchy-default-agent`, in its own order."""
+    path = shutil.which("omarchy-default-agent")
+    if not path:
+        return []
+    try:
+        source = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    rows: list[tuple[str, str]] = []
+    for agent_id, name in _AGENT_ROW.findall(source):
+        if agent_id != "local":
+            rows.append((agent_id, name))
+    return rows
+
+
 # ------------------------------------------------------------------- the list
 
 
@@ -212,7 +257,9 @@ def roster() -> list[Agent]:
     """Every agent Omi can be pointed at, in menu order, overlay merged in.
 
     The rows are the menu's `setup.default.agent.*` leaves — id and label,
-    with whatever the user's extension overrides. A custom overlay row that
+    with whatever the user's extension overrides. Omarchy 4.6 dropped that
+    section, so when the menu carries no agent rows the roster is
+    `omarchy-default-agent`'s own catalogue instead. A custom overlay row that
     names an existing id shadows that row in place (a rename, or a new way
     to reach it); a new id is appended at the end.
     """
@@ -228,6 +275,11 @@ def roster() -> list[Agent]:
             continue  # a submenu, not an agent
         agent_id = key.rsplit(".", 1)[-1]
         agents.append(_from_menu(agent_id, label))
+    if not agents:
+        # Omarchy 4.6 has no agent menu section: its own catalogue is the
+        # roster, in the order it lists them.
+        for agent_id, label in _default_agent_rows():
+            agents.append(_from_menu(agent_id, label))
     for row in _overlay_rows():
         agent_id = str(row.get("id") or "").strip()
         name = str(row.get("name") or "").strip()
@@ -237,7 +289,11 @@ def roster() -> list[Agent]:
             if isinstance(command, (list, tuple)) and command
             else None
         )
-        headless = argv if argv and "{prompt}" in argv else None
+        headless = (
+            argv
+            if argv and any(part.startswith("{prompt") for part in argv)
+            else None
+        )
         for index, existing in enumerate(agents):
             if existing.id != agent_id:
                 continue
@@ -276,9 +332,26 @@ def name(agent_id: str) -> str:
     return agent.name if agent else str(agent_id or "")
 
 
-def headless(agent_id: str) -> tuple[str, ...] | None:
+def headless(agent_id: str, ask: bool = True) -> tuple[str, ...] | None:
+    """The unattended argv, with approval bypass only when the user opted out.
+
+    `ask` mirrors the workspace's "Ask before acting" setting. Left on (the
+    default), a headless run keeps the agent's own permission policy; turned
+    off, the agent's allow-all flags are inserted before the prompt token.
+    """
     agent = get(agent_id)
-    return agent.headless if agent else None
+    if not agent or not agent.headless:
+        return None
+    spec = agent.headless
+    if ask:
+        return spec
+    flags = ALLOW_ALL.get(agent.id, ())
+    if not flags:
+        return spec
+    for index, part in enumerate(spec):
+        if part.startswith("{prompt"):
+            return spec[:index] + flags + spec[index:]
+    return spec + flags
 
 
 # ------------------------------------------------------------------- the default
