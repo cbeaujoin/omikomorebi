@@ -3,7 +3,11 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## Unreleased — phase 8
+## 1.0.0 — 2026-12-07
+
+First public release: the marketplace install, the Omi/Ghostmi characters,
+the chat and voice pipeline, placement and motion, and the optional Pocket TTS
+worker below.
 
 - Agent-composed chat controls (A2UI) moved to the `feat/a2ui` branch. The
   dedicated `agent/tools/a2ui/` toolchain, its generated QML/JS bundle, and

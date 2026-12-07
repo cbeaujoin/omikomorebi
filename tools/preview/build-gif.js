@@ -1,5 +1,5 @@
-// Build the root `preview.gif`: one animated card for GitHub social preview
-// and the Omarchy marketplace.
+// Build the root `preview.gif`: one animated card for GitHub social preview.
+// Frame 0 is also written to `preview.png` for the Omarchy marketplace listing.
 //
 //   node tools/preview/build-gif.js [--keep-frames]
 //
@@ -421,7 +421,10 @@ run("ffmpeg", [
   "0",
   out,
 ]);
+const still = path.join(root, "preview.png");
+fs.copyFileSync(path.join(frameDir, "frame-0000.png"), still);
 if (!keepFrames) fs.rmSync(frameDir, { recursive: true, force: true });
 console.log(
   `wrote ${out}: ${WIDTH}x${HEIGHT}, ${total + 1} frames, ${fs.statSync(out).size} bytes`,
 );
+console.log(`wrote ${still} from frame 0`);

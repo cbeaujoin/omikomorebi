@@ -4,7 +4,8 @@ Two animated cards are generated here:
 
 | File | Task | Used for |
 | --- | --- | --- |
-| `preview.gif` (repo root) | `mise run preview:gif` | GitHub social preview and the Omarchy marketplace screenshot |
+| `preview.gif` (repo root) | `mise run preview:gif` | GitHub social preview and the README |
+| `preview.png` (repo root) | `mise run preview:gif` | the Omarchy marketplace listing (frame 0 of the GIF) |
 | `docs/assets/tour.gif` | `mise run preview:tour` | the README's 30-second feature tour |
 
 Both need Node plus `rsvg-convert` and `ffmpeg`. SVG and PNG frames go to

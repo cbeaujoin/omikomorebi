@@ -125,15 +125,15 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   ├── tts/pocket/             # the Pocket worker, CPU pin and YAML
 │   │   └── wake/wakeword/          # openWakeWord worker + the Ghostmi trainer
 │   │                               #   (generate → features → train → export → evaluate)
-│   ├── preview/                    # README GIF generators (hero card + feature tour)
-│   │   ├── build-gif.js            # root preview.gif: social/marketplace card
+│   ├── preview/                    # README card/tour generators
+│   │   ├── build-gif.js            # root preview.gif + preview.png: social/marketplace card
 │   │   └── build-tour.js           # docs/assets/tour.gif: 30-second feature tour
 │   └── qml/                        # the QML checkers (also run by `mise run check`)
 │       ├── bubble.js               # speech-bubble placement cases
 │       ├── settings.js             # settings search index: anchors and expected hits
 │       └── size.js                 # the shared 160–320 size range
 ├── docs/
-│   ├── assets/                     # README images: hero, tour GIF, idle character stills
+│   ├── assets/                     # README images: tour GIF, idle character stills
 │   └── voice/                      # the umbrella for all voice documentation
 │       ├── README.md               # index: design → STT/TTS/wake → measurements
 │       ├── pipeline/               # end-to-end design, phase plan, measurements
