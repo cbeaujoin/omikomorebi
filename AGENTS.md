@@ -5,8 +5,9 @@ repository. It is **not** the character's runtime instruction file: the agent
 the companion talks to receives `daemon/omikomorebi/agent/instructions.md`,
 which is written into its workspace as `AGENTS.md`. This one is about the code.
 
-The public map of the project is the **Architecture** section of
-[README.md](README.md). Read that first; this file is the working contract.
+The public map of the project is [docs/architecture.md](docs/architecture.md);
+[README.md](README.md) is the landing page. Read the map first; this file is
+the working contract.
 
 ## What this repository is
 
@@ -341,10 +342,11 @@ Editing the checkout does **not** change the running shell until
   `root.accent`, `root.background`), no hard-coded panel colours; cards are
   pure views.
 - Comments explain a decision, not the syntax.
-- Keep the README's architecture tables in sync when a module, a setting, a
-  pack, or a third-party component changes: README, AGENTS.md, THIRD_PARTY.md
-  and the in-app **About** card (`SettingsCard.qml`) are part of the code. Its
-  character paragraph and credits list are the ones users actually see, so a
+- Keep the public docs in sync when a module, a setting, a pack, or a
+  third-party component changes: `README.md` (landing page), `docs/`
+  (architecture, usage guides, credits), AGENTS.md, THIRD_PARTY.md and the
+  in-app **About** card (`SettingsCard.qml`) are part of the code. The About
+  card's character paragraph and credits list are what users see, so a
   provenance change (inspiration, licence, vendor) that lands only in a file
   has landed nowhere. The Ghostty note is the cautionary example: it was in
   README and THIRD_PARTY.md for two releases before About said it.
@@ -353,7 +355,18 @@ Editing the checkout does **not** change the running shell until
 
 ## Where to look
 
-- `README.md` — the public map, usage, and the five display layers.
+- `README.md` — the landing page: pitch, install, the 30-second tour, and a
+  short Usage.
+- `docs/README.md` — the documentation index.
+- `docs/architecture.md` — the public map: the processes, the five display
+  layers, the shell, the packs, and the daemon.
+- `docs/repository.md` — every directory and what owns it.
+- `docs/contributing.md` — the tests and the gate, a feature PR, and review
+  with your own agent.
+- `docs/usage/` — chat and skills, settings, placement, the CLI.
+- `docs/characters.md`, `docs/security.md`, `docs/troubleshooting.md`,
+  `docs/credits.md` — character provenance, the privacy model, failure modes,
+  and credits.
 - `THIRD_PARTY.md` — what is MIT, what is the Omi design, and what is not.
 - `integrations/` — optional snippets for host-owned config (Hyprland binding,
   Omarchy menu); shipped but never auto-installed.

@@ -1,0 +1,108 @@
+# Chat
+
+Click the bubble to expand it into the conversation; the mouth does the same.
+Close it with **Esc**, its close button, or the mouth again — closing shows no
+bubble. The bubble fades after a reading pause scaled to its length, holds the
+line while the character is speaking (and gives it the full pause once the
+voice stops), and is not replayed when it is summoned or the shell restarts.
+
+The panel is **the character's own session**, never the one you are working in.
+OpenCode gets a dedicated session inside its workspace folder
+(`~/.local/share/omikomorebi/agent` by default); other agents answer headlessly
+in the same folder. Voice, dictation and the composer all write into that
+session, so the bubble is the short view of the conversation the chat shows in
+full. The composer has its own mic button: click to dictate, click again to
+stop early (the capture ends and no half sentence reaches the agent). It is
+hidden in *always listen*, where the ear already owns the microphone — and the
+open chat does not pause the ear, so you can just talk.
+
+Because it is a real agent session, the character can act on it: the workspace
+instructions teach it the `omikomorebi-ctl` surface and Omarchy's command
+registry, so "go to sleep", "move to the top-left corner", "take a fullscreen
+screenshot" or "lock the screen" land as real state, settings, and commands.
+Persistent changes (themes, keybindings, window rules, anything under
+`~/.config/hypr/` or `~/.config/omarchy/`) go through the installed `omarchy`
+skill. Every command is a visible tool step in the panel.
+
+Agents in the character's workspace are instructed to end with one JSON object:
+`detail` for the chat, `bubble`/`say` for the bubble and voice, and
+`expression`/`mood` for the face. The first turn of a session carries the
+contract inline (the panel hides it); later turns rely on the session context.
+A reply outside the envelope is shown as plain text. There is no second model
+call either way. **new session** starts a fresh conversation and clears the
+voice turns with it.
+
+Under the transcript, **copy**, **retry**, **go on** and **simpler** act on the
+last answer or question. While the agent works, a **stop** button interrupts
+the run: OpenCode through its own session route, a headless agent by killing
+its process. Copy goes to the clipboard through the daemon on stdin, never as
+a command-line argument.
+
+**Explain selection** and **Summarize selection** in the menu ask about the
+text you highlighted. The daemon reads the primary selection only when you
+pick the row, trims it to 4000 characters, drops control characters, and wraps
+it in a random delimiter marked as data rather than instructions. Nothing is
+captured in the background.
+
+The panel's header has **new** (start a fresh session; the old one stays in the
+agent's own history) and, for OpenCode, **open** — the same session in its TUI,
+started in the workspace folder. A headless agent has no session to reopen, so
+that button stays hidden.
+
+**terminal** appears when the chosen agent has no headless mode (or its binary
+is missing). It hands the composer's text to `omarchy agent prompt`, so Omarchy
+opens the system default agent in a terminal with its own per-agent flags. That
+is the way through for the TUI-only agents (Antigravity, Amp, Kimi, Ori,
+OpenClaw, …): the row is not a dead button, and the plugin never re-implements
+the launcher. The prompt is one argument, never a shell string.
+
+Omarchy's default is adopted once, and never while its binary is missing:
+adopting a name that cannot run would only move the failure to the first turn.
+Settings says when the default is set but not installed, and a **follow
+Omarchy's default** button clears the pin when the machine's default changed.
+
+**float** turns the chat into a normal window you can move, resize or tile;
+**dock** returns it to the character's side. Hyprland tiles new windows by
+default, so add a rule to float it at a comfortable size (`hyprland.lua`):
+
+```lua
+o.window({ title = "^Omikomorebi chat$" }, { float = true })
+o.window({ title = "^Omikomorebi chat$" }, { center = true })
+o.window({ title = "^Omikomorebi chat$" }, { size = { 460, 620 } })
+```
+
+When OpenCode asks before running a command or editing a file, the request
+appears above the transcript with **allow once**, **always** and **deny**. It
+is OpenCode's own permission request, not a re-implementation: the panel and
+the TUI can answer the same request. A request that cannot be read does not
+hide the transcript.
+
+OpenCode's default is to act, so no requests appear until you ask for them.
+**Settings → Agent → Acting → ask before acting** writes the companion
+workspace's `opencode.json` with ask rules for commands, edits, web access,
+outside folders and subagents. Off removes exactly that file; a config you
+already have in the workspace is left untouched. The plugin owns that one
+file, not your global OpenCode configuration.
+
+## Skills
+
+The plugin links its own skill — and any installed skill pack — into
+`~/.agents/skills`, the shared directory OpenCode and other agents scan:
+
+- **`omikomorebi`** — what the companion is, its CLI, where its settings, state
+  and workspace live. Linked on first start.
+- **`omarchy`, `diagnose-crash`, `omarchy-app`** — installed by Omarchy;
+  listed in the UI, never touched.
+- **`mocchi`** — optional: the Omarchy community's desktop triage workflow
+  (symptom → short answer plus a ready-to-post report). **Settings → Agent →
+  Skills → install** adds it *files only* — `omarchy plugin add` without
+  `--enable`, so no bar icon and no greeting — and links its skill.
+  `omarchy plugin update` keeps it current; **unlink** removes only the link.
+
+Links are symlinks, never copies, and a removed plugin's dangling link heals on
+the next start. `omikomorebi-ctl skills` prints the state; the **Skills**
+switch in Settings (`auto`/`off`) leaves `~/.agents/skills` alone when off. The
+reply contract names the skills that are actually present, so the chat can use
+Omarchy's knowledge and the triage workflow; when Mocchi is missing it offers
+the Settings row once, instead of installing anything from a conversation.
+
