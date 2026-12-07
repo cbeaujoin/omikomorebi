@@ -50,13 +50,17 @@ started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden.
 
 **terminal** appears when the chosen agent has no headless mode (or its binary
-is missing). It hands the composer's text to `omarchy agent prompt`, so Omarchy
-opens the system default agent in a terminal with its own per-agent flags. That
-is the way through for the TUI-only agents (Antigravity, Amp, Kimi, Ori,
-OpenClaw, …): the row is not a dead button, and the plugin never re-implements
-the launcher. The prompt is never a shell string: it goes to the agent on stdin,
-or through a private file for the two that cannot read one, so it never shows
-up in `ps`.
+is missing). It opens the system default agent in a terminal with Omarchy's own
+per-agent flags, and leaves the composer's text on the clipboard to paste in:
+`omarchy agent prompt` would put the draft in a process argument and
+pre-approve it whatever ask-before-acting says, and the launcher reads no
+prompt from stdin. That is the way through for the TUI-only agents
+(Antigravity, Amp, Kimi, Ori, OpenClaw, …): the row is not a dead button, and
+the plugin never re-implements the launcher.
+
+A headless turn is different: its prompt is never a shell string. It goes to
+the agent on stdin, or through a private file for the agent that cannot read
+one, so it never shows up in `ps`.
 
 Omarchy's default is adopted once, and never while its binary is missing:
 adopting a name that cannot run would only move the failure to the first turn.

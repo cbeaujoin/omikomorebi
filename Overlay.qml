@@ -487,12 +487,14 @@ Item {
 
   function openTerminal(text) {
     // The hand-off for an agent the panel cannot drive: Omarchy's launcher
-    // owns the per-agent flags and opens the terminal. The draft is one argv
-    // element, never a shell string; an empty draft just opens the agent.
+    // opens the terminal. `omarchy agent prompt` would seed the draft as one
+    // argv element and pre-approve it whatever ask-before-acting says, and the
+    // launcher takes no prompt on stdin, so the draft goes to the clipboard
+    // through the daemon (stdin, never argv) and the session opens empty for
+    // the user to paste it into.
     const prompt = String(text || "").trim()
-    Quickshell.execDetached(prompt === ""
-      ? ["omarchy", "agent"]
-      : ["omarchy", "agent", "prompt", prompt])
+    if (prompt !== "") client.chatCopy(prompt)
+    Quickshell.execDetached(["omarchy", "agent"])
     root.closeChat()
   }
 

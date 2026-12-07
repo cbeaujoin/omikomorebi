@@ -22,9 +22,8 @@ list: `headless` is the argv template (with `{prompt}`, or `{prompt_file}`
 for an agent that reads the message from a file) that runs one prompt and
 prints the answer, and `service` marks opencode, whose local service API can
 drive a real session (see `agentchat`). Menu agents with neither are listed
-in Settings but greyed out, and the chat's terminal button hands a draft to
-Omarchy's own launcher (`omarchy agent prompt`) so a TUI-only agent is never
-pretended to be drivable.
+in Settings but greyed out, and the chat's terminal button opens Omarchy's own
+launcher so a TUI-only agent is never pretended to be drivable.
 
 `INTERACTIVE_ONLY` is the reasoned half of that table: every menu agent
 Omarchy can launch that this daemon cannot drive. `tests/test_agents.py`
@@ -100,7 +99,7 @@ _SERVICE = {"opencode"}
 
 # The menu agents with no unattended one-shot mode this daemon can drive.
 # They are listed (and greyed) in Settings, and the chat's terminal button
-# reaches them through `omarchy agent prompt`. The reason is for the next
+# reaches them through Omarchy's launcher. The reason is for the next
 # reader, not for the UI.
 INTERACTIVE_ONLY: dict[str, str] = {
     "agy": "interactive TUI; Omarchy seeds it with --prompt-interactive",

@@ -18,7 +18,10 @@ worker below.
   replaced; the headless agents keep their own approval policy unless *ask
   before acting* is turned off (the allow-all flags live in `agents.ALLOW_ALL`);
   and the chat text reaches an agent on its stdin — or a private `0600` file —
-  instead of sitting in its process arguments.
+  instead of sitting in its process arguments. The chat's **terminal** hand-off
+  no longer forwards the draft either: it opens an empty interactive session and
+  leaves the draft on the clipboard, because `omarchy agent prompt` would put it
+  in an argument and pre-approve it whatever *ask before acting* says.
 - The agent roster survives Omarchy 4.6. That release dropped the menu's
   `setup.default.agent.*` section, which left the plugin with no agents at all
   (Settings → Agent empty, and the chat answering "unknown agent"). When the

@@ -38,9 +38,10 @@ headless agent keeps its own approval policy and an unapproved tool call is
 denied. Only turning ask-before-acting off adds them, which is also when a
 daemon with no terminal to answer a prompt would otherwise stall. Keep that in
 mind before asking a headless agent to touch something you care about. The
-**terminal** hand-off uses `omarchy agent prompt`, which also pre-approves; the
-draft is one argv element (visible in `ps` while the agent starts, like any
-command).
+**terminal** hand-off opens an empty interactive session and leaves the draft
+on the clipboard: `omarchy agent prompt` would put the draft in an argument and
+pre-approve it whatever ask-before-acting says, and the launcher takes no
+prompt on stdin.
 
 **The chat's process arguments.** A turn sent to a headless agent reaches it on
 stdin, or through a `0600` file for the agent that only takes `--prompt-file`,
