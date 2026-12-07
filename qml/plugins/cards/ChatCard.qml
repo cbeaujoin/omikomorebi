@@ -266,11 +266,15 @@ Item {
           onClicked: root.openRequested()
         }
         Action {
-          // Only when the panel cannot drive the chosen agent. The draft goes
-          // to Omarchy's own launcher, which opens the system default in a
-          // terminal and owns its flags.
+          // Only when the panel cannot drive the chosen agent. Omarchy's
+          // launcher takes no prompt on stdin and pre-approves whatever it is
+          // given, so the draft goes to the clipboard (the daemon writes it
+          // through stdin) and the session opens empty for the user to paste
+          // it into. The hint says so before the clipboard changes.
           glyph: "terminal"
-          hint: "Send the draft to a terminal"
+          hint: String(input.text || "").trim() === ""
+            ? "Open a terminal"
+            : "Copy draft and open terminal"
           visible: root.terminalAvailable
           onClicked: root.terminalRequested(input.text)
         }
