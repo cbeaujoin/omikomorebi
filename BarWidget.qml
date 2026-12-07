@@ -16,7 +16,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "vendor/avatars/kits.js" as Kits
 import "qml/plugins/avatar"
@@ -43,10 +43,11 @@ BarWidget {
     return ["true", "1", "yes"].includes(String(value).toLowerCase())
   }
 
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property bool stacked: root.vertical
+  readonly property color fg: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color inkColor: /^#[0-9a-fA-F]{6}$/.test(root.ink)
-    ? root.ink : Color.accent
-  readonly property color badge: omiState === "error" ? Color.urgent
+    ? root.ink : Commons.Color.accent
+  readonly property color badge: omiState === "error" ? Commons.Color.urgent
     : omiState === "offline" ? Qt.rgba(inkColor.r, inkColor.g, inkColor.b, 0.35)
     : inkColor
 
@@ -57,17 +58,22 @@ BarWidget {
   // The tooltip target must expose `tooltipHovered` for the bar's hover test.
   readonly property bool tooltipHovered: mouse.containsMouse
 
-  implicitWidth: Math.max(barSize, contents.implicitWidth + 12)
-  implicitHeight: barSize
+  implicitWidth: root.stacked ? barSize
+    : Math.max(barSize, contents.implicitWidth + 12)
+  implicitHeight: root.stacked
+    ? Math.max(barSize, contents.implicitHeight + 8) : barSize
 
-  Row {
+  Grid {
     id: contents
     anchors.centerIn: parent
-    spacing: 4
+    columns: root.stacked ? 1 : 2
+    columnSpacing: 4
+    rowSpacing: 2
+    horizontalItemAlignment: Grid.AlignHCenter
+    verticalItemAlignment: Grid.AlignVCenter
 
     OmiAvatar {
       id: face
-      anchors.verticalCenter: parent.verticalCenter
       viewPixels: root.faceSize
       avatar: root.avatar
       thickFrame: true
@@ -76,7 +82,6 @@ BarWidget {
     }
 
     Text {
-      anchors.verticalCenter: parent.verticalCenter
       visible: root.showLabel
       text: root.omiState
       color: root.fg

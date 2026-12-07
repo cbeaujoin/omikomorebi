@@ -30,7 +30,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import qs.Commons
+import qs.Commons as Commons
 import "vendor/avatars/kits.js" as Kits
 import "qml/plugins"
 import "qml/plugins/avatar"
@@ -347,13 +347,13 @@ Item {
   }
 
   // Nested inline components resolve these through `root`, not the singleton.
-  readonly property color fg: Color.foreground
-  readonly property color bg: Color.background
-  readonly property color acc: Color.accent
+  readonly property color fg: Commons.Color.foreground
+  readonly property color bg: Commons.Color.background
+  readonly property color acc: Commons.Color.accent
 
   readonly property color inkColor: {
     const value = String(client.ink || "theme")
-    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : Color.accent
+    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : Commons.Color.accent
   }
 
   function maybeShowSetup() {
@@ -887,9 +887,9 @@ Item {
       x: placement.x
       y: placement.y
       radius: 10
-      color: Color.background
+      color: Commons.Color.background
       border.width: 1
-      border.color: Color.accent
+      border.color: Commons.Color.accent
 
       Text {
         id: bubbleText
@@ -898,7 +898,7 @@ Item {
         text: root.bubbleText
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
-        color: Color.foreground
+        color: Commons.Color.foreground
         font.pixelSize: 12
       }
     }
@@ -1042,9 +1042,9 @@ Item {
       skillsFailed: client.skillsFailed
       version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
       author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
-      accent: Color.accent
-      foreground: Color.foreground
-      background: Color.background
+      accent: Commons.Color.accent
+      foreground: Commons.Color.foreground
+      background: Commons.Color.background
 
       onCloseRequested: root.settingsOpen = false
       onPatch: function (value) { client.setConfig(value) }
@@ -1121,9 +1121,9 @@ Item {
       skills: client.skills
       skillsNotice: client.skillsNotice
       skillsFailed: client.skillsFailed
-      accent: Color.accent
-      foreground: Color.foreground
-      background: Color.background
+      accent: Commons.Color.accent
+      foreground: Commons.Color.foreground
+      background: Commons.Color.background
 
       onPatch: function (value) { client.setConfig(value) }
       onSizeRequested: function (px) { root.applySize(px) }
@@ -1188,9 +1188,9 @@ Item {
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
-      accent: Color.accent
-      foreground: Color.foreground
-      background: Color.background
+      accent: Commons.Color.accent
+      foreground: Commons.Color.foreground
+      background: Commons.Color.background
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()
@@ -1220,9 +1220,9 @@ Item {
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
       terminalAgent: root.terminalAgent
-      accent: Color.accent
-      foreground: Color.foreground
-      background: Color.background
+      accent: Commons.Color.accent
+      foreground: Commons.Color.foreground
+      background: Commons.Color.background
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import qs.Commons
+import qs.Commons as Commons
 
 // Omi's chat panel: a second window onto Omarchy's running agent session.
 //
@@ -629,8 +629,8 @@ Item {
         Text {
           anchors.centerIn: parent
           text: "󰍬"
-          font.family: Style.font.family
-          font.pixelSize: Style.bar.iconFont
+          font.family: Commons.Style.font.family
+          font.pixelSize: Commons.Style.bar.iconFont
           color: root.recording ? "#f7768e" : root.foreground
         }
 
