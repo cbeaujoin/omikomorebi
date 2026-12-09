@@ -10,13 +10,17 @@ Mocchi is the one optional pack: it ships a desktop triage skill. When its
 plugin is installed — even disabled, which is the "files only, no bar icon"
 state — the skill is linked. When it is missing, the reply contract offers
 Settings → Agent → Skills instead of installing anything from a conversation.
-The install button runs Omarchy's own ``plugin add`` without ``--enable``.
+The install button opens Omarchy's own ``plugin add`` in a terminal, without
+``--yes``: the user reads Omarchy's "only add repos you trust" warning and the
+URL, and confirms there. Nothing on the socket can add a third-party plugin
+by itself.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,6 +30,9 @@ from .. import config as configmod
 # daemon/omikomorebi/agent/skills.py -> the plugin folder.
 PLUGIN = Path(__file__).resolve().parents[3]
 OURS = PLUGIN / "agent" / "skills" / "omikomorebi"
+CTL = PLUGIN / "bin" / "omikomorebi-ctl"
+# Omarchy's own way to run a command the user should watch and answer.
+TERMINAL = "omarchy-launch-floating-terminal-with-presentation"
 
 OWN = "omikomorebi"
 MOCCHI = "mocchi"
@@ -337,26 +344,36 @@ def unlink(name: str) -> dict:
 
 
 def install_mocchi() -> dict:
-    """Install Mocchi's skill files (no bar icon) and link its skill."""
+    """Link Mocchi's skill; when it is missing, let the user add it in a terminal.
+
+    Mocchi is a third-party repo cloned at whatever its default branch holds,
+    and its skill is then read by every agent on the machine. That is the
+    user's call, made where Omarchy asks for it: `plugin add` without
+    `--yes` shows the trust warning and the URL and waits for a yes, and
+    asks whether to enable the widget (no keeps it files-only). Once it is
+    added, the same terminal links the skill.
+    """
     plugin = mocchi_plugin()
     if plugin is None:
-        if shutil.which("omarchy") is None:
-            return {"ok": False, "error": "the omarchy command is not on PATH"}
+        if shutil.which("omarchy") is None or shutil.which(TERMINAL) is None:
+            return {"ok": False, "error": "the omarchy commands are not on PATH"}
+        command = (
+            f"omarchy plugin add {shlex.quote(MOCCHI_URL)}"
+            f" && {shlex.quote(str(CTL))} skills link {MOCCHI}"
+        )
         try:
-            result = subprocess.run(
-                ["omarchy", "plugin", "add", MOCCHI_URL, "--yes"],
-                capture_output=True,
-                text=True,
-                timeout=180,
+            subprocess.Popen(
+                [TERMINAL, command],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
             )
-        except (OSError, subprocess.SubprocessError) as error:
-            return {"ok": False, "error": f"cannot install Mocchi: {error}"}
-        if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "").strip().splitlines()
-            return {"ok": False, "error": detail[0] if detail else "plugin add failed"}
-        plugin = mocchi_plugin()
-        if plugin is None:
-            return {"ok": False, "error": "the plugin did not appear after install"}
+        except OSError as error:
+            return {"ok": False, "error": f"cannot open a terminal: {error}"}
+        return {"ok": True, "installed": False, "pending": True,
+                "note": "confirm in the terminal: Omarchy shows the repo and asks"
+                        " first; answer no to enabling to keep it files-only"}
     if not _mocchi_skill(plugin).exists():
         return {"ok": False, "error": f"{plugin} has no skills/mocchi/SKILL.md"}
     problem = _ensure_link(MOCCHI, plugin / "skills" / MOCCHI)

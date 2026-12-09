@@ -145,8 +145,10 @@ directory OpenCode and other agents scan:
   later release adds appears without an Omi update.
 - **`mocchi`** — optional: the Omarchy community's desktop triage workflow
   (symptom → short answer plus a ready-to-post report). **Settings → Agent →
-  Skills → install** adds it *files only* — `omarchy plugin add` without
-  `--enable`, so no bar icon and no greeting — and links its skill.
+  Skills → install** opens Omarchy's `omarchy plugin add` in a terminal: it
+  shows the repo URL and Omarchy's "only add repos you trust" warning and waits
+  for your yes. Answer no when it offers to enable the widget to keep it *files
+  only* (no bar icon, no greeting); the terminal then links its skill.
   `omarchy plugin update` keeps it current; **unlink** removes only the link.
 
 Links are symlinks, never copies, and a removed plugin's dangling link heals on

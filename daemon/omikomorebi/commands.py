@@ -263,7 +263,9 @@ def _skills(daemon, message: dict) -> dict:
         if not reply["ok"]:
             reply["error"] = result.get("error", "install failed")
         else:
-            reply["note"] = "Mocchi's triage skill is installed (files only, no bar icon)"
+            reply["note"] = result.get("note") or (
+                "Mocchi's triage skill is installed (files only, no bar icon)"
+            )
     elif action in ("link", "unlink"):
         skill_id = str(message.get("id") or "").strip()
         if not skill_id:

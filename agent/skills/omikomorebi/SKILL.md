@@ -80,8 +80,8 @@ starts a fresh one and clears the voice turns with it.
 
 The plugin links its own skill and any installed skill pack into
 `~/.agents/skills` (never copies; it heals its own links on start). Settings →
-Agent → Skills shows the state and installs **Mocchi's** triage skill (files
-only, no bar icon) when it is missing. `omikomorebi-ctl skills` prints the
+Agent → Skills shows the state and, when **Mocchi's** triage skill is missing,
+opens Omarchy's `plugin add` in a terminal for the user to confirm. `omikomorebi-ctl skills` prints the
 same. For desktop help, prefer the `omarchy` skill; crashes are
 `diagnose-crash`; symptom → report triage is `mocchi` when present.
 
