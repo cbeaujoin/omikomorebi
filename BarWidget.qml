@@ -161,7 +161,25 @@ BarWidget {
     id: stateView
     path: root.stateFile
     watchChanges: true
-    onLoaded: root.readState()
+    onLoaded: {
+      stateRetry.stop()
+      root.readState()
+    }
     onFileChanged: stateView.reload()
+    // On a fresh install the bar loads before the daemon has created
+    // ~/.local/state/omikomorebi/, and a FileView cannot watch a file in a
+    // folder that does not exist yet: the first read fails and no change is
+    // ever reported, so the bar stayed "offline" until the shell restarted.
+    // Read again until the file is there; a successful load watches it.
+    onLoadFailed: stateRetry.restart()
+    // A missing file is the normal "never started" case, and the retry would
+    // log it every two seconds while the service is off.
+    printErrors: false
+  }
+
+  Timer {
+    id: stateRetry
+    interval: 2000
+    onTriggered: stateView.reload()
   }
 }
