@@ -783,3 +783,51 @@ def test_watch_arms_and_disarms():
     assert agentchat.watching() is True
     agentchat.disarm_watch()
     assert agentchat.watching() is False
+
+
+def test_a_resolved_request_is_not_an_error(monkeypatch, workspace):
+    """Clicking a request OpenCode already resolved must not read as a failure.
+
+    The id is gone by the time it is clicked — answered in the TUI, expired,
+    or answered twice — and a 404 for it is the *answer*, not an error.
+    """
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
+    )
+
+    def client(path, payload=None):
+        if path.endswith("/reply"):
+            raise RuntimeError(
+                'opencode API 404: {"_tag":"PermissionNotFoundError",'
+                '"requestID":"per_gone","message":"not found"}'
+            )
+        return {"data": []}
+
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    reply = agentchat.reply_permission("per_gone", "once")
+
+    assert reply["ok"] is True
+    assert reply["resolved"] is True
+    assert reply["permissions"] == []
+
+
+def test_a_reply_carries_the_requests_that_remain(monkeypatch, workspace):
+    """The panel must drop a resolved row at once, not on the next poll."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
+    )
+
+    def client(path, payload=None):
+        if path.endswith("/reply"):
+            return {"data": {}}
+        return {"data": [{"id": "per_other", "action": "shell", "resources": ["ls"]}]}
+
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    reply = agentchat.reply_permission("per_x", "once")
+
+    assert reply["ok"] is True
+    assert [row["id"] for row in reply["permissions"]] == ["per_other"]

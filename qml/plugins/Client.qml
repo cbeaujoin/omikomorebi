@@ -315,6 +315,14 @@ Item {
               root.chat = reply
               root.chatUpdated(reply)
             }
+          } else if (reply.permissions !== undefined) {
+            // A permission reply carries the pending list that remains:
+            // apply it at once, so a resolved row is not clickable until the
+            // next poll, and a resolved click clears any stale notice.
+            root.chat = Object.assign({}, root.chat, {
+              permissions: reply.permissions || [],
+            })
+            root.chatNotice = reply.ok ? "" : String(reply.error || "")
           } else if (!reply.ok) {
             root.chatNotice = String(reply.error || "chat failed")
           }
