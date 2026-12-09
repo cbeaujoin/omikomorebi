@@ -245,7 +245,18 @@ def test_mute_during_sleep_reports_the_effective_and_survives_the_wake(d):
     assert config.config()["muted"] == {"listen": False, "voice": True}
 
 
-def test_place_adopts_the_spot_and_echoes_it(d):
+@pytest.fixture
+def one_monitor(monkeypatch):
+    """A 1920x1080 desktop, so `place` never asks the real Hyprland."""
+    monkeypatch.setattr(
+        commands.hyprland,
+        "_json",
+        lambda *args: [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]
+        if args[0] == "monitors" else None,
+    )
+
+
+def test_place_adopts_the_spot_and_echoes_it(d, one_monitor):
     reply = call(d, {"cmd": "place", "x": 111, "y": 222})
     assert reply == {"ok": True, "x": 111, "y": 222}
     assert d.roaming.spot == (111, 222)
@@ -257,6 +268,34 @@ def test_place_rejects_non_integers(d):
         "ok": False,
         "error": "place needs integer x and y",
     }
+
+
+def test_place_keeps_the_whole_box_on_a_monitor(d, one_monitor):
+    """`place 99999 99999` used to park Omi off every screen."""
+    assert call(d, {"cmd": "place", "x": 99999, "y": 99999}) == {"ok": True, "x": 1680, "y": 840}
+    assert d.roaming.spot == (1680, 840)
+    assert "move 1680 840" in d.pushes
+    assert call(d, {"cmd": "place", "x": -50, "y": 10}) == {"ok": True, "x": 0, "y": 10}
+
+
+def test_place_uses_the_logical_size_and_the_nearest_monitor(d, monkeypatch):
+    # A 2880x1800 panel at 1.6 is 1800x1125 logical; a portrait 1080p to its
+    # right (transform 1) is 1080 wide and 1920 tall.
+    monkeypatch.setattr(
+        commands.hyprland,
+        "_json",
+        lambda *args: [
+            {"x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 1.6},
+            {"x": 1800, "y": 0, "width": 1920, "height": 1080, "scale": 1.0, "transform": 1},
+        ],
+    )
+    assert call(d, {"cmd": "place", "x": 1500, "y": 1100}) == {"ok": True, "x": 1500, "y": 885}
+    assert call(d, {"cmd": "place", "x": 5000, "y": 5000}) == {"ok": True, "x": 2640, "y": 1680}
+
+
+def test_place_is_unclamped_without_a_compositor(d, monkeypatch):
+    monkeypatch.setattr(commands.hyprland, "_json", lambda *args: None)
+    assert call(d, {"cmd": "place", "x": 5000, "y": 5000}) == {"ok": True, "x": 5000, "y": 5000}
 
 
 def test_size_clamps_to_the_160_320_window(d):

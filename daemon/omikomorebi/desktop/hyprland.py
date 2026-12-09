@@ -50,6 +50,42 @@ def cursor() -> tuple[int, int] | None:
         return None
 
 
+def monitor_boxes() -> list[tuple[int, int, int, int]]:
+    """Every monitor as (x, y, width, height) in logical, global pixels.
+
+    The layout (and the pointer, and window geometry) is logical while
+    `hyprctl monitors` reports the mode in physical pixels, so the size comes
+    from `logical_size` (scale and 90/270 degree transform included). Empty
+    when Hyprland cannot be asked.
+    """
+    boxes = []
+    for entry in _json("monitors", "-j") or []:
+        try:
+            width, height = logical_size(entry)
+            box = (int(entry.get("x", 0)), int(entry.get("y", 0)), width, height)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if box[2] > 0 and box[3] > 0:
+            boxes.append(box)
+    return boxes
+
+
+def clamp_to_monitors(x: int, y: int, box: int) -> tuple[int, int]:
+    """Bring a top-left corner onto the nearest monitor, the whole box inside.
+
+    Unchanged when no monitor is known, so a missing compositor never blocks
+    a move.
+    """
+    best = None
+    for mx, my, mw, mh in monitor_boxes():
+        cx = max(mx, min(mx + max(0, mw - box), x))
+        cy = max(my, min(my + max(0, mh - box), y))
+        distance = (cx - x) ** 2 + (cy - y) ** 2
+        if best is None or distance < best[0]:
+            best = (distance, cx, cy)
+    return (x, y) if best is None else (best[1], best[2])
+
+
 def snapshot() -> dict:
     """The desktop snapshot the placement layer reads: windows, monitors, active."""
     return {

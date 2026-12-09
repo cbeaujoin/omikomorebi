@@ -3,10 +3,13 @@
 
     omikomorebi-ctl ask "what is the time?"
     omikomorebi-ctl say "put the kettle on"
-    omikomorebi-ctl status | cancel | reset | backend
+    omikomorebi-ctl status | cancel | reset | forget | backend
+    omikomorebi-ctl listen [seconds]        (one capture through Omi's ear)
     omikomorebi-ctl set idle        (force a state, for debugging)
     omikomorebi-ctl config [set <key> <value>]   (read or change a setting)
     omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
+    omikomorebi-ctl size <pixels>                (160–320, the character's box)
+    omikomorebi-ctl mute [listen|unlisten|voice|unvoice|all|none|status]
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
     omikomorebi-ctl chat                    (summon Omi into the chat)
     omikomorebi-ctl settings [section]      (look, behavior, agent, …)
@@ -202,7 +205,10 @@ def main(argv: list[str]) -> int:
     if cmd == "mute":
         target = (rest[0] if rest else "status").strip()
         if target == "status":
-            return show(call({"cmd": "status"}))
+            # The status reply leads with the state, which show() would print
+            # instead of the mutes this asks for.
+            reply = call({"cmd": "status"})
+            return show({"ok": True, "muted": reply["muted"]} if reply.get("ok") else reply)
         if target == "listen":
             return show(call({"cmd": "mute", "listen": True}))
         if target == "unlisten":
@@ -227,7 +233,8 @@ def main(argv: list[str]) -> int:
         if provider == "on":
             provider = "piper"
         if provider == "status":
-            return show(call({"cmd": "status"}))
+            reply = call({"cmd": "status"})
+            return show({"ok": True, "tts": reply.get("tts", "off")} if reply.get("ok") else reply)
         if provider == "test":
             return show(call({"cmd": "tts test"}))
         return show(call({"cmd": "tts", "provider": provider}))
@@ -320,6 +327,10 @@ def main(argv: list[str]) -> int:
             )
         return 0
     if cmd == "skills":
+        # `--json` may come anywhere (the help, the docs and the skill put it
+        # first); it is a flag, not the action.
+        json_out = "--json" in rest
+        rest = [a for a in rest if a != "--json"]
         action = (rest[0] if rest else "status").strip()
         if action not in ("status", "heal", "install", "link", "unlink"):
             raise SystemExit(
@@ -332,7 +343,7 @@ def main(argv: list[str]) -> int:
                 raise SystemExit(f"usage: omikomorebi-ctl skills {action} <id>")
             payload["id"] = rest[1]
         reply = call(payload)
-        if "--json" in rest:
+        if json_out:
             print(json.dumps(reply, indent=2))
             return 0 if reply.get("ok") else 1
         return show(reply)

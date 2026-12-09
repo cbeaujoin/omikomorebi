@@ -16,7 +16,7 @@ import threading
 
 from . import config as configmod
 from .agent import agentchat, agents, contract, skills
-from .desktop import agentwin, avatars, clipboard
+from .desktop import agentwin, avatars, clipboard, hyprland
 from .voice import ear, probe, providers, speak, welcome
 
 
@@ -313,6 +313,11 @@ def _place(daemon, message: dict) -> dict:
         x, y = int(message.get("x")), int(message.get("y"))
     except (TypeError, ValueError):
         return {"ok": False, "error": "place needs integer x and y"}
+    # Any caller can send any point (ctl, the agent): keep the whole box on a
+    # monitor, as the overlay's own drag does, so "place 99999 99999" cannot
+    # park Omi off every screen until something re-follows.
+    size = configmod.normalize_size(configmod.config().get("size"))
+    x, y = hyprland.clamp_to_monitors(x, y, size)
     daemon.roaming.on_move(x, y)
     # Echo the spot so an external caller (a script, a future layout
     # command) can put Omi somewhere without a drag. The overlay's own

@@ -10,11 +10,11 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `say "…"` | Shows a bubble without asking the agent. |
 | `status` | State, bubble, voice, size, mutes, position, media, motion. |
 | `config` / `config set <key> <value>` | Reads or changes a top-level setting. |
-| `place <x> <y>` | Puts Omi at a screen point. |
+| `place <x> <y>` | Puts Omi at a screen point (kept on a monitor, the whole box inside). |
 | `toggle` / `show` / `hide` | Shows or hides the overlay. |
 | `chat` | Summons Omi straight into the chat — what a permission notification's **Answer** action runs. |
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
-| `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
+| `mute listen\|unlisten\|voice\|unvoice\|all\|none\|status` | Standing mutes; `status` (the default) prints them. |
 | `size <px>` | Resizes him (160–320, clamped). |
 | `tts off\|piper\|kokoro\|pocket\|status\|test` | Voice provider; `test` speaks the localized welcome line from `voice/welcome.py`. |
 | `voice doctor` | Every engine's health: binary/worker, assets, voices, device. |

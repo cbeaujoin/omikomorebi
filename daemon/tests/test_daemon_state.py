@@ -395,6 +395,18 @@ def test_bubble_seconds_matches_the_overlay_read_pause():
     assert bubble_seconds("x" * 1000) == 15.0
 
 
+def test_a_delivered_move_is_kept_on_a_monitor(d, monkeypatch):
+    # The agent also names a spot ("omi move to ..."): the same clamp as
+    # `place`, so a wild coordinate cannot park him off every screen.
+    monkeypatch.setattr(
+        hyprland,
+        "_json",
+        lambda *args: [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}],
+    )
+    d._deliver({"actions": [{"type": "move", "x": 99999, "y": 99999}]})
+    assert "move 1680 840" in d.pushes
+
+
 def test_a_spoken_reply_keeps_its_bubble_until_the_voice_ends(d, monkeypatch):
     # Speech is asynchronous and the reading clock is short: the line must
     # survive the audio, not fade out mid-sentence.

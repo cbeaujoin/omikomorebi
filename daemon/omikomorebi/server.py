@@ -892,8 +892,12 @@ class Daemon:
             self.show_mood(omi["mood"])
         for action in omi["actions"]:
             if action["type"] == "move":
-                self.roaming.on_move(action["x"], action["y"])
-                self.push(f"move {action['x']} {action['y']}")
+                # The same rule as `place`: the agent names a spot too, and
+                # "move to 99999 99999" must not park Omi off every screen.
+                size = config.normalize_size(settings.get("size"))
+                x, y = hyprland.clamp_to_monitors(action["x"], action["y"], size)
+                self.roaming.on_move(x, y)
+                self.push(f"move {x} {y}")
         self.set_bubble(omi["bubble"])
         # The agent may have put Omi to sleep during the turn ("omi go to
         # sleep"); the sleeping expression keeps that state instead of
