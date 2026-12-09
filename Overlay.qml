@@ -706,16 +706,20 @@ Item {
     anchors { top: true; bottom: true; left: true; right: true }
     margins { top: 0; bottom: 0; left: 0; right: 0 }
 
-    // Input over Omi only. The bubble is display-only, so it never needs the
-    // mask; keeping the mask on the character also keeps the mouth and the
-    // menu reachable when the bubble flips below or beside it. Everywhere else
-    // stays click-through. While the menu is open the mask is the whole
-    // screen, so its dismissal area sees every outside click.
+    // Input over Omi, plus the speech bubble while it shows: a click on the
+    // bubble opens the chat (`pressBubble` below), and `BubbleLayout` always
+    // places it outside Omi's box, so a mask on the character alone sent that
+    // click to the window underneath. The bubble sits beside the box, so
+    // the mouth and the menu stay reachable. Everywhere else stays
+    // click-through. While the menu is open the mask is the whole screen, so
+    // its dismissal area sees every outside click.
     mask: Region {
       x: root.menuOpen ? 0 : omi.x
       y: root.menuOpen ? 0 : omi.y
       width: root.menuOpen ? win.width : omi.width
       height: root.menuOpen ? win.height : omi.height
+
+      Region { item: root.bubbleShown ? bubble : null }
     }
 
     OmiAvatar {
