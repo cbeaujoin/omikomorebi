@@ -1281,9 +1281,12 @@ Item {
   }
 
   // The same conversation as a normal window; created only while popped out,
-  // so no hidden window lingers behind the shell.
+  // so no hidden window lingers behind the shell. It does not step aside for
+  // video like the overlay-layer surfaces: it is an ordinary window under any
+  // fullscreen one, and unloading it destroyed the typed draft, the scroll
+  // and the window's place whenever any player looked like video.
   LazyLoader {
-    active: root.chatOpen && root.chatPopout && root.opened && !client.vanish
+    active: root.chatOpen && root.chatPopout && root.opened
 
     ChatWindow {
       chat: client.chat
