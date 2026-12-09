@@ -20,6 +20,11 @@
   the off/piper/kokoro/pocket buttons all become available.
 - **No agent** — pick one in **Settings → Agent**. With no agent and no
   OpenAI-compatible endpoint, Omi stays a silent pet.
+- **Claude answers slowly** — each turn is a fresh `claude -p`, and it runs
+  your own Claude Code `SessionStart`/`SessionEnd` hooks (`~/.claude/settings.json`
+  and plugins) like any session, waiting for them before it answers. A hook
+  that syncs or reaches the network adds its time to every Omi reply; with no
+  hooks a short turn takes a second or two.
 - **Listening does nothing** — voxtype must be installed and working; the
   settings card's microphone button opens voxtype's own config. If the daemon
   holds the microphone but hears nothing, it logs `the microphone is silent`:

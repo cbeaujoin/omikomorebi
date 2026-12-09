@@ -293,11 +293,11 @@ def test_the_prompt_reaches_an_agent_that_only_takes_a_file(workspace, menu, mon
 def test_bypass_flags_need_an_explicit_opt_out(workspace, menu, monkeypatch):
     config.update({"agent": "claude"})
     seen = _capture_headless(monkeypatch)
-    assert seen == ["claude", "-p"]
+    assert seen == ["claude", "-p", "--no-session-persistence"]
 
     config.update({"agent_ask": False})
     assert _capture_headless(monkeypatch) == [
-        "claude", "-p", "--permission-mode", "auto"
+        "claude", "-p", "--no-session-persistence", "--permission-mode", "auto"
     ]
 
 

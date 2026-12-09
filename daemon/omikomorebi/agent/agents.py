@@ -71,7 +71,10 @@ class Agent:
 CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "pi": ("pi", "-p", "{prompt}"),
     "omp": ("omp", "-p", "{prompt}"),
-    "claude": ("claude", "-p", "{prompt}"),
+    # Omi keeps its own transcript and replays it, so a turn is not a session
+    # to resume: without this each one leaves a ~250 KB transcript in
+    # ~/.claude/projects and an entry in `claude --resume`.
+    "claude": ("claude", "-p", "--no-session-persistence", "{prompt}"),
     "codex": ("codex", "exec", "{prompt}"),
     "grok": ("grok", "-p", "{prompt}"),
     "copilot": ("copilot", "{prompt}"),

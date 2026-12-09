@@ -149,7 +149,7 @@ def test_overlay_without_a_command_only_renames(menu):
     _write_overlay([{"id": "claude", "name": "Claude Pro"}])
     by_id = _roster_by_id()
     assert by_id["claude"].name == "Claude Pro"
-    assert by_id["claude"].headless == ("claude", "-p", "{prompt}")
+    assert by_id["claude"].headless == ("claude", "-p", "--no-session-persistence", "{prompt}")
     assert by_id["claude"].custom is True
 
 
