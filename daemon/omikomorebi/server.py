@@ -200,11 +200,19 @@ class Daemon:
             # The key is Hyprland's, not a config file: a stopped daemon must
             # not leave F8 running ctl commands into a dead socket.
             self.ptt.shutdown()
-            if self.state_path:
-                try:
-                    write(self.state_path, "offline")
-                except OSError:
-                    pass
+            # The bar keeps drawing the user's character while the daemon is
+            # down: mirror "offline" with the configured avatar and ink, not
+            # the state file's bare defaults (Ghostmi in the theme accent).
+            self.state = "offline"
+            self.bubble = ""
+            # No daemon is left to answer it, so a pending permission goes
+            # with the state: the bar must stop pulsing for an answer that
+            # can no longer be given until the next start.
+            self.permission_pending = False
+            try:
+                self._mirror()
+            except OSError:
+                pass
             try:
                 self.socket_path.unlink()
             except FileNotFoundError:

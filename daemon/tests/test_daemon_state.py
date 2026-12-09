@@ -114,6 +114,28 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     assert payload["ink"] == "#9ece6a"
 
 
+def test_stopping_mirrors_offline_with_the_chosen_character(tmp_path):
+    # The bar draws whatever the state file names; a stop must not swap the
+    # user's character and ink for the file's defaults.
+    config.update({"avatar": "ghostmi", "ink": "#ff8800"})
+    state_file = tmp_path / "state.json"
+    daemon = Daemon(sock=tmp_path / "s.sock", state=state_file)
+    daemon.push = lambda line: None
+    daemon.set_bubble("thinking")
+    daemon.set_state("thinking")
+    daemon.set_permission_pending(True)
+    config.update({"avatar": "omi", "ink": "#123456"})
+    daemon.stop()
+    payload = json.loads(state_file.read_text())
+    assert payload["state"] == "offline"
+    assert payload["bubble"] == ""
+    assert payload["avatar"] == "omi"
+    assert payload["ink"] == "#123456"
+    # A permission the dead daemon could still answer front is not left
+    # pulsing on the bar.
+    assert payload["permission"] is False
+
+
 # --------------------------------------------------------------- sleep tuck
 
 
