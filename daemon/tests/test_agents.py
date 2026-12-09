@@ -421,20 +421,27 @@ def test_every_menu_agent_is_drivable_or_reasoned(monkeypatch):
 
     Every row is either in the adapter table or in INTERACTIVE_ONLY with a
     written reason, and nothing in either table is an agent Omarchy no longer
-    ships (the `gemini` alias died with its CLI).
+    ships (the `gemini` alias died with its CLI). An agent Omarchy retired
+    upstream (RETIRED_UPSTREAM) may be present or absent, so the suite passes
+    on the releases before and after the retirement.
     """
     monkeypatch.delenv("OMARCHY_PATH", raising=False)
     menu_ids = {a.id for a in agents.roster() if not a.custom}
     implemented = set(agents.CAPABILITIES) | agents._SERVICE
     reasoned = set(agents.INTERACTIVE_ONLY)
+    retired = set(agents.RETIRED_UPSTREAM)
 
     assert not (implemented & reasoned), (
         "an agent cannot be both drivable and interactive-only: "
         f"{sorted(implemented & reasoned)}"
     )
-    assert not (menu_ids - implemented - reasoned), (
+    assert not (retired & (implemented | reasoned)), (
+        "a retired agent cannot also be drivable or interactive-only: "
+        f"{sorted(retired & (implemented | reasoned))}"
+    )
+    assert not (menu_ids - implemented - reasoned - retired), (
         "new Omarchy agent(s) missing from agents.py: "
-        f"{sorted(menu_ids - implemented - reasoned)}"
+        f"{sorted(menu_ids - implemented - reasoned - retired)}"
     )
     assert not ((implemented | reasoned) - menu_ids), (
         "agents.py lists agents Omarchy no longer ships: "

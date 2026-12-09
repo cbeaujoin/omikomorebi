@@ -116,7 +116,14 @@ INTERACTIVE_ONLY: dict[str, str] = {
     "qwen": "interactive TUI seeded by --prompt-interactive",
 }
 # Omarchy's own migration moved commandcode and kiro-cli out of the platform
-# ("no longer Omarchy's agents"), so they are not listed here any more.
+# ("no longer Omarchy's agents"), so they are not listed here any more. A
+# machine still on an Omarchy release from before that migration (4.5.x) shows
+# them in the menu; they stay grey there, like any agent without an adapter.
+# They are named here so the live-menu test accepts them present or absent.
+RETIRED_UPSTREAM: dict[str, str] = {
+    "commandcode": "retired by Omarchy 4.6; 4.5 runs commandcode -- PROMPT",
+    "kiro-cli": "retired by Omarchy 4.6; 4.5 runs kiro-cli chat -- PROMPT",
+}
 
 
 # ------------------------------------------------------------------ the menu
