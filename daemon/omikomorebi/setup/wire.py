@@ -124,9 +124,15 @@ def ensure_ctl_link() -> str | None:
         target = Path(os.readlink(link))
         if target == CTL:
             return None
-        # A link we made earlier can dangle after the plugin moved. Only
-        # relink when the dead target is ours; someone else's link is theirs.
-        if not target.exists() and str(target).startswith(str(PLUGIN)):
+        # A link we made earlier dangles once the plugin moves: a reinstall
+        # at another path, or a switch between a dev checkout and the
+        # marketplace folder. A dead link to some plugin's
+        # `bin/omikomorebi-ctl` is one of ours, wherever that plugin was, and
+        # so is a dead link into this plugin folder (is_relative_to, not a
+        # string prefix: `…/omikomorebi-old` is not `…/omikomorebi`). A live
+        # link, or a dead one to anything else, is the user's.
+        ours = target.parts[-2:] == CTL.parts[-2:] or target.is_relative_to(PLUGIN)
+        if not target.exists() and ours:
             link.unlink()
             link.symlink_to(CTL)
             return None

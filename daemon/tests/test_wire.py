@@ -136,6 +136,28 @@ def test_ctl_link_repairs_its_own_dangling_link(sandbox_bin):
     assert link.resolve() == wire.CTL.resolve()
 
 
+def test_ctl_link_repairs_a_link_left_by_an_old_plugin_folder(sandbox_bin, sandbox):
+    # Reinstalled elsewhere (or moved between a dev checkout and the
+    # marketplace path): the old folder is gone, the link still names it.
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(sandbox / "old-plugin" / "bin" / "omikomorebi-ctl")
+    assert wire.ensure_ctl_link() is None
+    assert link.resolve() == wire.CTL.resolve()
+
+
+def test_ctl_link_leaves_a_dead_foreign_link_alone(sandbox_bin, sandbox):
+    # Dead, but not a plugin CLI (and a sibling folder whose name merely
+    # starts with the plugin path is not the plugin).
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    foreign = Path(str(wire.PLUGIN) + "-old") / "my-ctl"
+    link.symlink_to(foreign)
+    problem = wire.ensure_ctl_link()
+    assert problem is not None and "leaving it alone" in problem
+    assert Path(os.readlink(link)) == foreign
+
+
 def test_a_dead_unit_symlink_is_cleaned(systemctl):
     unit = wire.user_unit()
     unit.parent.mkdir(parents=True, exist_ok=True)
