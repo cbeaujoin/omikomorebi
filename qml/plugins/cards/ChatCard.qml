@@ -154,6 +154,8 @@ Item {
     if (root.sending) return
     root.sending = true
     root.sendMark = root.messages.length
+    // Your own question always brings the end back.
+    root.followEnd = true
     sendGuard.restart()
     root.send(text)
   }
@@ -182,6 +184,37 @@ Item {
     if (root.messages.length > 0) list.positionViewAtEnd()
   }
 
+  // Follow the newest message only while the reader is at the end. The model
+  // is a fresh array on every poll (a reset), and the delegates size
+  // themselves after they are laid out (Markdown wraps once the width is
+  // known), so one positionViewAtEnd() landed short of the end: the chat
+  // opened with the last reply cut. Scrolling up to read back was undone by
+  // the next poll. Now the view re-pins while it follows, and a reader who
+  // scrolled up keeps the message they were on.
+  property bool followEnd: true
+  property int readIndex: -1
+
+  function noteReadPosition() {
+    root.followEnd = list.atYEnd
+      || list.contentY + list.height >= list.originY + list.contentHeight - 24
+    if (root.followEnd) {
+      root.readIndex = -1
+      return
+    }
+    // The message at the top of the view (the spacing between rows is not
+    // a row, so look a few pixels lower too).
+    let index = list.indexAt(12, list.contentY + 1)
+    if (index < 0) index = list.indexAt(12, list.contentY + 8)
+    root.readIndex = index
+  }
+
+  function keepPlace() {
+    if (root.followEnd) root.scrollToEnd()
+    else if (root.readIndex >= 0)
+      list.positionViewAtIndex(Math.min(root.readIndex, list.count - 1),
+                               ListView.Beginning)
+  }
+
   onChatChanged: {
     // The turn is over the moment its answer is on screen. OpenCode keeps
     // `busy` true for a few seconds after the reply lands, so waiting for that
@@ -192,10 +225,16 @@ Item {
         && String(last.text || "").trim() !== ""
       if (replied || !root.busy) root.sending = false
     }
-    Qt.callLater(root.scrollToEnd)
+    Qt.callLater(root.keepPlace)
   }
-  onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
-  onMessagesChanged: Qt.callLater(root.scrollToEnd)
+  onActiveChanged: {
+    if (!active) return
+    // Opening the chat shows the newest message, wherever it was left.
+    root.followEnd = true
+    Qt.callLater(root.scrollToEnd)
+    Qt.callLater(function () { input.forceActiveFocus() })
+  }
+  onMessagesChanged: Qt.callLater(root.keepPlace)
 
   // The shared glyph control, themed for this panel once. `IconAction.qml`
   // carries the drawing; every usage here just names a glyph.
@@ -451,12 +490,18 @@ Item {
       spacing: 6
       boundsBehavior: Flickable.StopAtBounds
       model: root.messages
+      // A drag, a flick or the wheel decides whether we follow the end; the
+      // content settling (or the window resizing) re-pins while we do.
+      onMovementEnded: root.noteReadPosition()
+      onContentHeightChanged: if (root.followEnd && !list.moving) Qt.callLater(root.scrollToEnd)
+      onHeightChanged: if (root.followEnd && !list.moving) Qt.callLater(root.scrollToEnd)
       // The transcript is the one part of the panel that can be long: a thin
       // bar says how much is below without a border around it.
       ScrollBar.vertical: ScrollBar {
         id: chatScroll
         policy: ScrollBar.AsNeeded
         width: 6
+        onPressedChanged: if (!pressed) root.noteReadPosition()
         anchors.right: parent.right
         contentItem: Rectangle {
           implicitWidth: 4
