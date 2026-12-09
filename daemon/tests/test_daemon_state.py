@@ -474,7 +474,6 @@ def test_the_notice_fires_once_and_waits_for_the_chat_to_close(d, monkeypatch):
 
 def test_permission_step_follows_a_live_turn(d, monkeypatch):
     monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
-    monkeypatch.setattr(agentchat, "watching", lambda: True)
     monkeypatch.setattr(
         agentchat, "watch",
         lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},
@@ -490,38 +489,39 @@ def test_permission_step_follows_a_live_turn(d, monkeypatch):
     assert d.permission_pending is False
 
 
-def test_permission_step_clears_when_the_watch_stops(d, monkeypatch):
-    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
-    d.permission_pending = True
-    monkeypatch.setattr(agentchat, "watching", lambda: False)
-    loops.permission_step(d)
-    assert d.permission_pending is False
-
-
 def test_permission_step_clears_when_the_service_goes_away(d, monkeypatch):
     monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
     d.permission_pending = True
-    monkeypatch.setattr(agentchat, "watching", lambda: True)
     monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
     loops.permission_step(d)
     assert d.permission_pending is False
 
 
-def test_permission_step_disarms_an_idle_session(d, monkeypatch):
-    monkeypatch.setattr(agentchat, "watching", lambda: True)
+def test_a_request_arriving_after_an_idle_spell_is_seen(d, monkeypatch):
+    """The watcher never disarms: a request between two polls must not vanish.
+
+    Answering one request and asking for another leaves the session idle for
+    a moment; an armed-only watcher would have disarmed there and missed the
+    next request entirely.
+    """
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
     monkeypatch.setattr(
         agentchat, "watch",
         lambda: {"ok": True, "busy": False, "permissions": []},
     )
-    disarmed = []
-    monkeypatch.setattr(agentchat, "disarm_watch", lambda: disarmed.append(True))
     loops.permission_step(d)
-    assert disarmed == [True]
+    assert d.permission_pending is False
+
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p2"}]},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is True
 
 
 def test_a_pending_request_is_re_sent_while_it_holds(d, monkeypatch):
     """A reconnected overlay catches up without the hello replay growing."""
-    monkeypatch.setattr(agentchat, "watching", lambda: True)
     monkeypatch.setattr(
         agentchat, "watch",
         lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},

@@ -25,7 +25,6 @@ def fake_omarchy(monkeypatch):
     agentchat._PROCS.clear()
     agentchat._CANCEL.clear()
     agentchat._CACHE.update({"session": None, "messages": []})
-    agentchat.disarm_watch()
 
 
 @pytest.fixture(autouse=True)
@@ -776,13 +775,14 @@ def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
     assert agentchat.watch() == {"ok": False}
 
 
-def test_watch_arms_and_disarms():
-    agentchat.disarm_watch()
-    assert agentchat.watching() is False
-    agentchat.arm_watch()
-    assert agentchat.watching() is True
-    agentchat.disarm_watch()
-    assert agentchat.watching() is False
+def test_watch_needs_no_arming(monkeypatch):
+    """The watcher probes unconditionally: a request between polls is still seen."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {"time": {}})
+    )
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
 
 
 def test_a_resolved_request_is_not_an_error(monkeypatch, workspace):

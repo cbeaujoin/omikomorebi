@@ -308,10 +308,6 @@ def permission_step(daemon) -> None:
     the user answered, a session that died, or a service that went away all
     clear the cue: a stale "needs you" is worse than no cue at all.
     """
-    if not agentchat.watching():
-        if daemon.permission_pending:
-            daemon.set_permission_pending(False)
-        return
     info = agentchat.watch()
     if not info.get("ok"):
         if daemon.permission_pending:
@@ -324,8 +320,6 @@ def permission_step(daemon) -> None:
         # catches up without the hello replay growing (the same rule as the
         # `pointer` verb). The push is idempotent on the client.
         daemon.push("permission 1")
-    if not info.get("busy") and not pending:
-        agentchat.disarm_watch()
 
 
 def permission_notify(daemon) -> None:
