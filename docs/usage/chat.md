@@ -98,10 +98,13 @@ the setting below.
 
 A pending request is never only in the panel. Omi's bubble stays on **Can I
 run that?** until it is answered (it does not fade, and Omi does not fall
-asleep while it waits), the bar shows **needs you** with a pulsing dot, and a
-sticky desktop notification offers **Answer**, which summons the chat. The
-notification is skipped when the chat already has your attention. Answering
-or denying clears all three and restarts the sleep countdown.
+asleep while it waits), he wears the kit's warning face instead of his idle
+one, the bar shows **needs you** with a pulsing dot, and a sticky desktop
+notification offers **Answer**, which summons the chat. The notification is
+skipped when the chat already has your attention. Answering or denying clears
+all three and restarts the sleep countdown. A request OpenCode has already
+resolved — answered in the TUI, answered twice, or expired — reads as an
+answer, not an error: the row leaves the panel at once.
 
 OpenCode's default is to act, so no requests appear until you ask for them.
 **Settings → Agent → Acting → ask before acting** writes the companion

@@ -408,7 +408,9 @@ Editing the checkout does **not** change the running shell until
 - `tools/voice/bench/README.md` — the development-only latency/RSS/counter
   probe; `daemon/omikomorebi/voice/probe.py` is the tiny loader, not the feature.
 - `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
-- `qml/plugins/avatar/Animations.js` — the per-character state→mode map and holds.
+- `qml/plugins/avatar/Animations.js` — the per-character state→mode map and
+  holds; `OmiAvatar.attention` overlays the kit's warning face while a
+  permission waits, so the cue is on the character too.
 - `qml/plugins/avatar/Paint.js` — the kit→pixel mapping the canvas and the checks
   share; `qml/plugins/avatar/Face.js` — the diamond mouth's state table;
   `qml/plugins/avatar/Gaze.js` — the pointer→gaze vector.

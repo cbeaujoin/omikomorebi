@@ -136,9 +136,11 @@ class Activity:
             # a mood that came due while the eyes were closed.
             self.idle.disarm()
             self.sleeping.step(daemon, settings, now)
-        elif daemon.panel_open:
+        elif daemon.panel_open or daemon.permission_pending:
             # Settings is a face, not a state: while it is up, the character
-            # neither roams (the motion layer) nor changes his idle face.
+            # neither roams (the motion layer) nor changes his idle face. A
+            # pending permission is the same: the warning face holds until it
+            # is answered, and the rotation resumes after it.
             self.idle.disarm()
         else:
             self.idle.step(daemon, settings, now)

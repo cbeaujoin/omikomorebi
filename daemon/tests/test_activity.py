@@ -9,6 +9,7 @@ class FakeDaemon:
         self.mood = ""
         self.panel_open = False
         self.pushes = []
+        self.permission_pending = False
 
     def show_mood(self, name):
         self.mood = name
@@ -143,3 +144,13 @@ def test_activity_dispatches_to_the_idle_rotation():
     act.step(d, SETTINGS, 0.0)
     act.step(d, SETTINGS, 1.0)
     assert len(d.pushes) == 1
+
+
+def test_a_pending_permission_holds_the_face():
+    """Waiting on the user is not idling: no mood rotates under the cue."""
+    d = FakeDaemon()
+    d.permission_pending = True
+    act = activity.Activity()
+    act.step(d, SETTINGS, 100.0)
+    act.step(d, SETTINGS, 10_000.0)
+    assert d.pushes == []

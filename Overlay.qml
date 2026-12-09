@@ -702,6 +702,7 @@ Item {
       status: client.omiState
       mood: client.mood
       muted: client.mutedListen
+      attention: root.permissionPending
       media: client.media
       musicMode: client.musicMode
       motionStyle: root.fullMotion ? client.motion : ""

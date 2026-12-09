@@ -298,8 +298,8 @@ tool steps are visible, and closing the window brings back the bare character.
 The composer's mic dictates; in *always listen* you can just talk. An empty
 conversation offers four starters — make a theme, a plugin, an app, a game —
 each naming the Omarchy skill that does it. When the agent asks before acting,
-Omi keeps asking anywhere you can see: the bubble stays up, the bar pulses, and
-a sticky notification offers **Answer**.
+Omi keeps asking anywhere you can see: he wears his warning face, the bubble
+stays up, the bar pulses, and a sticky notification offers **Answer**.
 
 [Chat, skills, and agents →](docs/usage/chat.md)
 
