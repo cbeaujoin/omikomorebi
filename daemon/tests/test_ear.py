@@ -458,3 +458,33 @@ def test_voxtype_config_appends_the_active_engine_section(tmp_path, monkeypatch)
         os.unlink(override)
     assert lines[-2:] == ["[cohere]", 'language = "de"']
     assert 'language = "en"' in lines
+
+
+def test_transcribe_drops_voxtype_vad_report_lines(monkeypatch, tmp_path):
+    # voxtype's default config has VAD on: its backend and verdict lines come
+    # before the text on stdout and are not what the user said.
+    wav = tmp_path / "v.wav"
+    wav.write_bytes(b"x")
+    run = FakeRun(
+        "VAD backend: Energy\n"
+        "VAD: 2.66s speech (63.9% of audio)\n"
+        "\n"
+        "what time is it\n"
+    )
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    assert ear.transcribe(str(wav)) == "what time is it"
+
+
+def test_transcribe_treats_no_speech_as_empty(monkeypatch, tmp_path):
+    # A silent clip must not become a turn ("No speech detected" sent to the
+    # agent costs a full reply to say it heard nothing).
+    wav = tmp_path / "s.wav"
+    wav.write_bytes(b"x")
+    run = FakeRun(
+        "VAD backend: Energy\n"
+        "VAD: 0.00s speech (0.0% of audio) - No speech detected, skipping transcription.\n"
+    )
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    assert ear.transcribe(str(wav)) == ""
+    run.stdout = "No speech detected, skipping transcription.\n"
+    assert ear.transcribe(str(wav)) == ""

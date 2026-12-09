@@ -29,7 +29,13 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PREFIX = (
     "Loading audio file:", "Audio format:", "Processing", "Zero samples",
     "Error:", "WARNING", "INFO", "DEBUG", "using local whisper",
+    # voxtype's VAD is on by default and reports on stdout before the text.
+    "VAD backend:", "VAD:", "Using Whisper VAD", "Whisper VAD unavailable",
+    "Unknown VAD backend",
 )
+# voxtype's VAD verdict on a silent clip: nothing was transcribed, so the
+# whole capture is empty rather than a sentence for the agent.
+NO_SPEECH = "No speech detected"
 
 # Whisper-family silence hallucinations; ignored rather than shown as speech.
 NOISE = {"", "you", "thank you", "thanks", "thank you.", "subtitles by", "."}
@@ -391,6 +397,8 @@ def transcribe(path: str, language: str = "") -> str:
             lines = []
             for raw in (result.stdout or "").splitlines():
                 line = ANSI.sub("", raw).strip()
+                if NO_SPEECH in line:
+                    return ""
                 if not line or line.startswith(LOG_PREFIX) or re.match(r"^\d{4}-", line):
                     continue
                 lines.append(line)
