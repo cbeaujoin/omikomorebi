@@ -654,3 +654,93 @@ def test_the_bubble_is_the_envelope_not_its_detail(d, monkeypatch):
     d.set_state("thinking")
     loops.permission_step(d)
     assert d.bubble == "short."
+# ------------------------------------------------------------- loops survive
+
+
+def _run_loop(loop, d, monkeypatch, until, timeout=2.0):
+    """Run one background loop on a thread until `until()` holds, then stop it."""
+    monkeypatch.setattr(loops, "RETRY_SECONDS", 0.01)
+    thread = threading.Thread(target=loop, args=(d,), daemon=True)
+    thread.start()
+    deadline = time.time() + timeout
+    while time.time() < deadline and not until():
+        time.sleep(0.01)
+    d.stop_event.set()
+    thread.join(2.0)
+    return until()
+
+
+def test_the_gaze_loop_survives_an_error(d, monkeypatch, capsys):
+    """One transient failure used to end eye tracking for the session."""
+    calls = []
+
+    def cursor():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("torn hyprctl reply")
+        return (10, 20)
+
+    monkeypatch.setattr(hyprland, "cursor", cursor)
+    assert _run_loop(loops.gaze_loop, d, monkeypatch, lambda: "pointer 10 20" in d.pushes)
+    out = capsys.readouterr().out
+    assert out.count("gaze failed (torn hyprctl reply); retrying") == 1
+    assert "gaze recovered" in out
+
+
+def test_the_desktop_loop_survives_a_roaming_error(d, monkeypatch):
+    """`roaming.decide` ran outside the try: an exception there killed roaming."""
+    calls = []
+
+    def decide(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyError("monitors")
+        return None
+
+    monkeypatch.setattr(d.roaming, "decide", decide)
+    assert _run_loop(loops.desktop_loop, d, monkeypatch, lambda: len(calls) >= 2)
+
+
+def test_the_activity_loop_survives_an_error(d, monkeypatch):
+    """The sleep timer lives in this loop; it must outlive one bad tick."""
+    calls = []
+
+    def rest_step(now):
+        calls.append(now)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(d, "rest_step", rest_step)
+    monkeypatch.setattr(d.stop_event, "wait", lambda seconds=None: time.sleep(0.01))
+    assert _run_loop(loops.activity_loop, d, monkeypatch, lambda: len(calls) >= 2)
+
+
+def test_panels_can_change_while_the_loops_read_them(d):
+    """Client threads open and close panels while the loops ask about them."""
+    stop = threading.Event()
+    errors = []
+
+    def churn(name):
+        while not stop.is_set():
+            d.set_panel(name, True)
+            d.set_panel(name, False)
+            d.clear_panels()
+
+    def read():
+        try:
+            while not stop.is_set():
+                d.panel_open
+                d.has_panel("settings")
+                d.ear_panel_open()
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=churn, args=(n,)) for n in ("settings", "menu", "chat")]
+    threads += [threading.Thread(target=read) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    time.sleep(0.5)
+    stop.set()
+    for thread in threads:
+        thread.join()
+    assert errors == []

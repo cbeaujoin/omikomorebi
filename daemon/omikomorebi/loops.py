@@ -17,6 +17,35 @@ from .agent import agentchat
 from .desktop import hyprland, media, placement
 from .voice import ear
 
+# How long a loop waits after an error before its next try. A transient
+# failure (a torn hyprctl reply, a race with a client thread) must not stop a
+# loop for the rest of the session: the sleep timer lives in the activity
+# loop, and the eyes, the roaming and the wake ear in the others.
+RETRY_SECONDS = 2.0
+
+
+class _Trouble:
+    """One loop's error log: a line when the error changes, one when it clears.
+
+    A loop retries forever, so printing every failure would flood the journal
+    with the same line every few seconds.
+    """
+
+    def __init__(self, loop: str) -> None:
+        self.loop = loop
+        self.last = ""
+
+    def failed(self, error: Exception) -> None:
+        message = f"{type(error).__name__}: {error}"
+        if message != self.last:
+            print(f"omikomorebi: {self.loop} failed ({error}); retrying", flush=True)
+            self.last = message
+
+    def ok(self) -> None:
+        if self.last:
+            print(f"omikomorebi: {self.loop} recovered", flush=True)
+            self.last = ""
+
 
 # ------------------------------------------------------------------- activity
 
@@ -27,13 +56,16 @@ def activity_loop(daemon) -> None:
     Its own clock, unconditional: the mood rotation is not tied to Hyprland
     or to the desktop's 2 s cadence.
     """
+    trouble = _Trouble("activity")
     while not daemon.stop_event.is_set():
         try:
             daemon.activity.step(daemon, config.config(), time.time())
             daemon.rest_step(time.time())
         except Exception as error:  # noqa: BLE001 - the activity is optional
-            print(f"omikomorebi: activity stopped ({error})", flush=True)
-            return
+            trouble.failed(error)
+            daemon.stop_event.wait(RETRY_SECONDS)
+            continue
+        trouble.ok()
         daemon.stop_event.wait(1.0)
 
 
@@ -51,6 +83,7 @@ def gaze_loop(daemon) -> None:
     """
     last: tuple[int, int] | None = None
     sent_at = 0.0
+    trouble = _Trouble("gaze")
     while not daemon.stop_event.is_set():
         try:
             settings = config.config()
@@ -67,8 +100,10 @@ def gaze_loop(daemon) -> None:
                     last = point
                     sent_at = now
         except Exception as error:  # noqa: BLE001 - the gaze is optional
-            print(f"omikomorebi: gaze stopped ({error})", flush=True)
-            return
+            trouble.failed(error)
+            daemon.stop_event.wait(RETRY_SECONDS)
+            continue
+        trouble.ok()
         daemon.stop_event.wait(0.25)
 
 
@@ -83,18 +118,23 @@ def desktop_loop(daemon) -> None:
     the loop does the daemon-side effects (the push and the log line). The
     pointer is read only for the one placement that steers with it.
     """
+    trouble = _Trouble("desktop loop")
     while not daemon.stop_event.is_set():
+        # The whole tick is guarded, the roaming decision included: it used to
+        # run outside the try, so one exception there ended roaming for good.
         try:
             snap = hyprland.snapshot()
+            settings = config.config()
+            entry = placement.get(str(settings.get("position_mode") or "smart_follow"))
+            cursor = hyprland.cursor() if entry.follows_cursor else None
+            move = daemon.roaming.decide(
+                snap, settings, time.time(), daemon.movement_allowed(), cursor
+            )
         except Exception as error:  # noqa: BLE001 - the desktop is optional
-            print(f"omikomorebi: desktop loop stopped ({error})", flush=True)
-            return
-        settings = config.config()
-        entry = placement.get(str(settings.get("position_mode") or "smart_follow"))
-        cursor = hyprland.cursor() if entry.follows_cursor else None
-        move = daemon.roaming.decide(
-            snap, settings, time.time(), daemon.movement_allowed(), cursor
-        )
+            trouble.failed(error)
+            daemon.stop_event.wait(RETRY_SECONDS)
+            continue
+        trouble.ok()
         if move is not None:
             daemon.push(f"move {move.spot[0]} {move.spot[1]}")
             print(
@@ -229,12 +269,15 @@ def wake_loop(daemon) -> None:
     in `voice/wake.py`; this clock only asks it, so a crash is retried off the
     socket path and a mute releases the microphone within half a second.
     """
+    trouble = _Trouble("wake loop")
     while not daemon.stop_event.is_set():
         try:
             daemon.wake.tick()
         except Exception as error:  # noqa: BLE001 - the ear is optional
-            print(f"omikomorebi: wake loop stopped ({error})", flush=True)
-            return
+            trouble.failed(error)
+            daemon.stop_event.wait(RETRY_SECONDS)
+            continue
+        trouble.ok()
         daemon.stop_event.wait(0.5)
 
 

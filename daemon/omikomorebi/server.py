@@ -112,6 +112,9 @@ class Daemon:
         # Scoping by connection means hiding the overlay cannot leave the
         # pause behind just because the bar is still connected.
         self.panels: dict[int, set[str]] = {}
+        # Client threads write `panels` while the loop threads read it; an
+        # unlocked read raised "dictionary changed size during iteration".
+        self._panels_lock = threading.Lock()
         self.media = "none"
         self.vanish = False
         self._always_busy = False
@@ -438,10 +441,15 @@ class Daemon:
     @property
     def panel_open(self) -> bool:
         """Whether an overlay panel is up (the settings card pauses Omi)."""
-        return any(self.panels.values())
+        return any(self._panel_sets())
+
+    def _panel_sets(self) -> list[frozenset[str]]:
+        """A consistent copy of every connection's open panels."""
+        with self._panels_lock:
+            return [frozenset(names) for names in self.panels.values()]
 
     def has_panel(self, name: str) -> bool:
-        return any(name in names for names in self.panels.values())
+        return any(name in names for names in self._panel_sets())
 
     # Panels that close the ears. The chat is deliberately not here: it is
     # the conversation surface, and a hands-free mode must keep working while
@@ -453,7 +461,7 @@ class Daemon:
         """Whether an open panel should keep the ears shut."""
         return any(
             self.EAR_BLOCKING_PANELS.intersection(names)
-            for names in self.panels.values()
+            for names in self._panel_sets()
         )
 
     # ------------------------------------------------------------------ wake
@@ -596,13 +604,14 @@ class Daemon:
         restarts the dwell."""
         was_open = self.panel_open
         owner = threading.get_ident()
-        names = self.panels.setdefault(owner, set())
-        if open:
-            names.add(name)
-        else:
-            names.discard(name)
-            if not names:
-                self.panels.pop(owner, None)
+        with self._panels_lock:
+            names = self.panels.setdefault(owner, set())
+            if open:
+                names.add(name)
+            else:
+                names.discard(name)
+                if not names:
+                    self.panels.pop(owner, None)
         if not self.panel_open:
             self.roaming.defer()
         if self.panel_open != was_open:
@@ -611,7 +620,9 @@ class Daemon:
 
     def clear_panels(self) -> None:
         """Forget the panels this connection opened (called on disconnect)."""
-        if self.panels.pop(threading.get_ident(), None) is None:
+        with self._panels_lock:
+            dropped = self.panels.pop(threading.get_ident(), None)
+        if dropped is None:
             return
         if not self.panel_open:
             self.roaming.defer()
