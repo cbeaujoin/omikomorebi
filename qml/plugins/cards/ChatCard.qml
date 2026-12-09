@@ -404,6 +404,17 @@ Item {
                   String(permissionCard.modelData.id), "reject")
               }
             }
+
+            // "always" is not a switch on the ask-before-acting setting: the
+            // agent stores the rule in its own workspace, so it lasts for this
+            // conversation's folder and nowhere else.
+            Text {
+              width: parent.width
+              text: "always saves this rule for this workspace"
+              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
+              font.pixelSize: 9
+              wrapMode: Text.WordWrap
+            }
           }
         }
       }

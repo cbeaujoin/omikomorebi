@@ -48,6 +48,9 @@ Item {
   // makes Omi step aside, and the motion style picks the physics preset.
   property string media: "none"
   property bool vanish: false
+  // OpenCode is parked on a permission request: the bubble stays up and the
+  // bar pulses until it is answered.
+  property bool permissionPending: false
   property string motion: "calm"
   property bool motionOn: true
   property bool alwaysListening: false
@@ -214,6 +217,10 @@ Item {
       return
     }
     if (line.indexOf("state ") === 0) { root.omiState = line.substring(6).trim(); return }
+    if (line.indexOf("permission ") === 0) {
+      root.permissionPending = line.substring(11).trim() === "1"
+      return
+    }
     if (line.indexOf("mood ") === 0) { root.mood = line.substring(5).trim(); return }
     if (line.indexOf("bubble:") === 0) {
       root.bubble = line.substring(7)
@@ -397,6 +404,9 @@ Item {
           root.registered = false
           root.announced = false
           if (root.wanted) root.omiState = "offline"
+          // A request cannot outlive the connection that asked for it: the
+          // bubble and the bar clear rather than wait on a dead daemon.
+          root.permissionPending = false
         }
       }
     }

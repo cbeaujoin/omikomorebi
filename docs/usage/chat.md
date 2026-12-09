@@ -92,7 +92,16 @@ When OpenCode asks before running a command or editing a file, the request
 appears above the transcript with **allow once**, **always** and **deny**. It
 is OpenCode's own permission request, not a re-implementation: the panel and
 the TUI can answer the same request. A request that cannot be read does not
-hide the transcript.
+hide the transcript. **always** is the agent's own rule, stored in its
+workspace: it lasts for this conversation's folder, and it is not a switch on
+the setting below.
+
+A pending request is never only in the panel. Omi's bubble stays on **Can I
+run that?** until it is answered (it does not fade, and Omi does not fall
+asleep while it waits), the bar shows **needs you** with a pulsing dot, and a
+sticky desktop notification offers **Answer**, which summons the chat. The
+notification is skipped when the chat already has your attention. Answering
+or denying clears all three and restarts the sleep countdown.
 
 OpenCode's default is to act, so no requests appear until you ask for them.
 **Settings → Agent → Acting → ask before acting** writes the companion

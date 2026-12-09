@@ -309,16 +309,29 @@ Item {
   property bool thinking: false
   property string bubbleText: ""
 
+  // A pending permission takes over the bubble: it says what the agent is
+  // waiting for, and it does not fade. Answering it hands the surface back to
+  // the ordinary reply, which fades on its own clock.
+  readonly property bool permissionPending:
+    client ? Boolean(client.permissionPending) : false
+  readonly property string bubbleLine:
+    root.permissionPending ? "Can I run that?" : root.bubbleText
+
   // The bubble fades after a reading pause scaled to the reply's length. It
   // stays while Omi is speaking, then fades once the audio is done. A new
   // line (even the same text) resets the clock and fades back in.
   property real bubbleOpacity: 0
   readonly property int bubbleReadMs:
-    Math.min(15000, 2200 + root.bubbleText.length * 55)
+    Math.min(15000, 2200 + root.bubbleLine.length * 55)
   readonly property bool bubbleShown:
-    root.bubbleOpacity > 0.01 && root.bubbleText !== ""
+    root.bubbleOpacity > 0.01 && root.bubbleLine !== ""
 
   function showBubble() {
+    if (root.permissionPending) {
+      bubbleTimer.stop()
+      root.bubbleOpacity = 1
+      return
+    }
     bubbleTimer.stop()
     if (root.bubbleText === "") {
       root.bubbleOpacity = 0
@@ -329,10 +342,20 @@ Item {
     bubbleTimer.restart()
   }
 
+  onPermissionPendingChanged: {
+    if (root.permissionPending) {
+      bubbleTimer.stop()
+      root.bubbleOpacity = 1
+    } else {
+      root.showBubble()
+    }
+  }
+
   Timer {
     id: bubbleTimer
     interval: root.bubbleReadMs
     onTriggered: {
+      if (root.permissionPending) return
       if (client.omiState === "speaking") {
         bubbleTimer.interval = 1200
         bubbleTimer.restart()
@@ -877,7 +900,7 @@ Item {
     // Omi's item position (the surface no longer moves with it).
     Rectangle {
       id: bubble
-      visible: root.bubbleText !== ""
+      visible: root.bubbleLine !== ""
       opacity: root.bubbleOpacity
       width: Math.min(root.omiSize - 16, Math.max(64, bubbleText.implicitWidth + 28))
       height: bubbleText.implicitHeight + 20
@@ -900,7 +923,7 @@ Item {
         id: bubbleText
         anchors.centerIn: parent
         width: Math.min(parent.width - 28, implicitWidth)
-        text: root.bubbleText
+        text: root.bubbleLine
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Commons.Color.foreground

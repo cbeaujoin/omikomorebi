@@ -8,6 +8,7 @@
     omikomorebi-ctl config [set <key> <value>]   (read or change a setting)
     omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
+    omikomorebi-ctl chat                    (summon Omi into the chat)
     omikomorebi-ctl settings [section]      (look, behavior, agent, …)
     omikomorebi-ctl skills [--json]         (the ~/.agents/skills links)
     omikomorebi-ctl tts [off|piper|kokoro|pocket|status|test]  (voice provider)
@@ -155,6 +156,14 @@ def main(argv: list[str]) -> int:
             payload["section"] = section
         subprocess.run(
             ["omarchy-shell", "shell", "summon", PLUGIN_ID, json.dumps(payload)],
+            check=False,
+        )
+        return 0
+    if cmd == "chat":
+        # What the permission notification's Answer action runs: summon Omi
+        # straight into the conversation waiting on the request.
+        subprocess.run(
+            ["omarchy-shell", "shell", "summon", PLUGIN_ID, json.dumps({"chat": True})],
             check=False,
         )
         return 0
