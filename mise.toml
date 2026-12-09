@@ -60,7 +60,7 @@ depends = ["daemon:test", "voice:test"]
 
 [tasks.check]
 description = "Everything: tests, marketplace/QML checks, settings/size/bubble checks and every generated bundle"
-depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "qml:keyboard:check", "vendor:check"]
+depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "qml:keyboard:check", "qml:panel:check", "vendor:check"]
 run = "echo all green"
 
 [tasks.install]
@@ -157,6 +157,10 @@ run = "node tools/qml/chat.js"
 [tasks."qml:keyboard:check"]
 description = "Check the shared controls' keyboard and screen-reader contract (Qt Quick Test, offscreen)"
 run = "QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tools/qml/keyboard"
+
+[tasks."qml:panel:check"]
+description = "Check the chat/settings card placement: beside Omi, never under a bar"
+run = "node tools/qml/panel.js"
 
 [tasks."qml:settings:check"]
 description = "Check the settings search index: anchors, sections, and the searches that must land"

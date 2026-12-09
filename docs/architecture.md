@@ -120,7 +120,8 @@ The invariants that keep the layers decoupled:
   ctl replies come back as JSON on the same connection. `avatar` is one of them.
 - `qml/plugins/CardShell.qml` — the shared panel window and keyboard shell.
 - `qml/plugins/PanelLayout.js` — where the chat and settings sit; they stack at
-  the screen edge.
+  the screen edge and stay out of the bars' reserved zones (Hyprland's
+  `reserved`, read in `Overlay.qml`).
 - `qml/plugins/BubbleLayout.js` — the speech bubble's top/bottom/right/left
   choice; `qml/plugins/Size.js` — the one 160–320 character range.
 - `qml/plugins/avatar/OmiAvatar.qml` — the Canvas: the active kit's modes, mood,

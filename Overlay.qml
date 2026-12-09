@@ -29,6 +29,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons as Commons
 import "vendor/avatars/kits.js" as Kits
@@ -660,6 +661,24 @@ Item {
   readonly property int screenW: screenInfo && screenInfo.width > 0 ? screenInfo.width : 1920
   readonly property int screenH: screenInfo && screenInfo.height > 0 ? screenInfo.height : 1080
 
+  // The bars' exclusive zones on this screen, {top, right, bottom, left} in
+  // logical px: Hyprland's own monitor record (`reserved` is [left, top,
+  // right, bottom]), the same numbers the daemon places Omi inside. Without
+  // it, the old fixed 52 px top strip.
+  readonly property var screenMonitor: screenInfo ? Hyprland.monitorFor(screenInfo) : null
+  readonly property var screenInsets: {
+    const ipc = root.screenMonitor ? root.screenMonitor.lastIpcObject : null
+    const r = ipc ? ipc.reserved : null
+    if (!r || r.length !== 4) return {top: 52, right: 0, bottom: 0, left: 0}
+    return {top: r[1], right: r[2], bottom: r[3], left: r[0]}
+  }
+  // A bar can be moved, resized or hidden while the shell runs, and the
+  // monitor record is only re-read on request: refresh it as a card opens.
+  readonly property bool anyCardOpen: root.chatOpen || root.settingsOpen || root.setupOpen
+  onAnyCardOpenChanged: {
+    if (root.anyCardOpen) Hyprland.refreshMonitors()
+  }
+
   // Omi on screen, in the same local frame the panel margins use.
   readonly property int omiLocalX: root.omiX - root.screenX
   readonly property int omiLocalY: root.omiY - root.screenY
@@ -676,6 +695,7 @@ Item {
     omiSize: root.omiSize,
     screenW: root.screenW,
     screenH: root.screenH,
+    insets: root.screenInsets,
     chatOpen: root.chatOpen && !root.chatPopout,
     settingsOpen: root.settingsOpen
   })

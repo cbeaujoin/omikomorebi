@@ -169,6 +169,7 @@ Editing the checkout does **not** change the running shell until
 | Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
 | Size range | `mise run qml:size:check` | after touching `Size.js`, the slider, the wheel or the drag |
 | Speech bubble | `mise run qml:bubble:check` | after touching bubble placement |
+| Card placement | `mise run qml:panel:check` | after touching `PanelLayout.js` or the card margins |
 | Chat text | `mise run qml:chat:check` | after touching `ChatText.js` or how the chat renders a reply |
 | Keyboard / a11y | `mise run qml:keyboard:check` | after touching a shared control (`ChoiceBtn`, `PlayBtn`, `RecBtn`, `IconAction`) |
 | Regenerate avatar data | `mise run vendor:avatars:build` | after editing `tools/avatars/sources/` |
@@ -205,8 +206,9 @@ Editing the checkout does **not** change the running shell until
   + `qml:settings:check` (search anchors) + `qml:size:check` (the shared
   160–320 range) + `qml:bubble:check` + `qml:chat:check` (no agent image is
   fetched, and a home path stays literal) + `qml:keyboard:check` (Tab,
-  Return/Space and accessible names on the shared controls). Run it before
-  saying a change is done.
+  Return/Space and accessible names on the shared controls) +
+  `qml:panel:check` (a card opens beside Omi, never under a bar). Run it
+  before saying a change is done.
 - A **new** `qmllint` warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
