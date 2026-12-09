@@ -45,7 +45,8 @@ def test_defaults_when_no_file(sandbox):
     assert "world_dwell" not in settings
     assert "position" not in settings
     assert "motion" not in settings
-    assert settings["ink"] == "#9ece6a"
+    # The ink follows the theme until the user picks one.
+    assert settings["ink"] == "theme"
     assert settings["media"]["animation"] == "party"
     assert settings["media"]["hide_video"] is True
     # The chat agent follows Omarchy's default until the user picks one; the
@@ -68,6 +69,14 @@ def test_a_stored_avatar_survives(sandbox):
 def test_an_unknown_avatar_falls_back_to_the_default(sandbox):
     write_stored({"avatar": "not-a-character"})
     assert config.config()["avatar"] == "omi"
+
+
+def test_a_stored_ink_survives_the_theme_default(sandbox):
+    # 1.0.0 defaulted to the Omarchy preset and every config write stores the
+    # whole merged dict, so existing users keep their green; only a fresh
+    # install follows the theme.
+    write_stored({"ink": "#9ece6a"})
+    assert config.config()["ink"] == "#9ece6a"
 
 
 def test_stored_overrides(sandbox):

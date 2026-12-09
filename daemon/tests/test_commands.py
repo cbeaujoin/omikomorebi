@@ -99,7 +99,7 @@ def test_config_set_persists_and_pushes_the_live_changes(d):
     # _apply_config pushes every live knob, size first.
     assert d.pushes[:9] == [
         "size 300",
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",

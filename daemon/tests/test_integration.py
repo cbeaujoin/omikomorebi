@@ -20,7 +20,7 @@ from omikomorebi.server import Daemon, socket_path
 HELLO_LINES = [
     "state idle",
     "size 240",
-    "ink #9ece6a",
+    "ink theme",
     "avatar omi",
     "mute listen 0",
     "mute voice 0",
@@ -136,7 +136,7 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     # _apply_config runs inside _handle, so its pushes hit the wire first.
     assert stream.readline().strip() == "size 320"
     assert read_lines(stream, 8) == [
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",
@@ -158,7 +158,7 @@ def test_setup_done_persists_onboarding_over_the_socket(daemon):
     # Same live push as any other config write, then the JSON reply.
     assert stream.readline().strip() == "size 240"
     assert read_lines(stream, 8) == [
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",
@@ -180,7 +180,7 @@ def test_config_set_avatar_pushes_the_live_avatar(daemon):
     read_lines(stream, len(HELLO_LINES))
     conn.sendall(b'{"cmd": "config set", "patch": {"avatar": "omi"}}\n')
     assert stream.readline().strip() == "size 240"
-    assert stream.readline().strip() == "ink #9ece6a"
+    assert stream.readline().strip() == "ink theme"
     assert stream.readline().strip() == "avatar omi"
     conn.close()
 

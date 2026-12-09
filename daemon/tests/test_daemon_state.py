@@ -111,7 +111,7 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     assert payload["state"] == "thinking"
     assert payload["bubble"] == "thinking"
     assert payload["avatar"] == "omi"
-    assert payload["ink"] == "#9ece6a"
+    assert payload["ink"] == "theme"
     # The bubble is the agent's reply: private, like the transcript.
     assert state_file.stat().st_mode & 0o777 == 0o600
 
@@ -200,7 +200,7 @@ def test_editing_settings_keeps_a_sleeping_omi_asleep(d, monkeypatch):
     assert d.state == "sleeping"
     assert d.effective_muted() == {"listen": True, "voice": True}
     assert d.pushes[before:] == [
-        "size 300", "ink #9ece6a", "avatar omi",
+        "size 300", "ink theme", "avatar omi",
         "mute listen 1", "mute voice 1",  # live-apply while the sleep holds
         "motion calm", "motionon 1", "always 0", "musicmode party",
     ]

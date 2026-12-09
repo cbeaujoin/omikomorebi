@@ -188,7 +188,10 @@ DEFAULTS = {
         "hide_video": True,  # hide for video and fullscreen windows
         "animation": "party",  # the kit face while music plays
     },
-    "ink": "#9ece6a",  # the Omarchy preset; "theme" follows the shell accent
+    # "theme" follows the shell accent, as the README promises ("drawn in your
+    # theme"); "#9ece6a" is the Omarchy preset, one click away in Look > Ink.
+    # A stored ink is never rewritten, so this only changes fresh installs.
+    "ink": "theme",
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
     # The Kokoro-ONNX provider (docs/voice/tts/tts-kokoro-onnx.md): a worker process, so
     # none of these are read until the provider registers. The block exists
