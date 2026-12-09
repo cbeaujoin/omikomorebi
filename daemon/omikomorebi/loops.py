@@ -327,7 +327,9 @@ def permission_step(daemon) -> None:
     if busy and daemon.state == "idle":
         daemon.set_state("thinking")
     elif not busy and daemon.state == "thinking":
-        daemon.set_state("idle")
+        # The turn ended: bubble its reply the way a voice turn does, or
+        # simply return to idle when there is nothing to deliver.
+        daemon.deliver_last()
 
 
 def permission_notify(daemon) -> None:

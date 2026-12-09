@@ -760,9 +760,10 @@ def test_watch_reports_a_quiet_session(monkeypatch, workspace):
     assert info == {"ok": True, "busy": False, "permissions": []}
 
 
-def test_watch_refuses_another_agent(monkeypatch):
+def test_watch_reports_a_quiet_headless_agent(monkeypatch):
+    """Another agent is not refused: it is quiet, and quiet is a state."""
     monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
-    assert agentchat.watch() == {"ok": False}
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
 
 
 def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
@@ -831,3 +832,14 @@ def test_a_reply_carries_the_requests_that_remain(monkeypatch, workspace):
 
     assert reply["ok"] is True
     assert [row["id"] for row in reply["permissions"]] == ["per_other"]
+
+
+def test_watch_reports_a_headless_run(monkeypatch):
+    """Headless agents park on nothing, but they do run: busy is the run."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
+    agentchat._BUSY["claude"] = True
+    try:
+        assert agentchat.watch() == {"ok": True, "busy": True, "permissions": []}
+    finally:
+        agentchat._BUSY["claude"] = False
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}

@@ -466,8 +466,12 @@ def watch() -> dict:
     messages. Only OpenCode parks on a permission request, so every other
     agent reports off and the watcher idles.
     """
-    if selected_agent() != "opencode":
-        return {"ok": False}
+    agent_id = selected_agent()
+    if agent_id != "opencode":
+        # Headless agents park on no permission, but they do run: the busy
+        # slot is the run. Without this the watcher never sees their turn end
+        # and their reply never reaches the bubble.
+        return {"ok": True, "busy": bool(_BUSY.get(agent_id)), "permissions": []}
     try:
         session_id, info = _opencode_session(agent_dir())
         times = (info.get("time") if isinstance(info, dict) else {}) or {}

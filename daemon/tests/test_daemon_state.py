@@ -575,3 +575,58 @@ def test_an_unreachable_service_changes_no_state(d, monkeypatch):
     monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
     loops.permission_step(d)
     assert d.state == "idle"
+
+
+def test_a_finished_chat_turn_bubbles_its_reply(d, monkeypatch):
+    """The reply lands in the session behind the panel's back: bubble it."""
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1",
+             "text": '{"detail":"done","bubble":"Google Chat is open.",'
+                     '"say":"Google Chat is open.","expression":"idle","mood":""}'}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.bubble == "Google Chat is open."
+    assert d.state == "idle"
+
+
+def test_a_turn_without_a_reply_only_returns_to_idle(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": []},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.state == "idle"
+    assert d.bubble == ""
+
+
+def test_a_delivered_turn_is_not_bubbled_twice(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1", "text": '{"bubble":"once.","say":"once."}'}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.deliver('{"bubble":"once.","say":"once."}')
+    assert d.bubble == "once."
+    loops.permission_step(d)   # state is already idle: no second delivery
+    assert d.pushes.count("bubble: once.") <= 1

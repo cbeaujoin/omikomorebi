@@ -806,9 +806,29 @@ class Daemon:
             self.set_bubble("My agent stopped: " + str(reply.get("error"))[:180])
             return {"ok": False, "error": str(reply.get("error"))}
 
-        text = str(reply.get("text") or "")
+        return self.deliver(str(reply.get("text") or ""))
+
+    def deliver(self, text: str) -> dict:
+        """Normalize one agent reply and apply it: bubble, face, voice."""
         envelope = contract.envelope(text)
         return self._deliver(envelope if envelope is not None else contract.plain(text))
+
+    def deliver_last(self) -> None:
+        """Bubble the reply of a turn that finished behind our back.
+
+        A chat turn lands in the session asynchronously: the panel shows it,
+        and until now nothing else did. When the watcher sees the turn end,
+        this delivers the newest message the way a voice turn delivers its
+        own reply — once, because the state transition is the dedup key.
+        """
+        reply = agentchat.history(limit=1)
+        messages = reply.get("messages") or []
+        last = messages[0] if messages else None
+        text = str((last or {}).get("text") or "")
+        if last is not None and last.get("role") == "assistant" and text:
+            self.deliver(text)
+        else:
+            self.set_state("idle")
 
     def _ask_companion(self, text: str) -> dict:
         """The no-agent fallback: the strict-JSON voice brain."""
