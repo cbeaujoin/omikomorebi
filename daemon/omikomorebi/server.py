@@ -824,7 +824,9 @@ class Daemon:
         reply = agentchat.history(limit=1)
         messages = reply.get("messages") or []
         last = messages[0] if messages else None
-        text = str((last or {}).get("text") or "")
+        # The shaped message carries the display text (the detail, what the
+        # panel shows) and the raw envelope; the bubble is the envelope's.
+        text = str((last or {}).get("raw") or (last or {}).get("text") or "")
         if last is not None and last.get("role") == "assistant" and text:
             self.deliver(text)
         else:

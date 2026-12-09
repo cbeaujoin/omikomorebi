@@ -630,3 +630,27 @@ def test_a_delivered_turn_is_not_bubbled_twice(d, monkeypatch):
     assert d.bubble == "once."
     loops.permission_step(d)   # state is already idle: no second delivery
     assert d.pushes.count("bubble: once.") <= 1
+
+
+def test_the_bubble_is_the_envelope_not_its_detail(d, monkeypatch):
+    """A shaped message carries the display text and the raw envelope.
+
+    The bubble must be the envelope's `bubble`, not the detail the panel
+    shows: reading the display text would bubble the long answer.
+    """
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    envelope = '{"detail":"a long answer","bubble":"short.","say":"short."}'
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1",
+             "text": "a long answer", "raw": envelope}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.bubble == "short."
