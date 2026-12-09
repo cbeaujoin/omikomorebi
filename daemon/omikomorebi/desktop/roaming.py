@@ -51,12 +51,13 @@ def _monitor_key(snap: dict) -> tuple[str, int, int, int, int] | None:
     entry = hyprland.monitor(snap)
     if not entry:
         return None
+    width, height = hyprland.logical_size(entry)
     return (
         str(entry.get("name") or ""),
         int(entry.get("x", 0)),
         int(entry.get("y", 0)),
-        int(entry.get("width", 0)),
-        int(entry.get("height", 0)),
+        width,
+        height,
     )
 
 

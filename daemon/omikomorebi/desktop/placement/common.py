@@ -12,7 +12,7 @@ a clear candidate exists, and the least-overlapped one is the fallback.
 
 from __future__ import annotations
 
-from ..hyprland import BAR, MARGIN, OMI_BOX, monitor
+from ..hyprland import BAR, MARGIN, OMI_BOX, logical_size, monitor
 
 # The gap every candidate keeps from the screen's sides and bottom.
 EDGE = 8
@@ -574,8 +574,7 @@ def empty_corner(
         return None
     mx = int(entry.get("x", 0))
     my = int(entry.get("y", 0))
-    mw = int(entry.get("width", 0))
-    mh = int(entry.get("height", 0))
+    mw, mh = logical_size(entry)
     if mw <= 0 or mh <= 0:
         return None
     others = [

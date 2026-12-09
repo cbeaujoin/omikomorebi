@@ -59,6 +59,31 @@ def snapshot() -> dict:
     }
 
 
+def logical_size(entry: dict) -> tuple[int, int]:
+    """The monitor's size in layout pixels: what windows and the cursor use.
+
+    `hyprctl monitors` reports `width`/`height` in *physical* pixels, while
+    client geometry, `cursorpos` and the overlay surface are logical. At any
+    scale other than 1 the physical size runs past the real screen edge (an
+    XPS at 2880x1800 @1.6 is 1800x1125 logical), so every edge is computed from
+    this instead. A rotated output (odd `transform`) swaps the sides.
+    """
+    width = int(entry.get("width", 0))
+    height = int(entry.get("height", 0))
+    try:
+        scale = float(entry.get("scale") or 1.0)
+    except (TypeError, ValueError):
+        scale = 1.0
+    if scale <= 0:
+        scale = 1.0
+    width, height = round(width / scale), round(height / scale)
+    try:
+        rotated = int(entry.get("transform") or 0) % 2 == 1
+    except (TypeError, ValueError):
+        rotated = False
+    return (height, width) if rotated else (width, height)
+
+
 def monitor(snap: dict) -> dict | None:
     """The focused monitor, else the first one."""
     for entry in snap.get("monitors") or []:

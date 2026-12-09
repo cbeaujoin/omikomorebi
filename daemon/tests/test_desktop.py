@@ -568,6 +568,56 @@ def test_clamp_keeps_the_box_on_screen():
     assert common.clamp((5000, 5000), 0, 0, 1920, 1080, BOX) == (1672, 832)
 
 
+# ------------------------------------------------------- fractional scale
+
+# hyprctl reports physical pixels; windows and the cursor are logical. The
+# XPS this was found on: 2880x1800 at 1.6, so 1800x1125 on screen.
+SCALED = {
+    "name": "eDP-1", "x": 0, "y": 0, "width": 2880, "height": 1800,
+    "scale": 1.6, "transform": 0, "focused": True,
+}
+
+
+def test_logical_size_divides_by_the_scale():
+    from omikomorebi.desktop import hyprland
+
+    assert hyprland.logical_size(SCALED) == (1800, 1125)
+    assert hyprland.logical_size(MONITOR) == (1920, 1080)
+    assert hyprland.logical_size({**SCALED, "scale": 0}) == (2880, 1800)
+
+
+def test_logical_size_swaps_the_sides_of_a_rotated_monitor():
+    from omikomorebi.desktop import hyprland
+
+    portrait = {**MONITOR, "transform": 1}
+    assert hyprland.logical_size(portrait) == (1080, 1920)
+    assert hyprland.logical_size({**MONITOR, "transform": 2}) == (1920, 1080)
+    assert hyprland.logical_size({**SCALED, "transform": 3}) == (1125, 1800)
+
+
+def test_screen_corners_stay_on_a_scaled_screen():
+    s = snap(monitors=[SCALED])
+    assert placement.candidates(s, BOX, "screen_corners") == [
+        (8, 56), (1552, 56), (1552, 877), (8, 877),
+    ]
+
+
+def test_every_place_stays_on_a_scaled_screen():
+    s = snap(window(), [win("c:1", "A", [400, 400], [800, 400])], monitors=[SCALED])
+    for mode in ("smart_follow", "window_corners", "window_perimeter",
+                 "screen_corners", "screen_perimeter", "whitespace"):
+        for x, y in placement.candidates(s, BOX, mode):
+            assert x + BOX <= 1800 and y + BOX <= 1125, (mode, x, y)
+        spot = placement.follow(s, BOX, mode, (8, 56), (900, 500))
+        assert spot is not None
+        assert spot[0] + BOX <= 1800 and spot[1] + BOX <= 1125, (mode, spot)
+
+
+def test_sleep_tucks_on_a_scaled_screen():
+    s = snap(monitors=[SCALED])
+    assert common.empty_corner(s, BOX, (8, 56)) == (1552, 877)
+
+
 # -------------------------------------------------------------------- roaming
 
 
