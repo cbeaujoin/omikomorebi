@@ -5,6 +5,7 @@ and the hotkey module are the boundary and both are stubbed.
 """
 
 import json
+import shlex
 import time
 from pathlib import Path
 
@@ -317,6 +318,43 @@ def test_the_key_is_bound_for_press_and_release():
     assert "release=true" in text and "non_consuming=true" in text
     assert "'/opt/my plugin/omikomorebi-ctl' ptt start" in text
     assert "'/opt/my plugin/omikomorebi-ctl' ptt stop" in text
+
+
+@pytest.mark.parametrize("lua", ["lua5.4", "lua", "luajit"])
+def test_the_script_is_valid_lua_for_a_non_ascii_path_and_key(lua, tmp_path):
+    # `json.dumps` used to write `é` as `\u00e9`, which Lua 5.4/5.5 rejects,
+    # so a plugin under /home/clément never got its key. Load the chunk in a
+    # real Lua against a stub `hl` and check what reaches `hl.exec_cmd`.
+    import shutil
+    import subprocess
+
+    binary = shutil.which(lua)
+    if binary is None:
+        pytest.skip(f"{lua} is not installed")
+    ctl = '/home/clément/omi "q"\\x/omikomorebi-ctl'
+    probe = tmp_path / "probe.lua"
+    probe.write_text(
+        "local seen = {}\n"
+        "hl = {unbind = function(k) seen[#seen + 1] = 'unbind ' .. k end,\n"
+        "      bind = function(k, f, o) seen[#seen + 1] = 'bind ' .. k; f() end,\n"
+        "      exec_cmd = function(c) seen[#seen + 1] = 'exec ' .. c end}\n"
+        + hotkey.script(ctl, "SUPER, é")
+        + "\nio.write(table.concat(seen, '\\n'))\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [binary, str(probe)], capture_output=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    lines = result.stdout.decode("utf-8").splitlines()
+    assert lines[0] == "unbind SUPER, é"
+    assert "exec " + shlex.quote(ctl) + " ptt start" in lines
+
+
+def test_lua_strings_escape_quotes_backslashes_and_control_bytes():
+    assert hotkey._lua_str('a"b\\c') == '"a\\"b\\\\c"'
+    assert hotkey._lua_str("x\ny\x7f") == '"x\\010y\\127"'
+    assert hotkey._lua_str("clément") == '"clément"'
 
 
 def test_the_ctl_path_is_the_checkouts_own_binary():

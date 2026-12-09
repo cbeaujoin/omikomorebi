@@ -14,7 +14,6 @@ checks it again from time to time in case the compositor reloaded its config.
 
 from __future__ import annotations
 
-import json
 import shlex
 import shutil
 import subprocess
@@ -111,6 +110,26 @@ def ctl_path() -> str:
     return shutil.which("omikomorebi-ctl") or "omikomorebi-ctl"
 
 
+def _lua_str(value: str) -> str:
+    r"""A Lua string literal for any text, non-ASCII included.
+
+    `json.dumps` writes `é` as `\u00e9`, which Lua 5.4/5.5 rejects (it
+    wants `\u{e9}`), and `hyprctl eval` then drops the whole chunk: a
+    plugin under `/home/clément` never got its key. Lua source is 8-bit
+    clean, so keep the UTF-8 as it is and escape only the quote, the
+    backslash and control bytes (as decimal `\ddd`).
+    """
+    out = []
+    for char in value:
+        if char in '"\\':
+            out.append("\\" + char)
+        elif ord(char) < 0x20 or ord(char) == 0x7F:
+            out.append("\\%03d" % ord(char))
+        else:
+            out.append(char)
+    return '"' + "".join(out) + '"'
+
+
 def script(ctl: str, key: str) -> str:
     """The Lua installed in Hyprland; both halves run one ctl command.
 
@@ -119,11 +138,11 @@ def script(ctl: str, key: str) -> str:
     half of a button bind is non-consuming too (a keyboard key is not: F8 has
     nothing else to do).
     """
-    start = json.dumps(f"{shlex.quote(ctl)} ptt start")
-    stop = json.dumps(f"{shlex.quote(ctl)} ptt stop")
-    press = json.dumps(PRESS_DESC)
-    release = json.dumps(RELEASE_DESC)
-    bound = json.dumps(clean(key))
+    start = _lua_str(f"{shlex.quote(ctl)} ptt start")
+    stop = _lua_str(f"{shlex.quote(ctl)} ptt stop")
+    press = _lua_str(PRESS_DESC)
+    release = _lua_str(RELEASE_DESC)
+    bound = _lua_str(clean(key))
     press_opts = "{desc=" + press + "}"
     if is_mouse(key):
         press_opts = "{desc=" + press + ", non_consuming=true}"
@@ -185,4 +204,4 @@ def remove(key: str) -> None:
     # must not stay behind and record until the cap.
     if not any(_ours(block) and _on_key(block, key) for block in _binds()):
         return
-    _eval(f"hl.unbind({json.dumps(clean(key))})")
+    _eval(f"hl.unbind({_lua_str(clean(key))})")
