@@ -111,6 +111,11 @@ Item {
   // drags Omi the spring is off: the pointer leads, the body follows.
   property real omiX: 1100
   property real omiY: 520
+  // Where Omi is headed, without the spring: the latest `move` or drag
+  // position. The overlay's screen follows this, not the eased omiX/omiY, so
+  // a move to another monitor switches the surface once instead of mid-flight.
+  property real spotX: 1100
+  property real spotY: 520
   property bool grabbed: false
   // Motion personalities: the spring that carries Omi between perches, the
   // gooey stretch under a drag, and the squash on landing.
@@ -222,6 +227,8 @@ Item {
   property bool crtBusy: false
 
   function moveOmi(x, y) {
+    root.spotX = x
+    root.spotY = y
     if (client.motion === "teleport" && client.motionOn && !root.grabbed
         && root.fullMotion) {
       root.crtTarget = [x, y]
@@ -276,8 +283,9 @@ Item {
     id: demoOutTimer
     interval: 220
     onTriggered: {
-      const room = root.demoX + 240 + root.omiSize <= root.screenW - 8
-      const target = Math.max(8, Math.min(root.screenW - root.omiSize - 8,
+      const right = root.screenX + root.screenW
+      const room = root.demoX + 240 + root.omiSize <= right - 8
+      const target = Math.max(root.screenX + 8, Math.min(right - root.omiSize - 8,
         root.demoX + (room ? 240 : -240)))
       if (client.motion === "rolling") omi.roll(target - root.omiX)
       root.moveOmi(target, root.omiY)
@@ -615,11 +623,32 @@ Item {
 
   // ------------------------------------------------------------------- panel
 
-  // The fixed screen frame, shared by Omi and the bubble. Keep this off
-  // `win.screen`: the window binds its screen to this, so reading it back
-  // would be a binding loop.
-  readonly property var screenInfo:
-    Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  // The screen frame, shared by Omi, the bubble and the cards: the monitor
+  // Omi is on. The daemon places him on the focused monitor in global
+  // coordinates, so the overlay goes where he is instead of staying on the
+  // first screen (where a spot on monitor 2 was off its surface, and he
+  // vanished). The screen holding his box's centre wins; between screens of
+  // different sizes, the nearest. Keep this off `win.screen`: the window
+  // binds its screen to this, so reading it back would be a binding loop.
+  readonly property var screenInfo: {
+    const screens = Quickshell.screens
+    if (screens.length === 0) return null
+    const cx = root.spotX + root.omiSize / 2
+    const cy = root.spotY + root.omiSize / 2
+    let best = screens[0]
+    let bestDistance = Infinity
+    for (let i = 0; i < screens.length; i++) {
+      const s = screens[i]
+      const dx = Math.max(s.x - cx, 0, cx - (s.x + s.width))
+      const dy = Math.max(s.y - cy, 0, cy - (s.y + s.height))
+      const distance = dx * dx + dy * dy
+      if (distance < bestDistance) {
+        best = s
+        bestDistance = distance
+      }
+    }
+    return best
+  }
   readonly property int screenX: screenInfo ? screenInfo.x : 0
   readonly property int screenY: screenInfo ? screenInfo.y : 0
   readonly property int screenW: screenInfo && screenInfo.width > 0 ? screenInfo.width : 1920
@@ -798,8 +827,11 @@ Item {
           if (dx === 0 && dy === 0) return
           // mouse.x/y are screen coordinates (the surface is full screen and
           // fixed), so this is the pointer's own motion: 1:1, no feedback.
-          root.omiX = Math.max(0, Math.min(root.screenW - root.omiSize, root.omiX + dx))
-          root.omiY = Math.max(0, Math.min(root.screenH - root.omiSize, root.omiY + dy))
+          // omiX/omiY are global: clamp to this screen's frame, not to 0.
+          root.omiX = Math.max(root.screenX, Math.min(root.screenX + root.screenW - root.omiSize, root.omiX + dx))
+          root.omiY = Math.max(root.screenY, Math.min(root.screenY + root.screenH - root.omiSize, root.omiY + dy))
+          root.spotX = root.omiX
+          root.spotY = root.omiY
           if (!precise) omi.grabMove(dx, dy)
           travelled += Math.abs(dx) + Math.abs(dy)
         } else if (button === Qt.RightButton) {
@@ -1032,6 +1064,8 @@ Item {
   CardShell {
     id: settings
     namespace: "omikomorebi-settings"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.settingsOpen
     hostOpen: root.opened
     vanished: client.vanish
@@ -1115,6 +1149,8 @@ Item {
   CardShell {
     id: setupPanel
     namespace: "omikomorebi-setup"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.setupOpen
     hostOpen: root.opened
     vanished: client.vanish
@@ -1196,6 +1232,8 @@ Item {
   CardShell {
     id: chatPanel
     namespace: "omikomorebi-chat"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.chatOpen && !root.chatPopout
     hostOpen: root.opened
     vanished: client.vanish

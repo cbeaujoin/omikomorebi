@@ -38,6 +38,8 @@ PanelWindow {
   signal escaped()
 
   visible: root.open && root.hostOpen && !root.vanished
+  // The overlay binds this to the screen Omi is on; the first screen is only
+  // the default for a shell used on its own.
   screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
   color: "transparent"
   WlrLayershell.namespace: root.namespace
