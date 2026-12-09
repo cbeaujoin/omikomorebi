@@ -61,16 +61,6 @@ Column {
   }
 
   SectionLabel { dialect: host.dialect; text: "Roaming"; objectName: "sec-roaming" }
-  // Smart follow has no clock and no roaming choice; its full rule is already
-  // in "Where it sits" above, so this section only points back to it.
-  Text {
-    width: parent.width
-    wrapMode: Text.WordWrap
-    visible: host.dialect.placementMode === "smart_follow"
-    color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-    font.pixelSize: 10
-    text: "Cursor-steered — see “Where it sits” above. There is no clock."
-  }
   Flow {
     visible: host.dialect.placementMode !== "smart_follow"
     width: parent.width
@@ -120,6 +110,10 @@ Column {
     font.pixelSize: 10
     text: host.dialect.moveHelp
   }
+  // Smart follow has no clock and no roaming choice; its full rule is already
+  // in "Where it sits" above, so this section only points back to it. Manual
+  // gets its own one-liner. One note for both: a second copy above the
+  // buttons printed the smart-follow line twice.
   Text {
     width: parent.width
     wrapMode: Text.WordWrap
