@@ -719,11 +719,20 @@ Item {
     // the mouth and the menu stay reachable. Everywhere else stays
     // click-through. While the menu is open the mask is the whole screen, so
     // its dismissal area sees every outside click.
+    //
+    // While a button is held on Omi (a drag, a right-drag resize) the mask is
+    // the whole screen too. A drag moves the box, and the input region has to
+    // reach the compositor before it follows: with continuous motion the
+    // pointer crossed the edge of the region it pressed in and stopped
+    // reporting motion, so Omi was left behind about half a box from where
+    // the drag started. A whole-screen mask for the hold keeps every motion
+    // and the release on this surface, whatever the compositor's grab rules.
+    readonly property bool wholeScreenInput: root.menuOpen || pointer.pressed
     mask: Region {
-      x: root.menuOpen ? 0 : omi.x
-      y: root.menuOpen ? 0 : omi.y
-      width: root.menuOpen ? win.width : omi.width
-      height: root.menuOpen ? win.height : omi.height
+      x: win.wholeScreenInput ? 0 : omi.x
+      y: win.wholeScreenInput ? 0 : omi.y
+      width: win.wholeScreenInput ? win.width : omi.width
+      height: win.wholeScreenInput ? win.height : omi.height
 
       Region { item: root.bubbleShown ? bubble : null }
     }
