@@ -357,6 +357,24 @@ def test_catalogue_with_an_empty_setting_adopts(monkeypatch, menu):
     assert by_id["opencode"]["selected"] is True
 
 
+def test_catalogue_says_which_agents_cannot_ask(monkeypatch, menu):
+    monkeypatch.setattr(agents, "default_agent", lambda: "")
+    rows = {row["id"]: row for row in agents.catalogue("")}
+    assert rows["pi"]["asks"] is False
+    assert rows["claude"]["asks"] is True
+    assert rows["opencode"]["asks"] is True
+    for agent_id, row in rows.items():
+        assert row["asks"] is (agent_id not in agents.NO_APPROVAL), agent_id
+
+
+def test_an_agent_that_cannot_ask_has_no_flags_to_withhold():
+    # NO_APPROVAL is the "nothing to remove" half of an empty ALLOW_ALL; an
+    # agent with bypass flags does have an approval step to keep.
+    for agent_id in agents.NO_APPROVAL:
+        assert agent_id in agents.CAPABILITIES, agent_id
+        assert agents.ALLOW_ALL.get(agent_id) == (), agent_id
+
+
 def test_catalogue_without_a_default_selects_nothing(monkeypatch, menu):
     monkeypatch.setattr(agents, "default_agent", lambda: "")
     rows = agents.catalogue("")

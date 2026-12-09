@@ -41,7 +41,10 @@ headless adapters: by default none of their allow-all flags (`--auto-approve`,
 `--approval-mode never` — `ALLOW_ALL` in `agent/agents.py`) are passed, so a
 headless agent keeps its own approval policy and an unapproved tool call is
 denied. Only turning ask-before-acting off adds them, which is also when a
-daemon with no terminal to answer a prompt would otherwise stall. Keep that in
+daemon with no terminal to answer a prompt would otherwise stall. An agent with
+no approval step of its own has nothing to keep: `pi` runs its tools without
+asking whatever the setting says (`NO_APPROVAL` in `agent/agents.py`), and
+Settings says so under the switch. Keep that in
 mind before asking a headless agent to touch something you care about. The
 **terminal** hand-off opens an empty interactive session and leaves the draft
 on the clipboard: `omarchy agent prompt` would put the draft in an argument and

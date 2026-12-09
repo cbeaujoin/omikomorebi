@@ -22,7 +22,7 @@ Item {
   // The live avatar push from the daemon (the config copy can lag a ctl set).
   property string avatar: ""
   // The agents Omarchy knows, described by the daemon's config reply:
-  // {id, name, installed, drivable, default, selected}.
+  // {id, name, installed, drivable, asks, default, selected}.
   property var agents: []
   // The piper voices this machine has, described by the same reply:
   // {id: "<abs .onnx path>", text: "<stem>", current: bool}, current first.
