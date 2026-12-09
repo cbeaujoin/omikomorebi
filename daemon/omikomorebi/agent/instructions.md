@@ -81,8 +81,9 @@ The settings and their values (the layer names are how the user says them):
 - `agent` — an id from the catalogue that `omikomorebi-ctl config` prints
 
 `agent_dir`, `onboarded` and `onboarding_version` are read-only; never send
-them. Use `forget` only when the user asks for it: `omikomorebi-ctl forget`
-starts a fresh conversation.
+them. `agent_ask` (ask before acting) is the user's guard on you: never turn it
+off; only the user can, in Settings. Use `forget` only when the user asks for
+it: `omikomorebi-ctl forget` starts a fresh conversation.
 
 ## Omarchy actions
 

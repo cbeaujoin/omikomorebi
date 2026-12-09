@@ -122,6 +122,14 @@ def _config_reply(settings: dict, daemon=None) -> dict:
 # only the `setup done` verb writes.
 _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 
+# The settings that loosen the agent's own guard. The agent is taught to run
+# `omikomorebi-ctl config set`, and a user who allowed that once has allowed
+# it for every key: one injected `config set agent_ask false` would delete the
+# workspace's ask rules and add the allow-all flags for every later turn. So
+# switching them *off* is a Settings-card intent (the overlay's own
+# connection), never a ctl line; switching them back on is always allowed.
+_GUARD_OFF = ("agent_ask",)
+
 
 def _type_error(name: str, value, default) -> str | None:
     """Why a patched value cannot stand where `default` stands, or None.
@@ -174,6 +182,13 @@ def _config_set(daemon, message: dict) -> dict:
         error = _type_error(key, value, configmod.DEFAULTS[key])
         if error:
             return {"ok": False, "error": error}
+    if not message.get("_overlay"):
+        loosened = sorted(key for key in _GUARD_OFF if key in patch and patch[key] is not True)
+        if loosened:
+            return {
+                "ok": False,
+                "error": f"setting {loosened[0]!r} can only be turned off in Settings",
+            }
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     if isinstance(patch.get("wakeword"), dict):
@@ -593,14 +608,21 @@ _VERBS = {
 }
 
 
-def handle(daemon, line: str) -> dict:
-    """One ctl line in, one JSON reply out."""
+def handle(daemon, line: str, overlay: bool = False) -> dict:
+    """One ctl line in, one JSON reply out.
+
+    `overlay` is True for lines on the avatar connection (the Settings card
+    and the chat speak the ctl dialect there); a plain ctl connection, which
+    is what the agent's `omikomorebi-ctl` opens, is not.
+    """
     try:
         message = json.loads(line)
     except ValueError:
         return {"ok": False, "error": "bad json"}
     if not isinstance(message, dict):
         return {"ok": False, "error": "bad json"}
+    # Set here, never read from the line: a ctl client cannot claim it.
+    message["_overlay"] = bool(overlay)
     cmd = str(message.get("cmd") or "")
     # Dev-only verbs come from tools/voice/bench/; Omi's own table stays
     # untouched by the bench.

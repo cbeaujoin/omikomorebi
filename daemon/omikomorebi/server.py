@@ -286,7 +286,7 @@ class Daemon:
                                 daemon=True,
                             ).start()
                             continue
-                        self._reply(conn, self._handle(line))
+                        self._reply(conn, self._handle(line, overlay=True))
                         continue
                     self._avatar_verb(line)
                     if line == "bye":
@@ -324,7 +324,8 @@ class Daemon:
         )
 
     def _answer(self, conn: socket.socket, line: str) -> None:
-        self._reply(conn, self._handle(line))
+        # Only the avatar connection hands lines to a thread.
+        self._reply(conn, self._handle(line, overlay=True))
 
     def _avatar_verb(self, line: str) -> None:
         if line == "poke":
@@ -762,8 +763,8 @@ class Daemon:
 
     # --------------------------------------------------------------------- ctl
 
-    def _handle(self, line: str) -> dict:
-        return commands.handle(self, line)
+    def _handle(self, line: str, overlay: bool = False) -> dict:
+        return commands.handle(self, line, overlay=overlay)
 
     # --------------------------------------------------------------------- ask
 

@@ -204,6 +204,28 @@ def test_panel_verb_pauses_and_resumes_the_daemon(daemon):
 # ------------------------------------------------------------------------ ctl
 
 
+def test_only_the_overlay_connection_turns_ask_before_acting_off(daemon):
+    # A ctl connection (what the agent's omikomorebi-ctl opens) is refused...
+    conn = connect()
+    stream = conn.makefile("r")
+    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
+    reply = json.loads(stream.readline())
+    assert reply["ok"] is False
+    assert config.config()["agent_ask"] is True
+    conn.close()
+
+    # ...the Settings card, on the avatar connection, is not.
+    conn, stream = open_client(hello=True)
+    read_lines(stream, len(HELLO_LINES))
+    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
+    line = stream.readline().strip()
+    while not line.startswith("{"):  # the config pushes come first
+        line = stream.readline().strip()
+    assert json.loads(line)["ok"] is True
+    assert config.config()["agent_ask"] is False
+    conn.close()
+
+
 def test_ctl_ping_roundtrip(daemon):
     conn = connect()
     stream = conn.makefile("r")

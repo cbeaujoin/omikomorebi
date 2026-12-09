@@ -937,8 +937,42 @@ def test_config_set_toggles_the_ask_policy(d, tmp_path):
     assert target.exists()
     assert '"action": "shell"' in target.read_text()
 
-    call(d, {"cmd": "config set", "patch": {"agent_ask": False}})
+    # Turning the guard off is the Settings card's intent (overlay=True).
+    commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+    )
     assert not target.exists()
+
+
+@pytest.mark.parametrize("value", [False, 0, "false", None])
+def test_ctl_cannot_turn_the_ask_guard_off(d, tmp_path, value):
+    # The agent drives `omikomorebi-ctl config set`; one injected line must
+    # not be able to drop its own approvals.
+    config.update({"agent_dir": str(tmp_path)})
+    call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+
+    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": value, "size": 300}})
+
+    assert reply["ok"] is False
+    assert "agent_ask" in reply["error"]
+    assert config.config()["agent_ask"] is True
+    assert config.config()["size"] != 300  # the whole patch is refused
+    assert (tmp_path / "opencode.json").exists()
+
+
+def test_a_ctl_line_cannot_claim_to_be_the_overlay(d):
+    reply = call(d, {"cmd": "config set", "_overlay": True, "patch": {"agent_ask": False}})
+    assert reply["ok"] is False
+    assert config.config()["agent_ask"] is True
+
+
+def test_ctl_can_still_turn_the_guard_back_on(d):
+    commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+    )
+    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+    assert reply["ok"] is True
+    assert config.config()["agent_ask"] is True
 
 
 def test_skills_status_is_a_marked_reply(d):
