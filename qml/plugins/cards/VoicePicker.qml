@@ -47,7 +47,8 @@ Column {
     host.dialect.patch(patch)
   }
 
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     ChoiceBtn { dialect: host.dialect;  label: "off"; active: !host.dialect.voiceOn; onClicked: host.dialect.patch(host.dialect.nested("tts", "off")) }
     ChoiceBtn { dialect: host.dialect;
@@ -143,7 +144,8 @@ Column {
       host.dialect.patch(patch)
     }
   }
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     visible: host.providerRows && host.dialect.engineIsKokoro
     ChoiceBtn { dialect: host.dialect;
@@ -194,7 +196,8 @@ Column {
       host.dialect.patch(host.dialect.nested("pocket.voice", String(opts[index].id)))
     }
   }
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     visible: host.providerRows && host.dialect.engineIsPocket
     ChoiceBtn { dialect: host.dialect;

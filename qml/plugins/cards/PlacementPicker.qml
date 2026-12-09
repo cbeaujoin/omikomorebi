@@ -138,7 +138,8 @@ Column {
     objectName: "sec-follow"
     visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
   }
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
     ChoiceBtn { dialect: host.dialect;

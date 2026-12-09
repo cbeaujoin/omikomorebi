@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../avatar/Animations.js" as Animations
 import "../../../vendor/avatars/kits.js" as Kits
 
@@ -450,6 +451,23 @@ Item {
         contentHeight: root.pageItem
                        ? Math.max(pages.height, root.pageItem.implicitHeight + 8)
                        : pages.height
+        // A page taller than the card scrolls, and nothing said so: the next
+        // row just peeked out under the footer. A thin bar stays visible
+        // while there is more to see (the chat transcript's style).
+        ScrollBar.vertical: ScrollBar {
+          id: pageBar
+          width: 6
+          anchors.right: parent.right
+          policy: contentScroll.contentHeight > contentScroll.height + 1
+                  ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+          contentItem: Rectangle {
+            implicitWidth: 4
+            radius: 2
+            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b,
+                           pageBar.pressed ? 0.6 : 0.34)
+          }
+          background: Item {}
+        }
 
         Loader {
           id: pageLoader
@@ -459,6 +477,19 @@ Item {
                          : root.step === 2 ? behaviorPage
                          : root.step === 3 ? voicePage
                          : agentPage
+        }
+      }
+      // ...and the cut-off row fades into the card instead of ending on a
+      // hard edge, until the page is scrolled to its end.
+      Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 18
+        visible: !contentScroll.atYEnd
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0) }
+          GradientStop { position: 1.0; color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.96) }
         }
       }
     }

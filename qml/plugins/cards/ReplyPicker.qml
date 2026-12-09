@@ -13,7 +13,8 @@ Column {
   width: parent.width
   spacing: host.dialect.rowGap
 
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     ChoiceBtn {
       dialect: host.dialect

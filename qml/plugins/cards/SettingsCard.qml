@@ -1001,7 +1001,8 @@ Item {
         StartupPicker { dialect: root }
 
         SectionLabel { dialect: root;  text: "Daemon service"; objectName: "sec-service"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "on"
@@ -1039,7 +1040,8 @@ Item {
         visible: root.query === "" && root.section === "voice"
 
         SectionLabel { dialect: root;  text: "Mutes"; objectName: "sec-mutes"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "mute listening"
@@ -1173,7 +1175,8 @@ Item {
         visible: root.query === "" && root.section === "media"
 
         SectionLabel { dialect: root;  text: "Music"; objectName: "sec-music"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "auto-mute voice"
@@ -1190,7 +1193,8 @@ Item {
         }
 
         SectionLabel { dialect: root;  text: "Fullscreen & video"; objectName: "sec-video"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "hide in fullscreen/video"
@@ -1234,7 +1238,8 @@ Item {
           placeholderText: "~/.local/share/omikomorebi/agent"
           onEditingFinished: root.patch(root.nested("agent_dir", text.trim()))
         }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root;  label: "new session"; onClicked: root.chatReset() }
         }
@@ -1409,7 +1414,10 @@ Item {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.margins: 16
-      height: 28
+      // As tall as its wrapped lines: a fixed two-line box cut the third
+      // line off at the card edge when the text wraps narrower (fractional
+      // scale, a wider font).
+      height: implicitHeight
       wrapMode: Text.WordWrap
       color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
       font.pixelSize: 10

@@ -44,7 +44,8 @@ Column {
         // No agent set yet (Omarchy has no default of its own): the pick
         // happens in Omarchy's menu, and Omi adopts the choice when the
         // next config fetch resolves it.
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           visible: String(host.dialect.cfg("agent", "")) === ""
           ChoiceBtn { dialect: host.dialect; 
