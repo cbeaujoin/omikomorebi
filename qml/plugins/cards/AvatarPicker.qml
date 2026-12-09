@@ -50,7 +50,9 @@ Column {
                   width: 92
                   horizontalAlignment: Text.AlignHCenter
                   text: String(avatarCard.modelData.name || avatarCard.modelData.id)
-                  color: avatarCard.active ? host.dialect.accent : host.dialect.foreground
+                  // The card's border carries the accent; an accent name read
+                  // as disabled on a low-chroma theme (see ChoiceBtn).
+                  color: host.dialect.foreground
                   font.pixelSize: 11
                   font.bold: avatarCard.active
                 }

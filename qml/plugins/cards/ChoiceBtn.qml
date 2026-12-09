@@ -17,7 +17,16 @@ Rectangle {
   property string tip: ""
   signal clicked()
   height: host.dialect.buttonHeight
-  width: Math.max(44, labelText.implicitWidth + 20)
+  // Sized for the bold (selected) label, so picking a chip never shifts the
+  // row it sits in.
+  width: Math.max(44, boldLabel.advanceWidth + 20)
+  TextMetrics {
+    id: boldLabel
+    text: host.label
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(11)
+    font.bold: true
+  }
   radius: 6
   opacity: enabled ? 1 : 0.38
   color: host.active ? Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.22)
@@ -34,7 +43,12 @@ Rectangle {
     horizontalAlignment: Text.AlignHCenter
     elide: Text.ElideRight
     text: host.label
-    color: host.active ? host.dialect.accent : host.dialect.foreground
+    // The chip's fill and border carry the accent; the label stays in full
+    // foreground and goes bold. An accent-coloured label read as disabled on
+    // a low-chroma theme (a grey accent is darker than the foreground), so
+    // "selected" and "greyed out" looked the same.
+    color: host.dialect.foreground
+    font.bold: host.active
     font.family: host.dialect.fontFamily
     font.pixelSize: host.dialect.fontPx(11)
   }

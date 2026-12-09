@@ -201,7 +201,10 @@ Item {
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
           text: row.modelData ? String(row.modelData.text || "") : ""
-          color: row.index === list.currentIndex ? host.dialect.accent : host.dialect.foreground
+          // The row's tint marks the current entry; the text stays readable
+          // (an accent label read as disabled on a low-chroma theme).
+          color: host.dialect.foreground
+          font.bold: row.index === list.currentIndex
           font.pixelSize: 11
           elide: Text.ElideRight
         }
