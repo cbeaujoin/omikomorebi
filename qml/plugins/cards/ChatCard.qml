@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons as Commons
+import "ChatText.js" as ChatText
 
 // Omi's chat panel: a second window onto Omarchy's running agent session.
 //
@@ -264,6 +265,9 @@ Item {
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         text: root.sessionTitle + (root.agentName !== "" ? "  ·  " + root.agentName : "")
+        // The title comes from the agent (OpenCode names its sessions):
+        // AutoText would render an <img> in it, and fetch it.
+        textFormat: Text.PlainText
         color: root.foreground
         font.pixelSize: 13
         font.bold: true
@@ -324,6 +328,7 @@ Item {
       height: visible ? implicitHeight : 0
       visible: root.notice !== "" || root.activity !== ""
       text: root.notice !== "" ? root.notice : root.activity
+      textFormat: Text.PlainText
       color: root.notice !== "" ? "#f7768e" : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
       font.pixelSize: 10
       wrapMode: Text.WordWrap
@@ -367,6 +372,9 @@ Item {
             Text {
               width: parent.width
               text: "The agent wants to: " + String(permissionCard.modelData.title || "")
+              // The agent writes these: AutoText would fetch an <img> in a
+              // command line before the user has said allow or deny.
+              textFormat: Text.PlainText
               color: "#f0c674"
               font.pixelSize: 10
               font.bold: true
@@ -376,6 +384,7 @@ Item {
               width: parent.width
               visible: text !== ""
               text: String(permissionCard.modelData.detail || "")
+              textFormat: Text.PlainText
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
               font.family: "monospace"
               font.pixelSize: 9
@@ -481,7 +490,11 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 8
-            text: row.modelData ? String(row.modelData.text) : ""
+            // The user's own words stay plain; the agent's reply is Markdown
+            // with its images made inert (ChatText.js says why).
+            text: !row.modelData ? ""
+              : (row.mine ? String(row.modelData.text)
+                          : ChatText.inertImages(row.modelData.text))
             textFormat: row.mine ? Text.PlainText : Text.MarkdownText
             wrapMode: Text.WordWrap
             color: row.mine ? root.accent : root.foreground

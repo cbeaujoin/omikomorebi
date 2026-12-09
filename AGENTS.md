@@ -167,6 +167,7 @@ Editing the checkout does **not** change the running shell until
 | Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
 | Size range | `mise run qml:size:check` | after touching `Size.js`, the slider, the wheel or the drag |
 | Speech bubble | `mise run qml:bubble:check` | after touching bubble placement |
+| Chat text | `mise run qml:chat:check` | after touching `ChatText.js` or how the chat renders a reply |
 | Regenerate avatar data | `mise run vendor:avatars:build` | after editing `tools/avatars/sources/` |
 | Avatar checks | `mise run vendor:avatars:check` | after a pack/source change |
 | Preview sheets | `mise run vendor:avatars:previews` | after a visual change |
@@ -199,7 +200,8 @@ Editing the checkout does **not** change the running shell until
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
   + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
   + `qml:settings:check` (search anchors) + `qml:size:check` (the shared
-  160–320 range) + `qml:bubble:check`. Run it before saying a change is done.
+  160–320 range) + `qml:bubble:check` + `qml:chat:check` (no agent image is
+  fetched). Run it before saying a change is done.
 - A **new** `qmllint` warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.

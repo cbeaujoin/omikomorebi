@@ -52,6 +52,13 @@ prompt on stdin.
 stdin, or through a `0600` file for the agent that only takes `--prompt-file`,
 so the conversation text does not sit in `/proc/<pid>/cmdline`.
 
+**What the chat panel renders.** An agent reply is shown as Markdown, but its
+images are turned into plain links before Qt sees them (`ChatText.js`): Qt
+would otherwise fetch an image URL the moment the reply is drawn, which a
+prompt-injected page could use to send data out with no click. The session
+title, the notices and the permission cards are plain text for the same
+reason.
+
 **Selection and clipboard.** **Explain/Summarize selection** reads the primary
 selection only when you pick the row, caps it at 4000 characters, strips
 control characters and wraps it as data with a random delimiter. Copy goes to

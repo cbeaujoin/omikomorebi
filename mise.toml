@@ -60,7 +60,7 @@ depends = ["daemon:test", "voice:test"]
 
 [tasks.check]
 description = "Everything: tests, marketplace/QML checks, settings/size/bubble checks and every generated bundle"
-depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "vendor:check"]
+depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "vendor:check"]
 run = "echo all green"
 
 [tasks.install]
@@ -149,6 +149,10 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
   Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
 '''
+
+[tasks."qml:chat:check"]
+description = "Check the chat panel's text shaping (no agent image is ever fetched)"
+run = "node tools/qml/chat.js"
 
 [tasks."qml:settings:check"]
 description = "Check the settings search index: anchors, sections, and the searches that must land"
