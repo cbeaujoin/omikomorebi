@@ -499,14 +499,18 @@ Item {
             anchors.top: parent.top
             anchors.margins: 8
             // The user's own words and an agent's error (the daemon marks it
-            // `plain`) are shown as written; an answer is Markdown, with its
-            // lone tildes kept literal and its images made inert (ChatText.js
-            // says why).
+            // `plain`) are shown as written. The agent's Markdown is turned
+            // into themed rich text by ChatText.js (code, tables, links in the
+            // accent; nothing it writes is ever fetched or run as markup).
             readonly property bool plain: row.mine || !!(row.modelData && row.modelData.plain)
             text: !row.modelData ? ""
               : (label.plain ? String(row.modelData.text)
-                             : ChatText.markdown(row.modelData.text))
-            textFormat: label.plain ? Text.PlainText : Text.MarkdownText
+                             : ChatText.toRichText(row.modelData.text, {
+                                 foreground: root.foreground.toString(),
+                                 background: root.background.toString(),
+                                 accent: root.accent.toString()
+                               }))
+            textFormat: label.plain ? Text.PlainText : Text.RichText
             wrapMode: Text.WordWrap
             color: row.mine ? root.accent : root.foreground
             font.pixelSize: 11

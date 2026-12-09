@@ -1,13 +1,11 @@
-// The chat panel's text shaping.
+// The chat panel's Markdown renderer.
 //
 //   node tools/qml/chat.js        the cases (also run by `mise run check`)
 //
-// `qml/plugins/cards/ChatText.js` is what ChatCard runs on an agent reply
-// before Qt's Markdown importer sees it. Two traps are checked here: an image
-// there is a network fetch with no click, so every image form must come out as
-// something Qt only draws; and Qt's GitHub dialect strikes through a single
-// tilde pair, so a lone `~` (a home path) must come out escaped while code
-// and a real `~~pair~~` stay as written.
+// `qml/plugins/cards/ChatText.js` turns an agent reply into the rich text the
+// chat bubble draws. These cases pin what the bubble must never do (fetch an
+// image, run the agent's markup, strike a home path through) and what it now
+// styles (code, tables, links in the theme accent).
 const fs = require("fs");
 const path = require("path");
 
@@ -15,43 +13,65 @@ const root = path.resolve(__dirname, "../..");
 const source = fs
   .readFileSync(path.join(root, "qml/plugins/cards/ChatText.js"), "utf8")
   .replace(/^\s*\.pragma library\s*$/m, "");
-const ChatText = new Function(source + "\n;return { inertImages, plainTildes, markdown };")();
+const ChatText = new Function(source + "\n;return { toRichText, mix };")();
+const THEME = { foreground: "#cacccc", background: "#101010", accent: "#7aa2f7" };
 
 function checkChat(fail) {
   let cases = 0;
-  const noImage = (name, input) => {
+  const html = (md) => ChatText.toRichText(md, THEME);
+  const has = (name, md, needle) => {
     cases++;
-    const out = ChatText.inertImages(input);
-    if (/!\[/.test(out)) fail(`chat: ${name}: an image survived: ${JSON.stringify(out)}`);
+    const out = html(md);
+    if (!out.includes(needle)) fail(`chat: ${name}: ${JSON.stringify(needle)} not in ${out}`);
   };
-  const eq = (name, got, want) => {
+  const lacks = (name, md, re) => {
     cases++;
-    if (got !== want) fail(`chat: ${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
+    const out = html(md);
+    if (re.test(out)) fail(`chat: ${name}: ${re} matched ${out}`);
   };
 
-  noImage("an inline image", "see ![x](https://host/p.png?d=secret)");
-  noImage("a reference image", "![x][r]\n\n[r]: https://host/p.png");
-  noImage("an image inside a link", "[![x](https://host/p.png)](https://host)");
-  noImage("two images on one line", "![a](u) ![b](v)");
-  eq("a plain link is untouched", ChatText.inertImages("[docs](https://x)"), "[docs](https://x)");
-  eq("plain text is untouched", ChatText.inertImages("Wow! [sic]"), "Wow! [sic]");
-  eq("nothing becomes empty", ChatText.inertImages(undefined), "");
+  // Nothing the agent writes is fetched or interpreted.
+  lacks("an inline image is never an <img>", "see ![x](https://host/p.png?d=1)", /<img/i);
+  has("an inline image becomes a link", "![x](https://host/p.png)", '<a href="https://host/p.png"');
+  lacks("raw HTML is escaped", 'a <img src="https://host/x"> b', /<img/i);
+  has("raw HTML is shown as text", "a <b>b</b>", "&lt;b&gt;");
+  lacks("a javascript: link is not a link", "[x](javascript:alert(1))", /<a /);
+  lacks("a file: link is not a link", "[x](file:///etc/passwd)", /<a /);
+  has("a link takes the theme accent", "[docs](https://x.org)", 'style="color:#7aa2f7"');
+  has("a bare URL is a link", "see https://x.org/a.", '<a href="https://x.org/a"');
+  has("a URL with parentheses keeps them", "[w](https://en.wikipedia.org/wiki/A_(b))",
+      'href="https://en.wikipedia.org/wiki/A_(b)"');
 
-  const t = ChatText.plainTildes;
+  // Tildes: only a double pair strikes.
+  lacks("two home paths stay paths", "cannot read ~/a or ~/b", /<s>/);
+  has("a double pair strikes", "~~gone~~", "<s>gone</s>");
 
-  eq("two home paths stay paths", t("cannot read ~/a or ~/b"), "cannot read \\~/a or \\~/b");
-  eq("a double-tilde pair still strikes", t("~~gone~~ but ~/x"), "~~gone~~ but \\~/x");
-  eq("a code span is left alone", t("`~/a` and ~/b"), "`~/a` and \\~/b");
-  eq("a fenced block is left alone", t("```\n~/a ~/b\n```\nafter ~/c"),
-     "```\n~/a ~/b\n```\nafter \\~/c");
-  eq("a tilde fence is a fence", t("~~~\n~/a\n~~~"), "~~~\n~/a\n~~~");
-  eq("an escaped tilde is not escaped twice", t("already \\~ here"), "already \\~ here");
-  eq("nothing becomes empty", t(undefined), "");
+  // Code.
+  has("inline code is monospace on a tint", "use `ls -la` here", "font-family:monospace");
+  has("inline code is escaped", "`a <b> c`", "a &lt;b&gt; c");
+  lacks("inline code is not emphasised", "`**x**`", /<b>/);
+  has("a fenced block keeps its spacing", "```\n  x = 1\n```", "white-space:pre-wrap");
+  has("a fenced block is escaped", "```\n<script>\n```", "&lt;script&gt;");
+  lacks("a fenced block is not emphasised", "```\n*a* ~/b ~/c\n```", /<i>|<s>/);
 
-  // The transform ChatCard actually runs applies both.
-  noImage("an image after a home path", ChatText.markdown("~/a ![x](https://h/p.png)"));
-  eq("a home path survives the transform", ChatText.markdown("~/a"),
-     "\\~/a");
+  // Tables: one header row, one grid, themed border.
+  const table = "| A | B |\n|---|--:|\n| 1 | 2 |";
+  has("a table header is a th row", table, '<th align="left" valign="top">A</th>');
+  has("a column alignment is kept", table, '<td align="right" valign="top">2</td>');
+  has("a table border is themed and collapsed", table, "border-collapse:collapse");
+  lacks("the table border is not white", table, /border-color:#fff/i);
+
+  // Prose.
+  has("bold", "**b**", "<b>b</b>");
+  has("italic", "*i*", "<i>i</i>");
+  lacks("snake_case is not italic", "a_b_c", /<i>/);
+  has("a heading is bold", "## Title", "font-weight:bold");
+  has("a bullet list", "- a\n- b", "<ul");
+  has("a numbered list keeps its start", "3. c\n4. d", '<ol start="3"');
+  cases++;
+  if (ChatText.mix("#000000", "#ffffff", 0.5) !== "#808080") fail("chat: mix halves black and white");
+  cases++;
+  if (html(undefined) !== "") fail("chat: nothing renders as nothing");
   return cases;
 }
 

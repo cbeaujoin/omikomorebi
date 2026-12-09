@@ -130,7 +130,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   └── build-tour.js           # docs/assets/tour.gif: 30-second feature tour
 │   └── qml/                        # the QML checkers (also run by `mise run check`)
 │       ├── bubble.js               # speech-bubble placement cases
-│       ├── chat.js                 # chat text shaping: literal tildes, inert images
+│       ├── chat.js                 # the chat's Markdown renderer (ChatText.js)
 │       ├── keyboard/               # Qt Quick Test: Tab/Return/Space + accessible names
 │       ├── panel.js                # chat/settings card placement cases
 │       ├── settings.js             # settings search index: anchors and expected hits
