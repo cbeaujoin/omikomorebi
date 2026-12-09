@@ -356,6 +356,13 @@ def headless(agent_id: str, ask: bool = True) -> tuple[str, ...] | None:
         return spec
     for index, part in enumerate(spec):
         if part.startswith("{prompt"):
+            # `{prompt_file}` becomes a real argument, the value of the
+            # option before it (`--prompt-file {prompt_file}`): the flags go
+            # before that option, or it would take them as its value.
+            # `{prompt}` is dropped from argv (the text goes on stdin), so
+            # a `-p` before it is a mode switch, not an option with a value.
+            if part == "{prompt_file}" and index > 0 and spec[index - 1].startswith("-"):
+                index -= 1
             return spec[:index] + flags + spec[index:]
     return spec + flags
 

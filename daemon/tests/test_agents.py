@@ -381,10 +381,38 @@ def test_headless_keeps_approvals_unless_the_user_opts_out(menu):
         if not flags:
             assert allowed == spec, agent.id
             continue
-        # The bypass flags land before the prompt token, never after it.
-        assert allowed[:-1] == spec[:-1] + flags, agent.id
-        assert allowed[-1].startswith("{prompt}"), agent.id
+        # The bypass flags land before the prompt token (and before the
+        # option that owns it), never after it.
+        owned = 2 if spec[-1] == "{prompt_file}" and spec[-2].startswith("-") else 1
+        assert allowed == spec[:-owned] + flags + spec[-owned:], agent.id
     assert checked > 0
+
+
+@pytest.mark.parametrize("agent_id", sorted(agents.CAPABILITIES))
+def test_allow_all_flags_never_split_an_option_from_its_value(monkeypatch, agent_id):
+    # Not every adapter is in the fixture menu (muse is not), so build the
+    # row from the table itself.
+    spec = agents.CAPABILITIES[agent_id]
+    monkeypatch.setattr(
+        agents, "get", lambda wanted: agents.Agent(id=agent_id, name=agent_id, headless=spec)
+    )
+    argv = agents.headless(agent_id, ask=False)
+    if "{prompt_file}" in spec:
+        option = spec[spec.index("{prompt_file}") - 1]
+        if option.startswith("-"):
+            assert argv[argv.index("{prompt_file}") - 1] == option, argv
+    flags = agents.ALLOW_ALL.get(agent_id, ())
+    assert set(flags) <= set(argv)
+
+
+def test_muse_keeps_prompt_file_next_to_its_path(monkeypatch):
+    monkeypatch.setattr(
+        agents, "get",
+        lambda wanted: agents.Agent(id="muse", name="Muse", headless=agents.CAPABILITIES["muse"]),
+    )
+    assert agents.headless("muse", ask=False) == (
+        "muse", "exec", "--approval-mode", "never", "--prompt-file", "{prompt_file}",
+    )
 
 
 
