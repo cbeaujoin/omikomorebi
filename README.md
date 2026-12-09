@@ -325,11 +325,13 @@ row wakes him.
 
 ### Media
 
-A playing MPRIS player gives Omi the `party` face. A video player, or a
-**real** fullscreen window, makes him step aside until it ends; a maximized or
-tiled window that merely fills the monitor does not — he stays on top of it
-(smart follow parks him in the top middle). Two toggles auto-mute voice and/or
-listening while music plays; another turns the fullscreen/video vanishing off.
+A playing MPRIS player gives Omi the `party` face. A video player showing a
+video (a video file, or a stream in a window; mpv or vlc playing a song is
+music), or a **real** fullscreen window, makes him step aside until it ends;
+a maximized or tiled window that merely fills the monitor does not — he stays
+on top of it (smart follow parks him in the top middle). Two toggles auto-mute
+voice and/or listening while music plays; another turns the
+fullscreen/video vanishing off.
 
 More detail: [chat and skills](docs/usage/chat.md),
 [settings](docs/usage/settings.md), [placement](docs/usage/placement.md), and
