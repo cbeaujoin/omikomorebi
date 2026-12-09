@@ -409,21 +409,31 @@ def transcribe(path: str, language: str = "") -> str:
             return "" if text.lower() in NOISE else text
         for binary in ("whisper", "whisper-cli"):
             if shutil.which(binary):
-                command = [
-                    binary, "--model", "base", "--output-txt", "--output-dir",
-                    os.path.dirname(path), path,
-                ]
-                if language:
-                    command += ["--language", language]
-                result = subprocess.run(
-                    command, capture_output=True, text=True, timeout=300,
-                )
-                for name in os.listdir(os.path.dirname(path)):
-                    if name.endswith(".txt"):
-                        text = open(os.path.join(os.path.dirname(path), name)).read().strip()
-                        return "" if text.lower() in NOISE else text
-                if result.returncode != 0:
-                    raise RuntimeError("whisper failed")
+                # A private output directory, and only the file named after
+                # this capture: the capture lives in the shared temp dir, and
+                # "the first .txt in it" was any other program's (or user's)
+                # file, or the last turn's transcript, never cleaned up.
+                with tempfile.TemporaryDirectory(prefix="omikomorebi-whisper-") as out:
+                    command = [
+                        binary, "--model", "base", "--output-txt", "--output-dir",
+                        out, path,
+                    ]
+                    if language:
+                        command += ["--language", language]
+                    result = subprocess.run(
+                        command, capture_output=True, text=True, timeout=300,
+                    )
+                    if result.returncode != 0:
+                        raise RuntimeError("whisper failed")
+                    stem = os.path.splitext(os.path.basename(path))[0]
+                    try:
+                        with open(
+                            os.path.join(out, stem + ".txt"), encoding="utf-8"
+                        ) as handle:
+                            text = handle.read().strip()
+                    except OSError:
+                        continue
+                return "" if text.lower() in NOISE else text
         endpoint = os.environ.get("WHISPER_API_BASE", "").rstrip("/")
         key = os.environ.get("WHISPER_API_KEY", "")
         if endpoint and key:
