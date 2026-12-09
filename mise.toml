@@ -67,12 +67,30 @@ run = "echo all green"
 description = "Install/refresh this folder into the user plugin dir, restart the daemon and the shell"
 run = '''
 set -e
+DEST="$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi"
+UNIT="$HOME/.config/systemd/user/omikomorebi.service"
+# A marketplace install is a git checkout: syncing over it leaves it dirty and
+# the next `omarchy plugin update` refuses to fast-forward. Remove it first
+# (or link this checkout there) unless you mean it.
+if [ -d "$DEST/.git" ] && [ -z "$OMIKOMOREBI_INSTALL_OVER_GIT" ]; then
+  echo "install: $DEST is a git checkout (a marketplace install); remove it first," >&2
+  echo "install: or set OMIKOMOREBI_INSTALL_OVER_GIT=1 to sync over it anyway" >&2
+  exit 1
+fi
+mkdir -p "$DEST"
 rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv \
-  --exclude=docs/superpowers ./ \
-  "$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/"
-cp systemd/omikomorebi.service "$HOME/.config/systemd/user/"
+  --exclude=__pycache__ --exclude=.pytest_cache --exclude=.ruff_cache \
+  --exclude=docs/superpowers ./ "$DEST/"
+# The unit is *linked* by the plugin's own wiring, never copied, so a later
+# update changes it in place. Drop a copy this task made in earlier releases
+# (byte-identical to ours); a unit the user edited is left alone.
+if [ -f "$UNIT" ] && [ ! -L "$UNIT" ] && cmp -s "$UNIT" systemd/omikomorebi.service; then
+  rm -f "$UNIT"
+fi
+python3 "$DEST/bin/omikomorebi-wire" auto
 systemctl --user daemon-reload
-systemctl --user restart omikomorebi
+# Load the new daemon code; a service switched off stays off.
+systemctl --user try-restart omikomorebi
 omarchy-restart-shell
 # The shell restart closes the overlay: summon Omi back so the new QML is on
 # screen. The shell needs a moment to accept the call after the restart.
