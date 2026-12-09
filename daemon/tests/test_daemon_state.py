@@ -461,3 +461,50 @@ def test_the_permission_notice_is_skipped_while_the_chat_is_open(d, monkeypatch)
 
     assert d.has_panel("chat") is True
     assert calls == []
+
+
+def test_permission_step_follows_a_live_turn(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(agentchat, "watching", lambda: True)
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is True
+
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+
+def test_permission_step_clears_when_the_watch_stops(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.permission_pending = True
+    monkeypatch.setattr(agentchat, "watching", lambda: False)
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+
+def test_permission_step_clears_when_the_service_goes_away(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.permission_pending = True
+    monkeypatch.setattr(agentchat, "watching", lambda: True)
+    monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+
+def test_permission_step_disarms_an_idle_session(d, monkeypatch):
+    monkeypatch.setattr(agentchat, "watching", lambda: True)
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    disarmed = []
+    monkeypatch.setattr(agentchat, "disarm_watch", lambda: disarmed.append(True))
+    loops.permission_step(d)
+    assert disarmed == [True]

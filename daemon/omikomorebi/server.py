@@ -158,6 +158,7 @@ class Daemon:
             self._spawn(lambda: loops.desktop_loop(self), "desktop")
             self._spawn(lambda: loops.ptt_loop(self), "ptt-key")
         self._spawn(lambda: loops.media_loop(self), "media")
+        self._spawn(lambda: loops.permission_loop(self), "permission")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
         self._spawn(lambda: loops.wake_loop(self), "wake")
 

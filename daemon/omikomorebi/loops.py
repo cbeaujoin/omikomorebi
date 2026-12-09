@@ -13,6 +13,7 @@ import threading
 import time
 
 from . import config
+from .agent import agentchat
 from .desktop import hyprland, media, placement
 from .voice import ear
 
@@ -294,3 +295,39 @@ def apply_media(daemon, info: dict) -> None:
         daemon.mutes.engage("media", keys)
     else:
         daemon.mutes.release("media")
+
+
+# --------------------------------------------------------- the permission watch
+
+
+def permission_step(daemon) -> None:
+    """Follow a live chat turn until OpenCode has nothing left to ask.
+
+    The watcher is armed by a turn and disarmed here the moment the session is
+    idle with nothing pending, so an idle companion costs nothing. A request
+    the user answered, a session that died, or a service that went away all
+    clear the cue: a stale "needs you" is worse than no cue at all.
+    """
+    if not agentchat.watching():
+        if daemon.permission_pending:
+            daemon.set_permission_pending(False)
+        return
+    info = agentchat.watch()
+    if not info.get("ok"):
+        if daemon.permission_pending:
+            daemon.set_permission_pending(False)
+        return
+    pending = list(info.get("permissions") or [])
+    daemon.set_permission_pending(bool(pending))
+    if not info.get("busy") and not pending:
+        agentchat.disarm_watch()
+
+
+def permission_loop(daemon) -> None:
+    """Poll the live chat turn for a request; the panel's poll is not enough."""
+    while not daemon.stop_event.is_set():
+        try:
+            permission_step(daemon)
+        except Exception as error:  # noqa: BLE001 - the chat is optional
+            print(f"omikomorebi: permission watch failed ({error})", flush=True)
+        daemon.stop_event.wait(2.0)
