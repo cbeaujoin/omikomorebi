@@ -111,8 +111,15 @@ directory OpenCode and other agents scan:
 
 - **`omikomorebi`** — what the companion is, its CLI, where its settings, state
   and workspace live. Linked once you switch skills on.
-- **`omarchy`, `diagnose-crash`, `omarchy-app`** — installed by Omarchy;
-  listed in the UI, never touched.
+- **`omarchy`, `omarchy-contribute`, `omarchy-diagnose-crash`** — the desktop
+  manual, reporting a bug or a fix upstream, and reading a core dump.
+- **`omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`,
+  `omarchy-make-game`** — building each kind of Omarchy extension. The empty
+  chat offers these four as starters.
+
+  All seven are installed and linked by Omarchy itself and listed in the UI,
+  never touched; the list is read from Omarchy's own skills tree, so a skill a
+  later release adds appears without an Omi update.
 - **`mocchi`** — optional: the Omarchy community's desktop triage workflow
   (symptom → short answer plus a ready-to-post report). **Settings → Agent →
   Skills → install** adds it *files only* — `omarchy plugin add` without

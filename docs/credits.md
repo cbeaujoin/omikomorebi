@@ -11,7 +11,8 @@
   keeps its own reservation (see `vendor/avatars/omi/LICENSE`).
 - **[Omarchy](https://omarchy.org)** ([omacom/omarchy](https://github.com/omacom/omarchy)):
   the shell, the plugin system, voxtype, the agent registry and the agent
-  skills (`omarchy`, `diagnose-crash`, `omarchy-app`) the companion builds on.
+  skills (`omarchy`, `omarchy-contribute`, `omarchy-diagnose-crash` and the
+  `omarchy-make-*` builders) the companion builds on.
 - **[Pawmpt](https://github.com/qempexe/omarchy-pawmpt)** by
   [qempexe](https://github.com/qempexe): another desktop pal for Omarchy. Its
   feature set — chat actions and stop, approval cards, selection prompts,

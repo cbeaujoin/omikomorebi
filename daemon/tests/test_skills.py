@@ -145,9 +145,70 @@ def test_link_verb_links_an_installed_mocchi(home):
     assert skills.link("ghost")["ok"] is False
 
 
-def test_status_names_the_three_tiers(home):
+SEVEN = [
+    "omarchy",
+    "omarchy-contribute",
+    "omarchy-diagnose-crash",
+    "omarchy-make-app",
+    "omarchy-make-game",
+    "omarchy-make-plugin",
+    "omarchy-make-theme",
+]
+
+
+@pytest.fixture
+def omarchy_tree(tmp_path, monkeypatch):
+    """A stand-in for `/usr/share/omarchy`'s skills tree: the seven, one
+    unknown skill, and a directory that is not a skill."""
+    share = tmp_path / "omarchy"
+    root = share / "default" / "agents" / "skills"
+    for name in SEVEN + ["omarchy-make-noise"]:
+        (root / name).mkdir(parents=True)
+        (root / name / "SKILL.md").write_text(
+            "---\nname: " + name + "\n---\n", encoding="utf-8"
+        )
+    (root / "not-a-skill").mkdir()
+    monkeypatch.setenv("OMARCHY_PATH", str(share))
+    return root
+
+
+def test_native_roster_is_discovered(home, omarchy_tree):
+    rows = skills.status()["skills"]
+    ids = [row["id"] for row in rows if row["id"].startswith("omarchy")]
+    assert ids == SEVEN + ["omarchy-make-noise"]
+    by_id = {row["id"]: row for row in rows}
+    assert by_id["omarchy-make-theme"]["label"] == "Make a theme"
+    assert by_id["omarchy-make-theme"]["note"] == (
+        "a colors.toml palette and two wallpapers"
+    )
+    assert by_id["omarchy-make-theme"]["managed"] is False
+    assert by_id["omarchy-make-noise"]["label"] == "Make noise"
+    assert by_id["omarchy-make-noise"]["note"] == "Omarchy skill"
+
+
+def test_roster_falls_back_when_the_tree_is_absent(home, tmp_path, monkeypatch):
+    monkeypatch.setenv("OMARCHY_PATH", str(tmp_path / "absent"))
+    assert skills.omarchy_skills() == list(skills.OMARCHY_FALLBACK)
+
+
+def test_context_names_the_discovered_skills(home, omarchy_tree):
+    (home / ".agents" / "skills").mkdir(parents=True, exist_ok=True)
+    for name in SEVEN + ["omarchy-make-noise"]:
+        os.symlink(omarchy_tree / name, home / ".agents" / "skills" / name)
+    text = skills.context(True)
+    assert "omarchy-make-theme" in text
+    assert "omarchy-make-noise" in text
+    assert "diagnose-crash " not in text
+
+
+def test_status_names_the_four_tiers(home, omarchy_tree):
     _install_mocchi(_mocchi_plugin())
     skills.heal(True)
+    (home / ".agents" / "skills").mkdir(parents=True, exist_ok=True)
+    os.symlink(
+        omarchy_tree / "omarchy-make-theme",
+        home / ".agents" / "skills" / "omarchy-make-theme",
+    )
     info = skills.status()
     by_id = {row["id"]: row for row in info["skills"]}
     assert by_id["omikomorebi"]["managed"] is True
@@ -156,6 +217,7 @@ def test_status_names_the_three_tiers(home):
     assert by_id["mocchi"]["linked"] is True
     assert by_id["mocchi"]["enabled"] is False
     assert by_id["omarchy"]["managed"] is False
+    assert by_id["omarchy-make-theme"]["linked"] is True
     assert info["lines"][0].startswith("skills in ")
 
 

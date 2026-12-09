@@ -31,8 +31,20 @@ OWN = "omikomorebi"
 MOCCHI = "mocchi"
 MOCCHI_ID = "io.github.signaldirective.mocchi"
 MOCCHI_URL = "https://github.com/signaldirective/mocchi.git"
-# Omarchy wires these itself; listed for the settings card, never managed here.
-OMARCHY_SKILLS = ("omarchy", "diagnose-crash", "omarchy-app")
+# Omarchy wires these itself; listed for the settings card, never managed
+# here. The roster is discovered from its installed tree, so a skill a later
+# release adds shows up without an Omi release; the table is the fallback and
+# the curated copy.
+OMARCHY_COPY: dict[str, tuple[str, str]] = {
+    "omarchy": ("Omarchy desktop", "the desktop's own manual: settings, bar, themes, shell"),
+    "omarchy-contribute": ("Contribute to Omarchy", "report a bug, suggest a feature, open a PR"),
+    "omarchy-diagnose-crash": ("Diagnose a crash", "read a core dump and say why it crashed"),
+    "omarchy-make-app": ("Make an app", "a Qt Quick app, built and packaged"),
+    "omarchy-make-game": ("Make a game", "a single-file browser game or 3D toy"),
+    "omarchy-make-plugin": ("Make a plugin", "a bar widget, popup card or keyboard panel"),
+    "omarchy-make-theme": ("Make a theme", "a colors.toml palette and two wallpapers"),
+}
+OMARCHY_FALLBACK = tuple(OMARCHY_COPY)
 
 
 # ------------------------------------------------------------------- the paths
@@ -53,6 +65,45 @@ def _plugins_dir() -> Path:
 
 def link_for(name: str) -> Path:
     return skills_home() / name
+
+
+def omarchy_skills_dir() -> Path:
+    """Omarchy's installed skills tree, under the same root `agents.py` reads."""
+    base = Path(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy")
+    return base / "default" / "agents" / "skills"
+
+
+def omarchy_skills() -> list[str]:
+    """The ids Omarchy links into ``~/.agents/skills``, from its own tree.
+
+    A missing tree (an older install, a test sandbox) falls back to the ids
+    this release knows, so the card never goes blank.
+    """
+    root = omarchy_skills_dir()
+    try:
+        found = {
+            entry.name
+            for entry in root.iterdir()
+            if entry.is_dir() and (entry / "SKILL.md").is_file()
+        }
+    except OSError:
+        found = set()
+    if not found:
+        return list(OMARCHY_FALLBACK)
+    known = [name for name in OMARCHY_FALLBACK if name in found]
+    extra = sorted(found.difference(OMARCHY_FALLBACK))
+    return known + extra
+
+
+def _omarchy_label(name: str) -> tuple[str, str]:
+    """The card's label and note for a native skill; new ids stay readable."""
+    if name in OMARCHY_COPY:
+        return OMARCHY_COPY[name]
+    words = name.split("-")
+    if words and words[0] == "omarchy":
+        words = words[1:]
+    label = " ".join(words).strip().capitalize() or "Omarchy skill"
+    return label, "Omarchy skill"
 
 
 # ----------------------------------------------------------------- the plugins
@@ -222,11 +273,12 @@ def status() -> dict:
         _row(OWN, "Omikomorebi", OURS, managed=True, installed=OURS.exists(),
              note="what the companion is and how to drive it"),
     ]
-    for name in OMARCHY_SKILLS:
+    for name in omarchy_skills():
         link = link_for(name)
+        label, note = _omarchy_label(name)
         rows.append(
-            _row(name, name, link if link.exists() else None, managed=False,
-                 installed=link.exists(), note="installed by Omarchy")
+            _row(name, label, link if link.exists() else None, managed=False,
+                 installed=link.exists(), note=note)
         )
     plugin = mocchi_plugin()
     mocchi_skill = _mocchi_skill(plugin) if plugin else None
@@ -335,12 +387,16 @@ def context(enabled: bool | None = None) -> str:
         "",
         "This is about tool use; the reply format above still applies.",
     ]
-    present = [name for name in OMARCHY_SKILLS if (home / name).exists()]
+    present = [name for name in omarchy_skills() if (home / name).exists()]
     if present:
         lines.append(
             "Omarchy installed the " + ", ".join(f"`{name}`" for name in present)
             + " skill(s) with the system. If your agent lists skills, use them"
             " by name; otherwise read `<skill>/SKILL.md` before answering."
+        )
+        lines.append(
+            "For a new theme, plugin, app or game, read and follow the matching"
+            " `omarchy-make-*` skill instead of improvising."
         )
     ours = home / OWN
     if ours.exists():
