@@ -106,6 +106,15 @@ def test_opencode_creates_omi_its_own_session_in_the_workspace(workspace, monkey
     assert state["session"] == "ses_omi"
 
 
+def test_the_transcript_is_private(workspace):
+    """chat.json keeps every user turn verbatim: 0600 in a 0700 folder."""
+    agentchat._save({"agent": "", "session": "", "messages": [{"role": "user", "text": "hi"}]})
+    path = agentchat._state_path()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert [p.name for p in path.parent.iterdir()] == ["chat.json"]
+
+
 def test_opencode_reuses_the_remembered_session(workspace, monkeypatch):
     client = FakeOpencode()
     monkeypatch.setattr(agentchat, "_request", client)

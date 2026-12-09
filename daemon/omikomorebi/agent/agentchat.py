@@ -35,7 +35,7 @@ import urllib.request
 from pathlib import Path
 
 from . import agents, contract, skills
-from .. import config
+from .. import config, private
 from ..desktop import avatars
 
 SERVICE = "~/.local/state/opencode/service.json"
@@ -92,11 +92,8 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    path = _state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=1) + "\n")
-    os.replace(tmp, path)
+    # The transcript is the most private file the plugin keeps: 0600.
+    private.write_text(_state_path(), json.dumps(state, indent=1) + "\n")
 
 
 INSTRUCTIONS_PATH = Path(__file__).with_name("instructions.md")

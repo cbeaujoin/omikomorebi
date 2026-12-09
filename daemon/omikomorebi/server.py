@@ -596,7 +596,9 @@ class Daemon:
             model = str((settings.get("wakeword") or {}).get("model") or "")
             text = self._strip_wake(text, model)
             if text:
-                print(f"omikomorebi: wake heard {text!r}", flush=True)
+                # Shape only, like _speak: the journal outlives `forget` and
+                # is readable by wheel/adm/systemd-journal members.
+                print(f"omikomorebi: wake heard {len(text)} chars", flush=True)
             if not text or text.lower() in ear.NOISE:
                 self.set_state("idle")
                 return {"ok": True, "heard": ""}

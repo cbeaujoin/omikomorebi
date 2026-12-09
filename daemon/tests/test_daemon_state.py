@@ -112,6 +112,8 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     assert payload["bubble"] == "thinking"
     assert payload["avatar"] == "omi"
     assert payload["ink"] == "#9ece6a"
+    # The bubble is the agent's reply: private, like the transcript.
+    assert state_file.stat().st_mode & 0o777 == 0o600
 
 
 def test_stopping_mirrors_offline_with_the_chosen_character(tmp_path):

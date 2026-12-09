@@ -7,7 +7,9 @@ The plugin asks for no sudo, no pkexec, and no extra group.
 
 **What it writes.** The daemon owns `~/.config/omikomorebi/config.json` and
 `~/.local/state/omikomorebi/` (`state.json`, `chat.json`, the sleep/service
-markers). His own agent workspace (`~/.local/share/omikomorebi/agent` by
+markers). `config.json`, `state.json` and `chat.json` are `0600` in `0700`
+folders, and the journal gets the length of a hands-free command, never its
+words. His own agent workspace (`~/.local/share/omikomorebi/agent` by
 default) gets an `AGENTS.md` carrying the reply contract, and `CLAUDE.md` and
 `GEMINI.md` alongside it. A workspace you chose yourself in Settings is never
 given a file it did not already have, and a file without Omi's managed header

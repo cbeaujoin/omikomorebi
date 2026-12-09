@@ -369,6 +369,25 @@ def test_concurrent_updates_never_lose_a_setting(sandbox):
     assert sorted(p.name for p in config.config_path().parent.iterdir()) == ["config.json"]
 
 
+def test_the_config_is_private(sandbox):
+    """0600 in a 0700 folder: not readable by other users even with a 0755 home."""
+    config.update({"size": 300})
+    path = config.config_path()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_a_folder_from_an_older_build_is_tightened(sandbox):
+    path = config.config_path()
+    path.parent.mkdir(parents=True)
+    path.parent.chmod(0o755)
+    path.write_text("{}")
+    path.chmod(0o644)
+    config.update({"size": 300})
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
 def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
     config.update(
         {

@@ -25,10 +25,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 import threading
 from pathlib import Path
 
+from . import private
 from .desktop import avatars
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
@@ -446,27 +446,12 @@ def save(settings: dict) -> None:
     # Nothing reaches disk with a provider on and replies silenced, even if a
     # caller bypassed update()/set_provider().
     _couple_voice(settings)
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # A temp file of its own per write: a shared "config.json.tmp" let one
-    # writer move another's half-written file into place, and the next read
-    # of that torn file fell back to the defaults and saved them. The lock
-    # is the same one update()/set_provider() hold (re-entrant), so a direct
-    # caller of save() cannot interleave with a read-modify-write either.
+    # `private.write_text` gives the write its own 0600 temp file and moves it
+    # into place; the lock is the same one update()/set_provider() hold
+    # (re-entrant), so a direct caller of save() cannot interleave with a
+    # read-modify-write either.
     with _LOCK:
-        fd, tmp = tempfile.mkstemp(
-            dir=path.parent, prefix=path.name + ".", suffix=".tmp"
-        )
-        try:
-            with os.fdopen(fd, "w") as handle:
-                handle.write(json.dumps(settings, indent=2) + "\n")
-            os.replace(tmp, path)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        private.write_text(config_path(), json.dumps(settings, indent=2) + "\n")
 
 
 def update(patch: dict) -> dict:
