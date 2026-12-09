@@ -98,6 +98,12 @@ class Daemon:
         self._tts_process: subprocess.Popen | None = None
         self.roaming = roaming.Roaming()
         self.activity = activity.Activity()
+        # OpenCode is parked on a permission request. The watcher sets it, the
+        # bubble and the bar read it, and it holds off the sleep. `permission_
+        # notified` says whether the desktop notification already fired, so a
+        # request is announced once — later, if the chat was in front.
+        self.permission_pending = False
+        self.permission_notified = False
         # The mood the client is showing, if any. The idle rotation avoids
         # repeating it; the client reverts to the state face on its own.
         self.mood = ""
@@ -155,6 +161,7 @@ class Daemon:
             self._spawn(lambda: loops.desktop_loop(self), "desktop")
             self._spawn(lambda: loops.ptt_loop(self), "ptt-key")
         self._spawn(lambda: loops.media_loop(self), "media")
+        self._spawn(lambda: loops.permission_loop(self), "permission")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
         self._spawn(lambda: loops.wake_loop(self), "wake")
 
@@ -638,6 +645,24 @@ class Daemon:
         if self.state == "sleeping":
             self.set_state("idle")
 
+    def set_permission_pending(self, active: bool) -> None:
+        """Raise or clear the "waiting on you" cue.
+
+        A request is a reason to stay awake, and both edges restart the quiet
+        clock: the sleep countdown should start when the request is dealt
+        with, not from mid-turn. `loops.permission_notify` owns the desktop
+        notification: a request is announced once, and later than this if the
+        chat had the user's attention when it arrived.
+        """
+        active = bool(active)
+        if active == self.permission_pending:
+            return
+        self.permission_pending = active
+        self.permission_notified = False
+        self.note_turn()
+        self._mirror()
+        self.push("permission " + ("1" if active else "0"))
+
     def rest_step(self, now: float) -> None:
         """Fall asleep after the configured quiet spell.
 
@@ -648,6 +673,10 @@ class Daemon:
         if self.state != "idle" or self.panel_open or self.vanish:
             return
         if self.media != "none":
+            return
+        # A request is the opposite of quiet: the user has not dealt with the
+        # turn yet, so the character stays up to hold the bubble.
+        if self.permission_pending:
             return
         try:
             minutes = float(config.config().get("sleep_after") or 0)
@@ -709,6 +738,7 @@ class Daemon:
                 self.bubble,
                 str(settings.get("avatar") or avatars.default_id()),
                 str(settings.get("ink") or "theme"),
+                self.permission_pending,
             )
 
     # --------------------------------------------------------------------- ctl
@@ -776,9 +806,31 @@ class Daemon:
             self.set_bubble("My agent stopped: " + str(reply.get("error"))[:180])
             return {"ok": False, "error": str(reply.get("error"))}
 
-        text = str(reply.get("text") or "")
+        return self.deliver(str(reply.get("text") or ""))
+
+    def deliver(self, text: str) -> dict:
+        """Normalize one agent reply and apply it: bubble, face, voice."""
         envelope = contract.envelope(text)
         return self._deliver(envelope if envelope is not None else contract.plain(text))
+
+    def deliver_last(self) -> None:
+        """Bubble the reply of a turn that finished behind our back.
+
+        A chat turn lands in the session asynchronously: the panel shows it,
+        and until now nothing else did. When the watcher sees the turn end,
+        this delivers the newest message the way a voice turn delivers its
+        own reply — once, because the state transition is the dedup key.
+        """
+        reply = agentchat.history(limit=1)
+        messages = reply.get("messages") or []
+        last = messages[0] if messages else None
+        # The shaped message carries the display text (the detail, what the
+        # panel shows) and the raw envelope; the bubble is the envelope's.
+        text = str((last or {}).get("raw") or (last or {}).get("text") or "")
+        if last is not None and last.get("role") == "assistant" and text:
+            self.deliver(text)
+        else:
+            self.set_state("idle")
 
     def _ask_companion(self, text: str) -> dict:
         """The no-agent fallback: the strict-JSON voice brain."""

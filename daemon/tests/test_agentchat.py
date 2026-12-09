@@ -724,3 +724,122 @@ def test_a_language_change_reinstructs_the_session(monkeypatch, workspace):
     agentchat._opencode_send("bonjour")
     assert agentchat.PROTOCOL_START in fake.prompts[2]
     assert "Always answer in Français" in fake.prompts[2]
+
+
+# ------------------------------------------------------------- the permission watch
+
+
+def test_watch_reports_busy_and_pending(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat,
+        "_opencode_session",
+        lambda directory: ("ses_omi", {"time": {"busy": 5, "idle": 1}}),
+    )
+    pending = [{"id": "per_1", "title": "run ls", "detail": "bash ls"}]
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: pending)
+
+    info = agentchat.watch()
+
+    assert info["ok"] is True
+    assert info["busy"] is True
+    assert info["permissions"] == pending
+
+
+def test_watch_reports_a_quiet_session(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat,
+        "_opencode_session",
+        lambda directory: ("ses_omi", {"time": {"busy": 1, "idle": 9}}),
+    )
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
+
+    info = agentchat.watch()
+
+    assert info == {"ok": True, "busy": False, "permissions": []}
+
+
+def test_watch_reports_a_quiet_headless_agent(monkeypatch):
+    """Another agent is not refused: it is quiet, and quiet is a state."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
+
+
+def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+
+    def broken(directory):
+        raise RuntimeError("the opencode service is not running")
+
+    monkeypatch.setattr(agentchat, "_opencode_session", broken)
+    assert agentchat.watch() == {"ok": False}
+
+
+def test_watch_needs_no_arming(monkeypatch):
+    """The watcher probes unconditionally: a request between polls is still seen."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {"time": {}})
+    )
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
+
+
+def test_a_resolved_request_is_not_an_error(monkeypatch, workspace):
+    """Clicking a request OpenCode already resolved must not read as a failure.
+
+    The id is gone by the time it is clicked — answered in the TUI, expired,
+    or answered twice — and a 404 for it is the *answer*, not an error.
+    """
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
+    )
+
+    def client(path, payload=None):
+        if path.endswith("/reply"):
+            raise RuntimeError(
+                'opencode API 404: {"_tag":"PermissionNotFoundError",'
+                '"requestID":"per_gone","message":"not found"}'
+            )
+        return {"data": []}
+
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    reply = agentchat.reply_permission("per_gone", "once")
+
+    assert reply["ok"] is True
+    assert reply["resolved"] is True
+    assert reply["permissions"] == []
+
+
+def test_a_reply_carries_the_requests_that_remain(monkeypatch, workspace):
+    """The panel must drop a resolved row at once, not on the next poll."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
+    )
+
+    def client(path, payload=None):
+        if path.endswith("/reply"):
+            return {"data": {}}
+        return {"data": [{"id": "per_other", "action": "shell", "resources": ["ls"]}]}
+
+    monkeypatch.setattr(agentchat, "_request", client)
+
+    reply = agentchat.reply_permission("per_x", "once")
+
+    assert reply["ok"] is True
+    assert [row["id"] for row in reply["permissions"]] == ["per_other"]
+
+
+def test_watch_reports_a_headless_run(monkeypatch):
+    """Headless agents park on nothing, but they do run: busy is the run."""
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
+    agentchat._BUSY["claude"] = True
+    try:
+        assert agentchat.watch() == {"ok": True, "busy": True, "permissions": []}
+    finally:
+        agentchat._BUSY["claude"] = False
+    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}

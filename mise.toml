@@ -67,7 +67,8 @@ run = "echo all green"
 description = "Install/refresh this folder into the user plugin dir, restart the daemon and the shell"
 run = '''
 set -e
-rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv ./ \
+rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv \
+  --exclude=docs/superpowers ./ \
   "$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/"
 cp systemd/omikomorebi.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload

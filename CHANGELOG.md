@@ -3,6 +3,36 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 1.0.1 — 2026-12-09
+
+The *ask before acting* release: a pending permission is noticed everywhere,
+the character's face follows the turn, and the agent's own window opens once.
+
+- **The skills list is Omarchy's own.** The roster is discovered from Omarchy's
+  installed skills tree (curated labels, a fallback roster for older installs),
+  so the seven skills Omarchy 4.6 ships — and anything it adds later — appear
+  without an Omi release. The empty chat offers four starters that name the
+  `omarchy-make-*` skills, only for skills Omarchy has linked.
+- **A pending permission is no longer only in the panel.** The bubble stays on
+  "Can I run that?" and never fades, the character wears the kit's warning
+  face, the bar pulses **needs you**, and a sticky notification offers
+  **Answer**, which summons the chat. Omi does not fall asleep while it
+  waits. Answering or denying clears every cue at the click; a request OpenCode
+  already resolved — answered in the TUI, answered twice, or expired — reads
+  as an answer, not an error; and the panel shows a second request as soon as
+  it arrives.
+- **The face follows the turn.** Sending from the chat is a thinking turn, and
+  the reply of a finished turn is bubbled and spoken when voice output is on —
+  the envelope's `bubble`, never its display detail — whichever agent ran it.
+  The idle mood rotation holds its face while a request waits.
+- **The agent's own window opens once and focused.** Its Hyprland address is
+  remembered, so a second click focuses the TUI instead of stacking another
+  window; the focus goes through the dispatcher string Hyprland 0.57 kept.
+- Fixes: a resolved permission request no longer answers with a 404; the
+  permission watcher never disarms, so no request between two polls is
+  missed; the notification fires once per request, and later than the request
+  if the chat had your attention when it arrived.
+
 ## 1.0.0 — 2026-12-07
 
 First public release: the marketplace install, the Omi/Ghostmi characters,

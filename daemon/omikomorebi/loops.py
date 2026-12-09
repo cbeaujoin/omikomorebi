@@ -12,7 +12,8 @@ import os
 import threading
 import time
 
-from . import config
+from . import config, notify
+from .agent import agentchat
 from .desktop import hyprland, media, placement
 from .voice import ear
 
@@ -294,3 +295,64 @@ def apply_media(daemon, info: dict) -> None:
         daemon.mutes.engage("media", keys)
     else:
         daemon.mutes.release("media")
+
+
+# --------------------------------------------------------- the permission watch
+
+
+def permission_step(daemon) -> None:
+    """Follow a live chat turn until OpenCode has nothing left to ask.
+
+    The watcher is armed by a turn and disarmed here the moment the session is
+    idle with nothing pending, so an idle companion costs nothing. A request
+    the user answered, a session that died, or a service that went away all
+    clear the cue: a stale "needs you" is worse than no cue at all.
+    """
+    info = agentchat.watch()
+    if not info.get("ok"):
+        if daemon.permission_pending:
+            daemon.set_permission_pending(False)
+        return
+    pending = list(info.get("permissions") or [])
+    daemon.set_permission_pending(bool(pending))
+    if pending:
+        # Re-send the line while the request holds: a reconnected overlay
+        # catches up without the hello replay growing (the same rule as the
+        # `pointer` verb). The push is idempotent on the client.
+        daemon.push("permission 1")
+    # The face follows the turn, not the cue: working while the session is
+    # busy, idle once it is quiet. A pending request outranks both on the
+    # face (OmiAvatar.attention), so this only sets the state underneath.
+    busy = bool(info.get("busy"))
+    if busy and daemon.state == "idle":
+        daemon.set_state("thinking")
+    elif not busy and daemon.state == "thinking":
+        # The turn ended: bubble its reply the way a voice turn does, or
+        # simply return to idle when there is nothing to deliver.
+        daemon.deliver_last()
+
+
+def permission_notify(daemon) -> None:
+    """Announce a pending request on the desktop, once.
+
+    Held back while the chat panel has the user's attention, and raised the
+    moment they close it without answering: that is exactly the case the
+    bubble and the bar cannot reach (a fullscreen window, another workspace).
+    """
+    if not daemon.permission_pending or daemon.permission_notified:
+        return
+    if daemon.has_panel("chat"):
+        return
+    daemon.permission_notified = True
+    notify.ask()
+
+
+def permission_loop(daemon) -> None:
+    """Poll the live chat turn for a request; the panel's poll is not enough."""
+    while not daemon.stop_event.is_set():
+        try:
+            permission_step(daemon)
+            permission_notify(daemon)
+        except Exception as error:  # noqa: BLE001 - the chat is optional
+            print(f"omikomorebi: permission watch failed ({error})", flush=True)
+        daemon.stop_event.wait(2.0)

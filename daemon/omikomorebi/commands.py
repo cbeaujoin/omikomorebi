@@ -16,7 +16,7 @@ import threading
 
 from . import config as configmod
 from .agent import agentchat, agents, contract, skills
-from .desktop import avatars, clipboard
+from .desktop import agentwin, avatars, clipboard
 from .voice import ear, probe, providers, speak, welcome
 
 
@@ -165,6 +165,31 @@ def _setup_done(daemon, message: dict) -> dict:
     return _config_reply(settings, daemon)
 
 
+def _agent_open(daemon, message: dict) -> dict:
+    """Open the agent's own window, focused: once per kind.
+
+    Two windows exist: the OpenCode TUI for this session, and the terminal
+    hand-off for the headless agents. Each is remembered by its own address,
+    so a second click focuses the window instead of stacking another one.
+    """
+    kind = str(message.get("kind") or "session")
+    if kind == "session":
+        argv = ["uwsm-app", "--", "xdg-terminal-exec"]
+        directory = str(configmod.config().get("agent_dir") or "")
+        if directory:
+            argv.append("--dir=" + directory)
+        argv.append("--")
+        argv.append("opencode")
+        session = agentchat.session_id()
+        if session:
+            argv.extend(["--session", session])
+    elif kind == "terminal":
+        argv = ["omarchy", "agent"]
+    else:
+        return {"ok": False, "error": "unknown window: " + kind}
+    return agentwin.focus_or_launch(kind, argv)
+
+
 def _skills(daemon, message: dict) -> dict:
     """The skill links: status, heal, link, unlink, install Mocchi."""
     action = str(message.get("action") or "status")
@@ -258,7 +283,12 @@ def _chat(daemon, message: dict) -> dict:
     action = str(message.get("action") or "history")
     if action == "send":
         daemon.note_turn()
-        return agentchat.send(str(message.get("text") or ""))
+        reply = agentchat.send(str(message.get("text") or ""))
+        if reply.get("ok"):
+            # The turn is live: the character works while the agent runs, and
+            # the watcher returns him to idle when the session goes quiet.
+            daemon.set_state("thinking")
+        return reply
     if action == "reset":
         return agentchat.reset()
     if action == "cancel":
@@ -268,9 +298,15 @@ def _chat(daemon, message: dict) -> dict:
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
     if action == "permission":
-        return agentchat.reply_permission(
+        reply = agentchat.reply_permission(
             str(message.get("id") or ""), str(message.get("decision") or "")
         )
+        if reply.get("ok"):
+            # The click, not the next watcher tick, ends the cue: the reply
+            # carries the requests that remain, so a second ask keeps it and
+            # nothing left clears it at once.
+            daemon.set_permission_pending(bool(reply.get("permissions")))
+        return reply
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )
@@ -467,6 +503,7 @@ _VERBS = {
     "config set": _config_set,
     "setup done": _setup_done,
     "agent pick": _agent_pick,
+    "agent open": _agent_open,
     "skills": _skills,
     "mute": _mute,
     "place": _place,

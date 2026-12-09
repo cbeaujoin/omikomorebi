@@ -105,6 +105,11 @@ Item {
   // derived from `status` — never from the previous `mode`, so a status change
   // applies its own face synchronously (sleeping on Sleep, not on Wake).
   property string overrideMode: ""
+  // A pending permission: the agent is waiting on you, so the character wears
+  // the kit's warning face — the same face the `error` state maps to — until
+  // it is answered. The face comes from the active pack's table through
+  // `Animations.modeFor`, never from a hardcoded name.
+  property bool attention: false
   readonly property string stateMode: Animations.modeFor(root.avatar, status)
   readonly property string mode: overrideMode !== "" ? overrideMode : stateMode
   // The mode the player is actually showing (state or mood). `mode` is the
@@ -148,6 +153,9 @@ Item {
   // made Sleep apply the *previous* face and play the sleep on Wake.
   function currentMode() {
     if (overrideMode !== "") return overrideMode
+    // A pending permission outranks the ambient faces: the cue is the thing
+    // to look at, wherever the settings cog or the music left the face.
+    if (root.attention) return Animations.modeFor(root.avatar, "error")
     if (ambient === "settings") return Animations.modeFor(root.avatar, "idle")   // the cog is drawn on top
     if (status === "sleeping") return "sleeping"
     // Music is an idle face; a sleeping Omi stays asleep.

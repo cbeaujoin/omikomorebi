@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from omikomorebi import commands, config, loops
+from omikomorebi import commands, config, loops, notify
 from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland
 from omikomorebi.server import Daemon, bubble_seconds
@@ -415,3 +415,242 @@ def test_any_open_panel_pauses_movement(d):
     assert not d.movement_allowed()  # the menu is still up
     d.set_panel("menu", False)
     assert d.movement_allowed()
+
+
+# ------------------------------------------------------- the permission notice
+
+
+def test_pending_permission_is_mirrored_and_pushed(tmp_path):
+    state_file = tmp_path / "state.json"
+    daemon = Daemon(sock=tmp_path / "s.sock", state=state_file)
+    daemon.pushes = []
+    daemon.push = daemon.pushes.append
+
+    daemon.set_permission_pending(True)
+
+    assert daemon.permission_pending is True
+    assert "permission 1" in daemon.pushes
+    assert json.loads(state_file.read_text())["permission"] is True
+
+    daemon.set_permission_pending(True)  # the same request, still waiting
+    assert daemon.pushes.count("permission 1") == 1
+
+    daemon.set_permission_pending(False)
+    assert "permission 0" in daemon.pushes
+    assert json.loads(state_file.read_text())["permission"] is False
+
+
+def test_a_pending_permission_keeps_omi_awake(d, monkeypatch):
+    monkeypatch.setattr(config, "config", lambda: {**config.DEFAULTS, "sleep_after": 5})
+    d.set_state("idle")
+    d.permission_pending = True
+    d.last_turn = 0.0
+    d.rest_step(now=10_000.0)
+    assert d.state != "sleeping"
+
+
+def test_the_notice_fires_once_and_waits_for_the_chat_to_close(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: calls.append(kwargs))
+    d.set_permission_pending(True)
+    d.set_panel("chat", True)
+
+    loops.permission_notify(d)  # the chat has the user's attention
+    loops.permission_notify(d)
+    assert calls == []
+
+    d.set_panel("chat", False)
+    loops.permission_notify(d)
+    assert len(calls) == 1     # closed unattended: now the notification is the cue
+
+    loops.permission_notify(d)
+    assert len(calls) == 1     # and it is announced once, not every tick
+
+    d.set_permission_pending(False)
+    d.set_permission_pending(True)  # a new request asks again
+    loops.permission_notify(d)
+    assert len(calls) == 2
+
+
+def test_permission_step_follows_a_live_turn(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is True
+
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+
+def test_permission_step_clears_when_the_service_goes_away(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.permission_pending = True
+    monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+
+def test_a_request_arriving_after_an_idle_spell_is_seen(d, monkeypatch):
+    """The watcher never disarms: a request between two polls must not vanish.
+
+    Answering one request and asking for another leaves the session idle for
+    a moment; an armed-only watcher would have disarmed there and missed the
+    next request entirely.
+    """
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is False
+
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p2"}]},
+    )
+    loops.permission_step(d)
+    assert d.permission_pending is True
+
+
+def test_a_pending_request_is_re_sent_while_it_holds(d, monkeypatch):
+    """A reconnected overlay catches up without the hello replay growing."""
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},
+    )
+    d.pushes = []
+    d.push = d.pushes.append
+    d.set_permission_pending(True)
+    d.pushes.clear()
+
+    loops.permission_step(d)
+    loops.permission_step(d)
+
+    assert d.pushes.count("permission 1") == 2
+
+
+def test_a_busy_session_is_a_thinking_session(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("idle")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "thinking"
+
+
+def test_a_finished_session_returns_to_idle(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("thinking")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "idle"
+
+
+def test_the_watcher_does_not_touch_other_states(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("speaking")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "speaking"
+
+
+def test_an_unreachable_service_changes_no_state(d, monkeypatch):
+    d.set_state("idle")
+    monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
+    loops.permission_step(d)
+    assert d.state == "idle"
+
+
+def test_a_finished_chat_turn_bubbles_its_reply(d, monkeypatch):
+    """The reply lands in the session behind the panel's back: bubble it."""
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1",
+             "text": '{"detail":"done","bubble":"Google Chat is open.",'
+                     '"say":"Google Chat is open.","expression":"idle","mood":""}'}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.bubble == "Google Chat is open."
+    assert d.state == "idle"
+
+
+def test_a_turn_without_a_reply_only_returns_to_idle(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": []},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.state == "idle"
+    assert d.bubble == ""
+
+
+def test_a_delivered_turn_is_not_bubbled_twice(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1", "text": '{"bubble":"once.","say":"once."}'}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.deliver('{"bubble":"once.","say":"once."}')
+    assert d.bubble == "once."
+    loops.permission_step(d)   # state is already idle: no second delivery
+    assert d.pushes.count("bubble: once.") <= 1
+
+
+def test_the_bubble_is_the_envelope_not_its_detail(d, monkeypatch):
+    """A shaped message carries the display text and the raw envelope.
+
+    The bubble must be the envelope's `bubble`, not the detail the panel
+    shows: reading the display text would bubble the long answer.
+    """
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    envelope = '{"detail":"a long answer","bubble":"short.","say":"short."}'
+    monkeypatch.setattr(
+        agentchat, "history",
+        lambda limit=30, full=False: {"ok": True, "chat": True, "messages": [
+            {"role": "assistant", "id": "m1",
+             "text": "a long answer", "raw": envelope}
+        ]},
+    )
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    d.set_state("thinking")
+    loops.permission_step(d)
+    assert d.bubble == "short."

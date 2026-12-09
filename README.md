@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://omarchy.org"><img src="https://img.shields.io/badge/Omarchy-shell_plugin-2f6fed?style=flat-square" alt="Omarchy plugin"></a>
-  <img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.0.1-blue?style=flat-square" alt="Version 1.0.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
   <a href="THIRD_PARTY.md"><img src="https://img.shields.io/badge/Omi-design_reserved-orange?style=flat-square" alt="Omi design license note"></a>
   <a href="#how-to-contribute"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
@@ -295,7 +295,11 @@ Click the mouth or the bubble to open the conversation: one window per
 character, showing that character's own agent session — never the one you are
 working in. The composer, dictation, and voice all write into it, the agent's
 tool steps are visible, and closing the window brings back the bare character.
-The composer's mic dictates; in *always listen* you can just talk.
+The composer's mic dictates; in *always listen* you can just talk. An empty
+conversation offers four starters — make a theme, a plugin, an app, a game —
+each naming the Omarchy skill that does it. When the agent asks before acting,
+Omi keeps asking anywhere you can see: he wears his warning face, the bubble
+stays up, the bar pulses, and a sticky notification offers **Answer**.
 
 [Chat, skills, and agents →](docs/usage/chat.md)
 

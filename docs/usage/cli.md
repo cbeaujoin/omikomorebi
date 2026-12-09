@@ -12,6 +12,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `config` / `config set <key> <value>` | Reads or changes a top-level setting. |
 | `place <x> <y>` | Puts Omi at a screen point. |
 | `toggle` / `show` / `hide` | Shows or hides the overlay. |
+| `chat` | Summons Omi straight into the chat — what a permission notification's **Answer** action runs. |
 | `settings [section]` | Opens the settings card, on a tab (`look`, `agent`, …) if given. |
 | `mute listen\|unlisten\|voice\|unvoice\|all\|none` | Standing mutes. |
 | `size <px>` | Resizes him (160–320, clamped). |

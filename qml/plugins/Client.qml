@@ -48,6 +48,9 @@ Item {
   // makes Omi step aside, and the motion style picks the physics preset.
   property string media: "none"
   property bool vanish: false
+  // OpenCode is parked on a permission request: the bubble stays up and the
+  // bar pulses until it is answered.
+  property bool permissionPending: false
   property string motion: "calm"
   property bool motionOn: true
   property bool alwaysListening: false
@@ -214,6 +217,10 @@ Item {
       return
     }
     if (line.indexOf("state ") === 0) { root.omiState = line.substring(6).trim(); return }
+    if (line.indexOf("permission ") === 0) {
+      root.permissionPending = line.substring(11).trim() === "1"
+      return
+    }
     if (line.indexOf("mood ") === 0) { root.mood = line.substring(5).trim(); return }
     if (line.indexOf("bubble:") === 0) {
       root.bubble = line.substring(7)
@@ -301,13 +308,25 @@ Item {
             const last = msgs.length ? msgs[msgs.length - 1] : null
             const sig = String(msgs.length) + ":" + (reply.busy === true) + ":"
               + (last ? String(last.role || "") + ":" + String(last.text || "").length + ":"
-                      + String(last.text || "").slice(0, 24) : "")
+                      + String(last.text || "").slice(0, 24) : "") + ":"
+              // The pending list is part of the signature: a second request
+              // can arrive while the transcript is unchanged, and without it
+              // the card would keep showing the old (gone) rows.
+              + (reply.permissions || []).map((p) => String((p && p.id) || "")).join(",")
             root.chatNotice = reply.ok ? "" : String(reply.error || "")
             if (sig !== root.chatSignature) {
               root.chatSignature = sig
               root.chat = reply
               root.chatUpdated(reply)
             }
+          } else if (reply.permissions !== undefined) {
+            // A permission reply carries the pending list that remains:
+            // apply it at once, so a resolved row is not clickable until the
+            // next poll, and a resolved click clears any stale notice.
+            root.chat = Object.assign({}, root.chat, {
+              permissions: reply.permissions || [],
+            })
+            root.chatNotice = reply.ok ? "" : String(reply.error || "")
           } else if (!reply.ok) {
             root.chatNotice = String(reply.error || "chat failed")
           }
@@ -397,6 +416,9 @@ Item {
           root.registered = false
           root.announced = false
           if (root.wanted) root.omiState = "offline"
+          // A request cannot outlive the connection that asked for it: the
+          // bubble and the bar clear rather than wait on a dead daemon.
+          root.permissionPending = false
         }
       }
     }

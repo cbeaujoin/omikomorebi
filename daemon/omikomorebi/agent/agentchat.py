@@ -453,6 +453,34 @@ def _opencode_history(limit: int, full: bool) -> dict:
     return _shape(session, busy, messages[-limit:], _permissions(session_id))
 
 
+def session_id() -> str:
+    """The remembered session id, or "" when there is none."""
+    return str(_load().get("session") or "")
+
+
+def watch() -> dict:
+    """One cheap probe: is the session busy, and what is it waiting on?
+
+    Deliberately lighter than `history()`: no transcript is fetched, so the
+    daemon can call it every couple of seconds without paying for a page of
+    messages. Only OpenCode parks on a permission request, so every other
+    agent reports off and the watcher idles.
+    """
+    agent_id = selected_agent()
+    if agent_id != "opencode":
+        # Headless agents park on no permission, but they do run: the busy
+        # slot is the run. Without this the watcher never sees their turn end
+        # and their reply never reaches the bubble.
+        return {"ok": True, "busy": bool(_BUSY.get(agent_id)), "permissions": []}
+    try:
+        session_id, info = _opencode_session(agent_dir())
+        times = (info.get("time") if isinstance(info, dict) else {}) or {}
+        busy = int(times.get("busy") or 0) > int(times.get("idle") or 0)
+        return {"ok": True, "busy": busy, "permissions": _permissions(session_id)}
+    except Exception:  # noqa: BLE001 - the agent service is optional
+        return {"ok": False}
+
+
 def _permissions(session_id: str) -> list[dict]:
     """Pending permission requests, shaped for the panel.
 
@@ -506,6 +534,7 @@ def reply_permission(request_id: str, decision: str) -> dict:
         return {"ok": False, "chat": True, "error": "unknown permission request"}
     if decision not in PERMISSION_DECISIONS:
         return {"ok": False, "chat": True, "error": "unknown permission decision"}
+    session_id = ""
     try:
         session_id, _ = _opencode_session(agent_dir())
         _request(
@@ -513,8 +542,33 @@ def reply_permission(request_id: str, decision: str) -> dict:
             {"decision": decision},
         )
     except RuntimeError as error:
-        return {"ok": False, "chat": True, "error": str(error)}
-    return {"ok": True, "chat": True, "permission": {"id": request_id, "decision": decision}}
+        if "PermissionNotFound" not in str(error):
+            return {"ok": False, "chat": True, "error": str(error)}
+        # The request is gone by the time it is clicked: answered in the TUI,
+        # answered twice, or expired. That is an answer, not a failure — so
+        # report the list that remains and let the row leave the panel.
+        return {
+            "ok": True,
+            "chat": True,
+            "resolved": True,
+            "permissions": _safe_permissions(session_id),
+        }
+    return {
+        "ok": True,
+        "chat": True,
+        "permission": {"id": request_id, "decision": decision},
+        # The panel drops a resolved row from this list at once, instead of
+        # leaving it clickable until the next poll.
+        "permissions": _safe_permissions(session_id),
+    }
+
+
+def _safe_permissions(session_id: str) -> list[dict]:
+    """The pending list, or empty when the service cannot be reached."""
+    try:
+        return _permissions(session_id)
+    except RuntimeError:
+        return []
 
 
 def _opencode_send(text: str) -> dict:

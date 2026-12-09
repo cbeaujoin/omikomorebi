@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from omikomorebi import commands, config
+from omikomorebi.agent import agentchat
 from omikomorebi.setup import wire
 from omikomorebi.server import Daemon
 
@@ -947,3 +948,81 @@ def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
     assert reply["wake"]["enabled"] is True
     assert reply["wake"]["armed"] is True
     d.wake.shutdown()
+
+
+def test_agent_open_builds_the_session_window(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        commands.agentwin, "focus_or_launch",
+        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+    )
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "session"})
+
+    assert calls == [("session", [
+        "uwsm-app", "--", "xdg-terminal-exec", "--dir=/tmp/omi-work",
+        "--", "opencode", "--session", "ses_omi",
+    ])]
+
+
+def test_agent_open_builds_the_terminal_window(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        commands.agentwin, "focus_or_launch",
+        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", ["omarchy", "agent"])]
+
+
+def test_agent_open_rejects_an_unknown_kind(d):
+    reply = call(d, {"cmd": "agent open", "kind": "nonsense"})
+    assert reply["ok"] is False
+
+
+def test_answering_a_permission_clears_the_cue_at_once(d, monkeypatch):
+    """The click, not the next watcher tick, ends the warning."""
+    d.permission_pending = True
+    monkeypatch.setattr(
+        agentchat, "reply_permission",
+        lambda rid, decision: {"ok": True, "chat": True},
+    )
+    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
+                     "decision": "once"})
+    assert reply["ok"] is True
+    assert d.permission_pending is False
+
+
+def test_a_failed_answer_keeps_the_cue(d, monkeypatch):
+    d.permission_pending = True
+    monkeypatch.setattr(
+        agentchat, "reply_permission",
+        lambda rid, decision: {"ok": False, "chat": True, "error": "no"},
+    )
+    call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
+             "decision": "once"})
+    assert d.permission_pending is True
+
+
+def test_sending_from_the_chat_is_a_thinking_turn(d, monkeypatch):
+    """The character works while the agent runs: the face says so."""
+    monkeypatch.setattr(
+        agentchat, "send", lambda text: {"ok": True, "chat": True, "sent": True}
+    )
+    call(d, {"cmd": "chat", "action": "send", "text": "hello"})
+    assert d.state == "thinking"
+
+
+def test_a_failed_send_is_not_a_thinking_turn(d, monkeypatch):
+    monkeypatch.setattr(
+        agentchat, "send", lambda text: {"ok": False, "chat": True, "error": "no"}
+    )
+    call(d, {"cmd": "chat", "action": "send", "text": "hello"})
+    assert d.state != "thinking"

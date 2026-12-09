@@ -309,16 +309,29 @@ Item {
   property bool thinking: false
   property string bubbleText: ""
 
+  // A pending permission takes over the bubble: it says what the agent is
+  // waiting for, and it does not fade. Answering it hands the surface back to
+  // the ordinary reply, which fades on its own clock.
+  readonly property bool permissionPending:
+    client ? Boolean(client.permissionPending) : false
+  readonly property string bubbleLine:
+    root.permissionPending ? "Can I run that?" : root.bubbleText
+
   // The bubble fades after a reading pause scaled to the reply's length. It
   // stays while Omi is speaking, then fades once the audio is done. A new
   // line (even the same text) resets the clock and fades back in.
   property real bubbleOpacity: 0
   readonly property int bubbleReadMs:
-    Math.min(15000, 2200 + root.bubbleText.length * 55)
+    Math.min(15000, 2200 + root.bubbleLine.length * 55)
   readonly property bool bubbleShown:
-    root.bubbleOpacity > 0.01 && root.bubbleText !== ""
+    root.bubbleOpacity > 0.01 && root.bubbleLine !== ""
 
   function showBubble() {
+    if (root.permissionPending) {
+      bubbleTimer.stop()
+      root.bubbleOpacity = 1
+      return
+    }
     bubbleTimer.stop()
     if (root.bubbleText === "") {
       root.bubbleOpacity = 0
@@ -329,10 +342,20 @@ Item {
     bubbleTimer.restart()
   }
 
+  onPermissionPendingChanged: {
+    if (root.permissionPending) {
+      bubbleTimer.stop()
+      root.bubbleOpacity = 1
+    } else {
+      root.showBubble()
+    }
+  }
+
   Timer {
     id: bubbleTimer
     interval: root.bubbleReadMs
     onTriggered: {
+      if (root.permissionPending) return
       if (client.omiState === "speaking") {
         bubbleTimer.interval = 1200
         bubbleTimer.restart()
@@ -443,6 +466,9 @@ Item {
     chatOpen = true
     // The chat is a panel, not the bubble's owner: the reply and its clock
     // stay as they are, so the bubble is still there when the panel closes.
+    // The empty panel offers its starters from the skills rows, so ask for
+    // them on the way in (a no-op when the daemon is still connecting).
+    client.skillsGet()
   }
 
   function closeChat() {
@@ -479,10 +505,9 @@ Item {
       ? String(client.chat.session.id) : ""
     const dir = String((client.settings || {}).agent_dir || "")
     if (!/^ses_[A-Za-z0-9_-]+$/.test(session) || dir === "") return
-    Quickshell.execDetached([
-      "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
-      "opencode", "--session", session
-    ])
+    // The daemon builds the launch and focuses the window: a second click
+    // focuses the TUI instead of stacking another one on the desktop.
+    client.send(JSON.stringify({cmd: "agent open", kind: "session"}))
   }
 
   function openTerminal(text) {
@@ -494,7 +519,7 @@ Item {
     // the user to paste it into.
     const prompt = String(text || "").trim()
     if (prompt !== "") client.chatCopy(prompt)
-    Quickshell.execDetached(["omarchy", "agent"])
+    client.send(JSON.stringify({cmd: "agent open", kind: "terminal"}))
     root.closeChat()
   }
 
@@ -676,6 +701,7 @@ Item {
       status: client.omiState
       mood: client.mood
       muted: client.mutedListen
+      attention: root.permissionPending
       media: client.media
       musicMode: client.musicMode
       motionStyle: root.fullMotion ? client.motion : ""
@@ -874,7 +900,7 @@ Item {
     // Omi's item position (the surface no longer moves with it).
     Rectangle {
       id: bubble
-      visible: root.bubbleText !== ""
+      visible: root.bubbleLine !== ""
       opacity: root.bubbleOpacity
       width: Math.min(root.omiSize - 16, Math.max(64, bubbleText.implicitWidth + 28))
       height: bubbleText.implicitHeight + 20
@@ -897,7 +923,7 @@ Item {
         id: bubbleText
         anchors.centerIn: parent
         width: Math.min(parent.width - 28, implicitWidth)
-        text: root.bubbleText
+        text: root.bubbleLine
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Commons.Color.foreground
@@ -1184,6 +1210,7 @@ Item {
       active: root.chatOpen && !root.chatPopout
       poppedOut: false
       chat: client.chat
+      skills: client.skills
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
@@ -1216,6 +1243,7 @@ Item {
 
     ChatWindow {
       chat: client.chat
+      skills: client.skills
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen

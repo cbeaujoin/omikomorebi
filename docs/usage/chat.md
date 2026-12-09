@@ -38,6 +38,12 @@ the run: OpenCode through its own session route, a headless agent by killing
 its process. Copy goes to the clipboard through the daemon on stdin, never as
 a command-line argument.
 
+An empty conversation offers four starters — **make a theme**, **plugin**,
+**app**, **game** — that send a sentence naming the matching `omarchy-make-*`
+skill, so Omarchy writes the theme or the app the way its own docs do. A
+starter appears only for a skill Omarchy has linked; nothing here installs or
+owns one.
+
 **Explain selection** and **Summarize selection** in the menu ask about the
 text you highlighted. The daemon reads the primary selection only when you
 pick the row, trims it to 4000 characters, drops control characters, and wraps
@@ -47,16 +53,21 @@ captured in the background.
 The panel's header has **new** (start a fresh session; the old one stays in the
 agent's own history) and, for OpenCode, **open** — the same session in its TUI,
 started in the workspace folder. A headless agent has no session to reopen, so
-that button stays hidden.
+that button stays hidden. **terminal** appears when the chosen agent has no
+headless mode (or its binary is missing). It opens the system default agent in
+a terminal with Omarchy's own per-agent flags, and leaves the composer's text
+on the clipboard to paste in: `omarchy agent prompt` would put the draft in a
+process argument and pre-approve it whatever ask-before-acting says, and the
+launcher reads no prompt from stdin. That is the way through for the TUI-only
+agents (Antigravity, Amp, Kimi, Ori, OpenClaw, …): the row is not a dead
+button, and the plugin never re-implements the launcher.
 
-**terminal** appears when the chosen agent has no headless mode (or its binary
-is missing). It opens the system default agent in a terminal with Omarchy's own
-per-agent flags, and leaves the composer's text on the clipboard to paste in:
-`omarchy agent prompt` would put the draft in a process argument and
-pre-approve it whatever ask-before-acting says, and the launcher reads no
-prompt from stdin. That is the way through for the TUI-only agents
-(Antigravity, Amp, Kimi, Ori, OpenClaw, …): the row is not a dead button, and
-the plugin never re-implements the launcher.
+Both buttons open the window once and focused: the window's Hyprland address
+is remembered, and a second click focuses the window that is already open
+instead of stacking another one. (Hyprland 0.57 dropped the old
+`focuswindow` dispatcher string, so the focus goes through
+`hl.dsp.focus({window = hl.get_window(...)})`, the same call the shell's own
+QML makes.)
 
 A headless turn is different: its prompt is never a shell string. It goes to
 the agent on stdin, or through a private file for the agent that cannot read
@@ -86,7 +97,19 @@ When OpenCode asks before running a command or editing a file, the request
 appears above the transcript with **allow once**, **always** and **deny**. It
 is OpenCode's own permission request, not a re-implementation: the panel and
 the TUI can answer the same request. A request that cannot be read does not
-hide the transcript.
+hide the transcript. **always** is the agent's own rule, stored in its
+workspace: it lasts for this conversation's folder, and it is not a switch on
+the setting below.
+
+A pending request is never only in the panel. Omi's bubble stays on **Can I
+run that?** until it is answered (it does not fade, and Omi does not fall
+asleep while it waits), he wears the kit's warning face instead of his idle
+one, the bar shows **needs you** with a pulsing dot, and a sticky desktop
+notification offers **Answer**, which summons the chat. The notification is
+skipped when the chat already has your attention. Answering or denying clears
+all three and restarts the sleep countdown. A request OpenCode has already
+resolved — answered in the TUI, answered twice, or expired — reads as an
+answer, not an error: the row leaves the panel at once.
 
 OpenCode's default is to act, so no requests appear until you ask for them.
 **Settings → Agent → Acting → ask before acting** writes the companion
@@ -111,8 +134,15 @@ directory OpenCode and other agents scan:
 
 - **`omikomorebi`** — what the companion is, its CLI, where its settings, state
   and workspace live. Linked once you switch skills on.
-- **`omarchy`, `diagnose-crash`, `omarchy-app`** — installed by Omarchy;
-  listed in the UI, never touched.
+- **`omarchy`, `omarchy-contribute`, `omarchy-diagnose-crash`** — the desktop
+  manual, reporting a bug or a fix upstream, and reading a core dump.
+- **`omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`,
+  `omarchy-make-game`** — building each kind of Omarchy extension. The empty
+  chat offers these four as starters.
+
+  All seven are installed and linked by Omarchy itself and listed in the UI,
+  never touched; the list is read from Omarchy's own skills tree, so a skill a
+  later release adds appears without an Omi update.
 - **`mocchi`** — optional: the Omarchy community's desktop triage workflow
   (symptom → short answer plus a ready-to-post report). **Settings → Agent →
   Skills → install** adds it *files only* — `omarchy plugin add` without
