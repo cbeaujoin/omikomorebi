@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from omikomorebi import commands, config, loops
+from omikomorebi import commands, config, loops, notify
 from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland
 from omikomorebi.server import Daemon, bubble_seconds
@@ -415,3 +415,49 @@ def test_any_open_panel_pauses_movement(d):
     assert not d.movement_allowed()  # the menu is still up
     d.set_panel("menu", False)
     assert d.movement_allowed()
+
+
+# ------------------------------------------------------- the permission notice
+
+
+def test_pending_permission_is_mirrored_pushed_and_notified(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: calls.append(kwargs))
+    state_file = tmp_path / "state.json"
+    daemon = Daemon(sock=tmp_path / "s.sock", state=state_file)
+    daemon.pushes = []
+    daemon.push = daemon.pushes.append
+
+    daemon.set_permission_pending(True)
+
+    assert daemon.permission_pending is True
+    assert "permission 1" in daemon.pushes
+    assert json.loads(state_file.read_text())["permission"] is True
+    assert len(calls) == 1
+
+    daemon.set_permission_pending(True)  # the same request, still waiting
+    assert len(calls) == 1
+
+    daemon.set_permission_pending(False)
+    assert "permission 0" in daemon.pushes
+    assert json.loads(state_file.read_text())["permission"] is False
+
+
+def test_a_pending_permission_keeps_omi_awake(d, monkeypatch):
+    monkeypatch.setattr(config, "config", lambda: {**config.DEFAULTS, "sleep_after": 5})
+    d.set_state("idle")
+    d.permission_pending = True
+    d.last_turn = 0.0
+    d.rest_step(now=10_000.0)
+    assert d.state != "sleeping"
+
+
+def test_the_permission_notice_is_skipped_while_the_chat_is_open(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: calls.append(kwargs))
+    d.set_panel("chat", True)
+
+    d.set_permission_pending(True)
+
+    assert d.has_panel("chat") is True
+    assert calls == []

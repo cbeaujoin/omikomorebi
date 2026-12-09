@@ -30,7 +30,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops
+from . import commands, config, loops, notify
 from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
@@ -98,6 +98,9 @@ class Daemon:
         self._tts_process: subprocess.Popen | None = None
         self.roaming = roaming.Roaming()
         self.activity = activity.Activity()
+        # OpenCode is parked on a permission request. The watcher sets it, the
+        # bubble and the bar read it, and it holds off the sleep.
+        self.permission_pending = False
         # The mood the client is showing, if any. The idle rotation avoids
         # repeating it; the client reverts to the state face on its own.
         self.mood = ""
@@ -638,6 +641,24 @@ class Daemon:
         if self.state == "sleeping":
             self.set_state("idle")
 
+    def set_permission_pending(self, active: bool) -> None:
+        """Raise or clear the "waiting on you" cue.
+
+        A request is a reason to stay awake, and both edges restart the quiet
+        clock: the sleep countdown should start when the request is dealt
+        with, not from mid-turn. The notification fires once per request, and
+        never while the chat already has the user's attention.
+        """
+        active = bool(active)
+        if active == self.permission_pending:
+            return
+        self.permission_pending = active
+        self.note_turn()
+        self._mirror()
+        self.push("permission " + ("1" if active else "0"))
+        if active and not self.has_panel("chat"):
+            notify.ask()
+
     def rest_step(self, now: float) -> None:
         """Fall asleep after the configured quiet spell.
 
@@ -648,6 +669,10 @@ class Daemon:
         if self.state != "idle" or self.panel_open or self.vanish:
             return
         if self.media != "none":
+            return
+        # A request is the opposite of quiet: the user has not dealt with the
+        # turn yet, so the character stays up to hold the bubble.
+        if self.permission_pending:
             return
         try:
             minutes = float(config.config().get("sleep_after") or 0)
@@ -709,6 +734,7 @@ class Daemon:
                 self.bubble,
                 str(settings.get("avatar") or avatars.default_id()),
                 str(settings.get("ink") or "theme"),
+                self.permission_pending,
             )
 
     # --------------------------------------------------------------------- ctl
