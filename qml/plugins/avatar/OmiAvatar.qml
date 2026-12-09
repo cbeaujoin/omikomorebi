@@ -647,6 +647,52 @@ Item {
     property var player: null
     property string moodBase: ""
     property real moodUntil: 0
+    // What the last requested frame looked like (see `paintKey`), and the
+    // rects that frame computed, handed to the paint so they are built once.
+    property string paintedKey: ""
+    property var frameRects: null
+  }
+
+  // Everything the canvas draws from, reduced to what reaches the pixels:
+  // each kit rect as its snapped device box (the same Paint.rect mapping the
+  // paint uses), plus the paint-time props. Idle, most frames move nothing
+  // on screen (88% for Omi at 240 px, 98% at bar size), so the frame clock
+  // repaints only when this changes. "" means "always paint": the gear turns
+  // and the matrix transit styles read the clock.
+  function paintKey(p, rects) {
+    if (root.gearVisible) return ""
+    if (root.travel > 0.03 && (root.motionStyle === "matrix-stylized"
+                               || root.motionStyle === "matrix-particle")) return ""
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    // The squash and stretch are applied outside this mapping (the canvas
+    // scales the body as a whole), so it is not part of the key: a breath
+    // frame moves nothing in these boxes.
+    var mouthAlpha = root.mouthHover > 0.01
+      ? root.mouthHover * root.mouthBlink * (root.idleDiamond ? 0.55 + 0.45 * root.breath : 1)
+      : 0;
+    var key = [width, height, root.avatar, root.ink,
+               root.fullMotion ? root.crt : 1, root.hideMouth, root.muteVisible,
+               root.shownMode, root.thickFrame,
+               root.talkingMouth ? root.mouth.toFixed(2) : 0,
+               root.hoverMouth ? root.hoverPulse.toFixed(2) : 0,
+               mouthAlpha.toFixed(2)];
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (r.o <= 0.001 || r.w <= 0 || r.h <= 0) continue;
+      const grow = root.thickFrame && r.role === "frame" ? 5 : 0;
+      const d = Paint.rect(r, L, { sx: root.stretchX,
+                                  sy: root.stretchY * (1 + (root.fullMotion ? 0.014 * root.breath : 0)),
+                                  grow: grow });
+      if (d) key.push(r.role, d[0], d[1], d[2], d[3], r.o.toFixed(2));
+    }
+    return key.join(",");
+  }
+
+  // A paint that is not the frame clock's: drop its cached rects and key.
+  function repaint() {
+    internal.frameRects = null;
+    internal.paintedKey = "";
+    canvas.requestPaint();
   }
 
   function lookAt(dx, dy) {
@@ -678,7 +724,7 @@ Item {
     if (!internal.player || !internal.player.modes[id]) return;
     internal.player.set(id);
     root.shownMode = id;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   function buildPlayer() {
@@ -699,7 +745,7 @@ Item {
     root.travelX = root.x;
     root.travelY = root.y;
     root.travelMs = Date.now();
-    canvas.requestPaint();
+    root.repaint();
   }
 
   Component.onCompleted: root.buildPlayer()
@@ -738,12 +784,12 @@ Item {
 
   onAnimateChanged: {
     if (internal.player) internal.player.animate = animate;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   onBodyMotionChanged: {
     if (internal.player) internal.player.bodyMotion = bodyMotion;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   onMoodChanged: {
@@ -793,7 +839,10 @@ Item {
       }
 
       ctx.fillStyle = root.ink;
-      var rects = p.rects();
+      // The frame clock's rects when it asked for this paint; anything else
+      // (a mode switch, a new pack) asks with none and reads the player.
+      var rects = internal.frameRects || p.rects();
+      internal.frameRects = null;
       var topFrame = null;
       for (var ti = 0; ti < rects.length; ti++) {
         var tr = rects[ti];
@@ -1038,8 +1087,15 @@ Item {
     }
   }
 
+  // The frame clock runs only while the character can be seen: a hidden
+  // overlay, a closed card's picker or an invisible bar glyph kept a JS tick
+  // and a paint per vblank forever. A resumed clock paints its first frame.
   FrameAnimation {
-    running: true
+    running: root.visible && root.Window.window !== null
+             && root.Window.window.visible
+    // A paint on a size or geometry change while the clock is stopped must
+    // not read the previous frame's rects: cleared here, and repainted now.
+    onRunningChanged: root.repaint()
     onTriggered: {
       var now = Date.now();
       var dt = root.travelMs > 0 ? Math.max(1, now - root.travelMs) : 16;
@@ -1064,6 +1120,11 @@ Item {
         }
       }
       p.frame(Date.now());
+      var rects = p.rects();
+      var key = root.paintKey(p, rects);
+      if (key !== "" && key === internal.paintedKey) return;
+      internal.paintedKey = key;
+      internal.frameRects = rects;
       canvas.requestPaint();
     }
   }
