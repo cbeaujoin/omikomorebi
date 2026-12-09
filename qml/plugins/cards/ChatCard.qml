@@ -19,7 +19,7 @@ Item {
   property bool active: false
   // The daemon's state and listening mute: they drive the dictation button
   // and the activity line (listening / transcribing / agent working).
-  property string state: ""
+  property string daemonState: ""
   property bool muted: false
   // Always listen owns the microphone already, so the dictation button has
   // nothing to add there; it stays for "off" and for the wake word (talking
@@ -159,17 +159,17 @@ Item {
     sendGuard.restart()
     root.send(text)
   }
-  readonly property bool recording: root.active && root.state === "listening"
+  readonly property bool recording: root.active && root.daemonState === "listening"
   // Listening itself is not a blocked state: the microphone button doubles as
   // "stop", so it stays live while its own capture runs.
   readonly property bool voiceBlocked:
-    root.busy || root.state === "transcribing" ||
-    root.state === "thinking" || root.state === "speaking"
+    root.busy || root.daemonState === "transcribing" ||
+    root.daemonState === "thinking" || root.daemonState === "speaking"
   readonly property string activity: {
     if (root.notice !== "") return ""
-    if (root.state === "listening") return "listening…"
-    if (root.state === "transcribing") return "transcribing…"
-    if (root.state === "thinking" || root.busy) return "the agent is working…"
+    if (root.daemonState === "listening") return "listening…"
+    if (root.daemonState === "transcribing") return "transcribing…"
+    if (root.daemonState === "thinking" || root.busy) return "the agent is working…"
     return ""
   }
 

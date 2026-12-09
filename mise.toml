@@ -135,7 +135,7 @@ alias = ["check-bubble"]
 run = "node tools/qml/bubble.js"
 
 [tasks."qml:lint"]
-description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
+description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file, failing on any warning not in the baseline"
 alias = ["gate"]
 run = '''
 set -e
@@ -144,10 +144,29 @@ set -e
 # any file carrying `pragma ComponentBehavior`).
 omarchy plugin validate .
 QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+# qmllint exits 0 with warnings: the JSON report against the committed
+# baseline (tools/qml/lint.js) is what fails the gate on a new one.
+OUT=$(mktemp --suffix=.json)
+trap 'rm -f "$OUT"' EXIT
 $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
-  -I /usr/lib/qt6/qml \
+  -I /usr/lib/qt6/qml --json "$OUT" \
   Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+node tools/qml/lint.js "$OUT"
+'''
+
+[tasks."qml:lint:baseline"]
+description = "Rewrite tools/qml/qmllint-baseline.json from today's qmllint report (after fixing warnings, or for one that cannot be fixed)"
+run = '''
+set -e
+QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+OUT=$(mktemp --suffix=.json)
+trap 'rm -f "$OUT"' EXIT
+$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
+  -I /usr/lib/qt6/qml --json "$OUT" \
+  Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
+  qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+node tools/qml/lint.js "$OUT" --update
 '''
 
 [tasks."qml:chat:check"]

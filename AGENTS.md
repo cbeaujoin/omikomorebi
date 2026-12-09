@@ -209,7 +209,10 @@ Editing the checkout does **not** change the running shell until
   (Tab, Return/Space and accessible names on the shared controls) +
   `qml:panel:check` (a card opens beside Omi, never under a bar). Run it
   before saying a change is done.
-- A **new** `qmllint` warning is a regression.
+- A **new** `qmllint` warning is a regression, and the gate fails on it:
+  `tools/qml/lint.js` compares qmllint's JSON report with
+  `tools/qml/qmllint-baseline.json`. Fix the warning; after fixing known ones,
+  shrink the baseline with `mise run qml:lint:baseline`.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
 

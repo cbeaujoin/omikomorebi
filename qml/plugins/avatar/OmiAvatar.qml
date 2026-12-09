@@ -32,6 +32,8 @@ Item {
   // The bar is a 22-px glyph: a 10-unit outline would fall below a device
   // pixel, so the bar asks for a thicker frame at paint time.
   property bool thickFrame: false
+  // The pointer is holding Omi (a drag): no spin, no turning away.
+  property bool grabbed: false
   // The output's device pixel ratio: Paint.js snaps every bar to whole
   // device pixels, so a fractional scale (1.25, 1.6) keeps them all the same
   // thickness.

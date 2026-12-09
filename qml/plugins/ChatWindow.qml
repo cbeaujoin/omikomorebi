@@ -66,7 +66,7 @@ FloatingWindow {
     chat: win.chat
     skills: win.skills
     notice: win.notice
-    state: win.state
+    daemonState: win.state
     muted: win.muted
     alwaysListening: win.alwaysListening
     terminalAvailable: win.terminalAvailable

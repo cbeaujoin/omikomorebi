@@ -777,6 +777,7 @@ Item {
       listeningMode: client.alwaysListening
       ambient: root.settingsOpen ? "settings" : ""
       hovered: pointer.containsMouse && pointer.overOmi
+      grabbed: root.grabbed
       gooFactor: root.motion.goo
       gooMax: root.motion.gooMax
       squashX: root.motion.squashX
@@ -1143,7 +1144,7 @@ Item {
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
-      daemonState: client.omiState
+      state: client.omiState
       playbackActive: omi.playActive
       liveSize: root.omiSize
       skills: client.skills
@@ -1230,7 +1231,7 @@ Item {
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
-      daemonState: client.omiState
+      state: client.omiState
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice
@@ -1303,7 +1304,7 @@ Item {
       chat: client.chat
       skills: client.skills
       notice: client.chatNotice
-      state: client.omiState
+      daemonState: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
@@ -1342,7 +1343,7 @@ Item {
       chat: client.chat
       skills: client.skills
       notice: client.chatNotice
-      state: client.omiState
+      daemonState: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
