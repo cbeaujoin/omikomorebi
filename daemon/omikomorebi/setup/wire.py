@@ -25,8 +25,9 @@ engine (docs/voice/tts/tts-pocket.md): CPU torch from PyTorch's own index into
 that same venv, and a pinned, license-checked model/tokenizer/voice catalog.
 Nothing is ever installed into the plugin folder or the system Python.
 
-Failures are reported to the shell log and, once per login session, as a
-desktop notification with the one command that fixes them.
+Failures are printed to stderr. A wiring failure (`auto`, `on`, `off`,
+which the shell runs where nobody sees stderr) is also shown once per login
+session as a desktop notification with the one command that fixes it.
 """
 
 from __future__ import annotations
@@ -1056,7 +1057,7 @@ def auto() -> int:
         problem = ensure_unit()
         if problem:
             problems.append(problem)
-    return _report(problems)
+    return _report_wiring(problems)
 
 
 def on() -> int:
@@ -1065,7 +1066,7 @@ def on() -> int:
     except FileNotFoundError:
         pass
     except OSError as error:
-        return _report([f"cannot clear the off marker: {error}"])
+        return _report_wiring([f"cannot clear the off marker: {error}"])
     return auto()
 
 
@@ -1075,13 +1076,16 @@ def off() -> int:
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("The user asked the service not to start.\n")
     except OSError as error:
-        return _report([f"cannot record the off marker: {error}"])
+        return _report_wiring(
+            [f"cannot record the off marker: {error}"],
+            "Omikomorebi could not stop its service",
+        )
     problems = ensure_bin_links()
     if _installed_unit():
         stopped = _systemctl("disable", "--now", SERVICE)
         if stopped.returncode != 0:
             problems.append(f"cannot stop the service: {_first_line(stopped)}")
-    return _report(problems)
+    return _report_wiring(problems, "Omikomorebi could not stop its service")
 
 
 def _enabled_state() -> tuple[bool, bool]:
@@ -1165,12 +1169,27 @@ def wakeword_list() -> int:
 
 
 def _report(problems: list[str]) -> int:
+    """Print the problems for the terminal the verb was typed in.
+
+    The voice, Pocket and wake-word verbs only ever run from a terminal (the
+    cards say "run … in a terminal"), so stderr is where the user looks. They
+    must not raise the service notification: its title would be wrong, and
+    it would use up the once-per-login marker that a real wiring failure
+    later in the session needs.
+    """
     for problem in problems:
         print(f"omikomorebi-wire: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def _report_wiring(
+    problems: list[str], summary: str = "Omikomorebi could not start its service"
+) -> int:
+    """`auto`/`on`/`off`: also notify, because the shell runs them unseen."""
+    code = _report(problems)
     if problems:
-        _warn_once("Omikomorebi could not start its service", problems[0])
-        return 1
-    return 0
+        _warn_once(summary, problems[0])
+    return code
 
 
 def _warn_once(summary: str, detail: str) -> None:

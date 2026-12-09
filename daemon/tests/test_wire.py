@@ -206,6 +206,37 @@ def test_a_failing_link_is_reported(systemctl):
     assert wire.auto() == 1
 
 
+@pytest.fixture
+def notifications(monkeypatch):
+    sent = []
+    monkeypatch.setattr(wire.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(
+        wire.subprocess, "run", lambda argv, **kwargs: sent.append(list(argv))
+    )
+    return sent
+
+
+def test_a_voice_failure_never_raises_the_service_notification(
+    systemctl, notifications, capsys
+):
+    # Typed in a terminal: the problem goes to stderr, nothing else.
+    assert wire.voice_verify() == 1
+    assert "no voice install recorded" in capsys.readouterr().err
+    assert notifications == []
+    # So a real wiring failure later in the same login is still shown.
+    systemctl.link_works = False
+    assert wire.auto() == 1
+    assert len(notifications) == 1
+    assert "Omikomorebi could not start its service" in notifications[0]
+
+
+def test_a_wiring_failure_is_notified_once_per_login(systemctl, notifications):
+    systemctl.link_works = False
+    assert wire.auto() == 1
+    assert wire.auto() == 1
+    assert len(notifications) == 1
+
+
 def test_status_json_has_the_shape_the_settings_card_reads(systemctl):
     assert wire.auto() == 0
     info = wire.status()
