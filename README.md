@@ -35,7 +35,7 @@ omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
 ```
 
 That is the whole install. On the first shell load the plugin wires itself: it
-links `omikomorebi-ctl` into `~/.local/bin`, links its systemd user unit into
+links `omikomorebi-ctl` and `omikomorebi-wire` into `~/.local/bin`, links its systemd user unit into
 `~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
 keeps it current), then enables and starts the daemon. A unit file you already
 have at that path is enabled but never overwritten.
@@ -63,7 +63,7 @@ Remove:
 omarchy plugin remove io.github.cbeaujoin.omikomorebi
 systemctl --user disable --now omikomorebi
 rm -f ~/.config/systemd/user/omikomorebi.service \
-      ~/.local/bin/omikomorebi-ctl
+      ~/.local/bin/omikomorebi-ctl ~/.local/bin/omikomorebi-wire
 systemctl --user daemon-reload
 ```
 

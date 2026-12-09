@@ -15,7 +15,8 @@ is never replaced — yours stay yours. `opencode.json` is written
 there **only** when *ask before acting* is on, and only if you did not already
 have one; turning it off removes exactly that file. `~/.agents/skills` gains a
 link only once you turn skills on (off by default); the first-load wiring adds
-two symlinks (`~/.local/bin/omikomorebi-ctl`, the systemd unit) and the
+three symlinks (`~/.local/bin/omikomorebi-ctl`, `~/.local/bin/omikomorebi-wire`,
+the systemd unit) and the
 `service-off` marker. Nothing else leaves the plugin folder.
 
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen

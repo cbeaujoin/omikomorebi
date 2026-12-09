@@ -104,7 +104,8 @@ Editing the checkout does **not** change the running shell until
   copy-paste fragments for config files the host owns, grouped by the system
   that owns the destination (`integrations/hyprland/bindings.lua`,
   `integrations/omarchy/menu.jsonc`). Nothing links or writes them: `setup/wire.py`
-  installs only `bin/omikomorebi-ctl` and `systemd/omikomorebi.service`. Keep
+  installs only `bin/omikomorebi-ctl`, `bin/omikomorebi-wire` and
+  `systemd/omikomorebi.service`. Keep
   that distinction — do not fold `bin/` or `systemd/` into `integrations/`, or
   call these files "installed".
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)

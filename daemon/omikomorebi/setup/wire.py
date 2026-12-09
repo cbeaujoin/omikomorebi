@@ -5,6 +5,9 @@ overlay runs `omikomorebi-wire auto`, and this makes the plugin whole:
 
   * `~/.local/bin/omikomorebi-ctl` -> the plugin's own CLI, so the documented
     keybinding works without a PATH edit.
+  * `~/.local/bin/omikomorebi-wire` -> this helper, so the `omikomorebi-wire
+    off|status|voice setup` that the README, Settings and the notifications
+    name is a command the user can actually type.
   * a systemd user unit *linked* from the plugin folder (never copied), so
     `omarchy plugin update` keeps it current and the daemon starts at login.
 
@@ -42,6 +45,7 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[3]
 UNIT = PLUGIN / "systemd" / "omikomorebi.service"
 CTL = PLUGIN / "bin" / "omikomorebi-ctl"
+WIRE = PLUGIN / "bin" / "omikomorebi-wire"
 SERVICE = "omikomorebi"
 
 
@@ -73,6 +77,10 @@ def user_unit() -> Path:
 
 def ctl_link() -> Path:
     return _bin_home() / "omikomorebi-ctl"
+
+
+def wire_link() -> Path:
+    return _bin_home() / "omikomorebi-wire"
 
 
 def off_marker() -> Path:
@@ -117,34 +125,51 @@ def _last_line(result: subprocess.CompletedProcess) -> str:
 # ------------------------------------------------------------------- the links
 
 
-def ensure_ctl_link() -> str | None:
-    """Point `omikomorebi-ctl` at this plugin; never replace a real file."""
-    link = ctl_link()
+def _ensure_bin_link(link: Path, source: Path) -> str | None:
+    """Point `link` at the plugin's `source`; never replace a real file."""
     if link.is_symlink():
         target = Path(os.readlink(link))
-        if target == CTL:
+        if target == source:
             return None
         # A link we made earlier dangles once the plugin moves: a reinstall
         # at another path, or a switch between a dev checkout and the
-        # marketplace folder. A dead link to some plugin's
-        # `bin/omikomorebi-ctl` is one of ours, wherever that plugin was, and
-        # so is a dead link into this plugin folder (is_relative_to, not a
-        # string prefix: `…/omikomorebi-old` is not `…/omikomorebi`). A live
-        # link, or a dead one to anything else, is the user's.
-        ours = target.parts[-2:] == CTL.parts[-2:] or target.is_relative_to(PLUGIN)
+        # marketplace folder. A dead link to some plugin's same-named
+        # `bin/` command is one of ours, wherever that plugin was, and so is
+        # a dead link into this plugin folder (is_relative_to, not a string
+        # prefix: `…/omikomorebi-old` is not `…/omikomorebi`). A live link,
+        # or a dead one to anything else, is the user's.
+        ours = (
+            target.parts[-2:] == source.parts[-2:]
+            or target.is_relative_to(PLUGIN)
+        )
         if not target.exists() and ours:
             link.unlink()
-            link.symlink_to(CTL)
+            link.symlink_to(source)
             return None
         return f"{link} points at {target}; leaving it alone"
     if link.exists():
         return f"{link} is a real file; leaving it alone"
     try:
         link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(CTL)
+        link.symlink_to(source)
     except OSError as error:
         return f"cannot link {link}: {error}"
     return None
+
+
+def ensure_ctl_link() -> str | None:
+    """Point `omikomorebi-ctl` at this plugin; never replace a real file."""
+    return _ensure_bin_link(ctl_link(), CTL)
+
+
+def ensure_wire_link() -> str | None:
+    """Point `omikomorebi-wire` at this plugin, the same way as the CLI."""
+    return _ensure_bin_link(wire_link(), WIRE)
+
+
+def ensure_bin_links() -> list[str]:
+    """Both commands the docs tell the user to type; one problem per link."""
+    return [p for p in (ensure_ctl_link(), ensure_wire_link()) if p]
 
 
 def _clean_dead_unit() -> None:
@@ -1026,10 +1051,7 @@ def _installed_unit() -> bool:
 
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
-    problems = []
-    problem = ensure_ctl_link()
-    if problem:
-        problems.append(problem)
+    problems = ensure_bin_links()
     if not off_marker().exists():
         problem = ensure_unit()
         if problem:
@@ -1054,10 +1076,7 @@ def off() -> int:
         marker.write_text("The user asked the service not to start.\n")
     except OSError as error:
         return _report([f"cannot record the off marker: {error}"])
-    problems = []
-    problem = ensure_ctl_link()
-    if problem:
-        problems.append(problem)
+    problems = ensure_bin_links()
     if _installed_unit():
         stopped = _systemctl("disable", "--now", SERVICE)
         if stopped.returncode != 0:
@@ -1084,6 +1103,7 @@ def status() -> dict:
     target = ""
     if link.is_symlink():
         target = str(Path(os.readlink(link)))
+    helper = wire_link()
     unit = user_unit()
     return {
         "ok": True,
@@ -1096,6 +1116,8 @@ def status() -> dict:
         "unitManual": unit.exists() and not unit.is_symlink(),
         "ctl": str(link),
         "ctlTarget": target,
+        "wire": str(helper),
+        "wireTarget": str(Path(os.readlink(helper))) if helper.is_symlink() else "",
     }
 
 
@@ -1190,6 +1212,8 @@ def main(argv: list[str] | None = None) -> int:
                   + (" (your own copy)" if info["unitManual"] else ""))
             print(f"ctl:     {info['ctl']}"
                   + (f" -> {info['ctlTarget']}" if info["ctlTarget"] else ""))
+            print(f"wire:    {info['wire']}"
+                  + (f" -> {info['wireTarget']}" if info["wireTarget"] else ""))
         return 0
     if command == "voice":
         action = args[1] if len(args) > 1 else "status"

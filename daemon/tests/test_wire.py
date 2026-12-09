@@ -69,6 +69,8 @@ def test_auto_links_the_cli_and_the_unit_once(systemctl):
     assert wire.auto() == 0
     assert wire.ctl_link().is_symlink()
     assert wire.ctl_link().resolve() == wire.CTL.resolve()
+    assert wire.wire_link().is_symlink()
+    assert wire.wire_link().resolve() == wire.WIRE.resolve()
     assert wire.user_unit().is_symlink()
     assert wire.user_unit().resolve() == wire.UNIT.resolve()
     assert systemctl.verbs().count("link") == 1
@@ -156,6 +158,27 @@ def test_ctl_link_leaves_a_dead_foreign_link_alone(sandbox_bin, sandbox):
     problem = wire.ensure_ctl_link()
     assert problem is not None and "leaving it alone" in problem
     assert Path(os.readlink(link)) == foreign
+
+
+def test_the_wire_helper_is_linked_even_with_the_service_off(systemctl):
+    # `omikomorebi-wire on` is how the user undoes `off`: it must be on PATH.
+    wire.off_marker().parent.mkdir(parents=True, exist_ok=True)
+    wire.off_marker().write_text("off\n")
+    assert wire.auto() == 0
+    assert wire.wire_link().resolve() == wire.WIRE.resolve()
+    assert wire.WIRE.is_file()
+    assert wire.status()["wireTarget"].endswith("bin/omikomorebi-wire")
+
+
+def test_wire_link_never_replaces_a_real_file(sandbox_bin):
+    link = wire.wire_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.write_text("#!/bin/sh\necho mine\n")
+    problems = wire.ensure_bin_links()
+    assert len(problems) == 1 and "real file" in problems[0]
+    assert link.read_text() == "#!/bin/sh\necho mine\n"
+    # The CLI link is still made; one bad link does not block the other.
+    assert wire.ctl_link().resolve() == wire.CTL.resolve()
 
 
 def test_a_dead_unit_symlink_is_cleaned(systemctl):
