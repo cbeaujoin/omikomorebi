@@ -12,6 +12,7 @@ FloatingWindow {
   id: win
 
   property var chat: ({})
+  property var skills: []
   property string notice: ""
   property string state: ""
   property bool muted: false
@@ -60,6 +61,7 @@ FloatingWindow {
     active: true
     poppedOut: true
     chat: win.chat
+    skills: win.skills
     notice: win.notice
     state: win.state
     muted: win.muted

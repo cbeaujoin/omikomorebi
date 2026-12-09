@@ -62,6 +62,29 @@ Item {
   // OpenCode may be waiting for the user before it continues.
   readonly property var permissions: chat && chat.permissions ? chat.permissions : []
 
+  // Omarchy's native make-* skills, once Omarchy has linked them. The starters
+  // are a read-only view of those links: no link, no offer. The text names the
+  // skill instead of copying its prompt, so it cannot drift from Omarchy's.
+  property var skills: []
+  readonly property var starterWanted: [
+    { id: "omarchy-make-theme", label: "Make a theme",
+      text: "Use the omarchy-make-theme skill: make me a new theme." },
+    { id: "omarchy-make-plugin", label: "Make a plugin",
+      text: "Use the omarchy-make-plugin skill: make me a new plugin." },
+    { id: "omarchy-make-app", label: "Make an app",
+      text: "Use the omarchy-make-app skill: make me a new app." },
+    { id: "omarchy-make-game", label: "Make a game",
+      text: "Use the omarchy-make-game skill: make me a new game." }
+  ]
+  readonly property var starters: {
+    const linked = {}
+    for (let i = 0; i < root.skills.length; i++) {
+      const row = root.skills[i]
+      if (row && row.linked) linked[row.id] = true
+    }
+    return root.starterWanted.filter((s) => linked[s.id] === true)
+  }
+
   // The two ends of the conversation, for the action row: retry the last
   // question, or copy/continue the last answer.
   // The follow-ups the panel itself can send. "Ask that again" means the last
@@ -522,20 +545,58 @@ Item {
         }
       }
 
-      Text {
+      Column {
         anchors.centerIn: parent
         visible: list.count === 0
-        text: root.notice !== ""
-          ? ""
-          : (root.terminalAvailable
-            ? "This agent runs in a terminal — use “terminal” above"
-              + (root.terminalAgent !== "" ? " (" + root.terminalAgent + ")" : "")
-            : "No messages yet — say hello.")
-        color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-        font.pixelSize: 11
+        spacing: 10
         width: parent.width - 24
-        wrapMode: Text.WordWrap
-        horizontalAlignment: Text.AlignHCenter
+
+        Text {
+          width: parent.width
+          text: root.notice !== ""
+            ? ""
+            : (root.terminalAvailable
+              ? "This agent runs in a terminal — use “terminal” above"
+                + (root.terminalAgent !== "" ? " (" + root.terminalAgent + ")" : "")
+              : "No messages yet — say hello.")
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
+          font.pixelSize: 11
+          wrapMode: Text.WordWrap
+          horizontalAlignment: Text.AlignHCenter
+        }
+
+        Flow {
+          width: parent.width
+          spacing: 6
+          layoutDirection: Qt.LeftToRight
+          visible: root.notice === "" && !root.terminalAvailable
+          Repeater {
+            model: root.starters
+            delegate: Rectangle {
+              id: chipRow
+              required property var modelData
+              width: chip.implicitWidth + 18
+              height: 24
+              radius: 6
+              color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b,
+                             chipArea.containsMouse ? 0.22 : 0.1)
+              Text {
+                id: chip
+                anchors.centerIn: parent
+                text: chipRow.modelData.label
+                color: root.accent
+                font.pixelSize: 10
+              }
+              MouseArea {
+                id: chipArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.send(chipRow.modelData.text)
+              }
+            }
+          }
+        }
       }
     }
 

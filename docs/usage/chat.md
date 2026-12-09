@@ -38,6 +38,12 @@ the run: OpenCode through its own session route, a headless agent by killing
 its process. Copy goes to the clipboard through the daemon on stdin, never as
 a command-line argument.
 
+An empty conversation offers four starters — **make a theme**, **plugin**,
+**app**, **game** — that send a sentence naming the matching `omarchy-make-*`
+skill, so Omarchy writes the theme or the app the way its own docs do. A
+starter appears only for a skill Omarchy has linked; nothing here installs or
+owns one.
+
 **Explain selection** and **Summarize selection** in the menu ask about the
 text you highlighted. The daemon reads the primary selection only when you
 pick the row, trims it to 4000 characters, drops control characters, and wraps

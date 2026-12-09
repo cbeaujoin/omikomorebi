@@ -443,6 +443,9 @@ Item {
     chatOpen = true
     // The chat is a panel, not the bubble's owner: the reply and its clock
     // stay as they are, so the bubble is still there when the panel closes.
+    // The empty panel offers its starters from the skills rows, so ask for
+    // them on the way in (a no-op when the daemon is still connecting).
+    client.skillsGet()
   }
 
   function closeChat() {
@@ -1184,6 +1187,7 @@ Item {
       active: root.chatOpen && !root.chatPopout
       poppedOut: false
       chat: client.chat
+      skills: client.skills
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
@@ -1216,6 +1220,7 @@ Item {
 
     ChatWindow {
       chat: client.chat
+      skills: client.skills
       notice: client.chatNotice
       state: client.omiState
       muted: client.mutedListen
