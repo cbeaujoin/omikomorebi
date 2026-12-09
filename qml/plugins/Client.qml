@@ -308,7 +308,11 @@ Item {
             const last = msgs.length ? msgs[msgs.length - 1] : null
             const sig = String(msgs.length) + ":" + (reply.busy === true) + ":"
               + (last ? String(last.role || "") + ":" + String(last.text || "").length + ":"
-                      + String(last.text || "").slice(0, 24) : "")
+                      + String(last.text || "").slice(0, 24) : "") + ":"
+              // The pending list is part of the signature: a second request
+              // can arrive while the transcript is unchanged, and without it
+              // the card would keep showing the old (gone) rows.
+              + (reply.permissions || []).map((p) => String((p && p.id) || "")).join(",")
             root.chatNotice = reply.ok ? "" : String(reply.error || "")
             if (sig !== root.chatSignature) {
               root.chatSignature = sig
