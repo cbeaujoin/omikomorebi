@@ -176,6 +176,9 @@ def _config_set(daemon, message: dict) -> dict:
             return {"ok": False, "error": error}
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
+    if isinstance(patch.get("wakeword"), dict):
+        patch = dict(patch)
+        patch["wakeword"] = _wake_model_on_enable(daemon, patch["wakeword"])
     settings = configmod.update(patch)
     daemon._apply_config(settings)
     if "wakeword" in patch:
@@ -404,11 +407,32 @@ def _clear(daemon, message: dict) -> dict:
     return result
 
 
+def _wake_model_on_enable(daemon, wake_patch: dict) -> dict:
+    """Turning the ear on also picks an installed model if the stored one is not.
+
+    Otherwise `enabled: true` with the shipped default (`ghostmi`, not
+    downloadable yet) arms nothing and retries in the background forever. A
+    patch that names its own model is left alone.
+    """
+    if wake_patch.get("enabled") is not True or "model" in wake_patch:
+        return wake_patch
+    wanted = str((configmod.config().get("wakeword") or {}).get("model") or "")
+    model = daemon.wake.fallback_model(wanted)
+    if model is None:
+        return wake_patch
+    print(
+        f"omikomorebi: wake model {wanted!r} is not installed; using {model!r}",
+        flush=True,
+    )
+    return {**wake_patch, "model": model}
+
+
 def _wake(daemon, message: dict) -> dict:
     """The wake ear: toggle, status, and a calibration window."""
     action = str(message.get("action") or "status")
     if action in ("on", "off"):
-        settings = configmod.update({"wakeword": {"enabled": action == "on"}})
+        wake_patch = _wake_model_on_enable(daemon, {"enabled": action == "on"})
+        settings = configmod.update({"wakeword": wake_patch})
         daemon._apply_config(settings)
     elif action == "test":
         seconds = daemon.wake.begin_test()

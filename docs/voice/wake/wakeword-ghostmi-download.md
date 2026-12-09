@@ -21,7 +21,10 @@ download to an unverified URL.
 `config.DEFAULTS["wakeword"]["model"]` is `"ghostmi"`, but a new install has an
 empty `voice/wakewords/`, so the default reports "(not installed)" and the user
 must build it themselves: a Python 3.12 venv, ~3 GB of ACAV100M features, and
-25–35 min of CPU. The installer already fetches 325 MB of Kokoro assets through
+25–35 min of CPU. Until then, turning the ear on (`wake on` or the Settings
+toggle) arms the first installed model instead — a fresh install hears
+*something* rather than retrying an absent one forever. The installer already
+fetches 325 MB of Kokoro assets through
 `_asset_online()`/`_asset_copy()` with size + sha256 verification; Ghostmi is
 854,661 B.
 

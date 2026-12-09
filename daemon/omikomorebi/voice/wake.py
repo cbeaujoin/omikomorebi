@@ -122,6 +122,21 @@ class Wake:
             )
         return rows
 
+    def fallback_model(self, wanted: str) -> str | None:
+        """An installed model to arm instead of `wanted`, or None to keep it.
+
+        The default `ghostmi` is not shipped yet (its download is still a
+        plan, docs/voice/wake/wakeword-ghostmi-download.md), so on a fresh
+        install turning the ear on armed nothing and only retried in the
+        background. The wizard already swaps an unavailable choice for one
+        from the list; the Settings toggle and `wake on` do the same here, at
+        the moment the user turns the ear on. An installed choice is kept.
+        """
+        rows = self.models()
+        if any(row["id"] == wanted and row.get("available") for row in rows):
+            return None
+        return next((row["id"] for row in rows if row.get("available")), None)
+
     def installed(self) -> bool:
         return (
             paths.venv_python().is_file()

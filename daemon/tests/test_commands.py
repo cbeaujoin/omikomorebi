@@ -985,6 +985,56 @@ def test_wake_verbs_toggle_and_report(d, sandbox):
     assert call(d, {"cmd": "wake", "action": "nonsense"})["ok"] is False
 
 
+def _install_builtin_wake_models(sandbox, ids=("alexa", "hey_jarvis")):
+    """An ear with only openWakeWord's built-ins: what a fresh setup has."""
+    from omikomorebi.voice import paths
+
+    install = sandbox / "data" / "omikomorebi" / "voice"
+    (install / "venv" / "bin").mkdir(parents=True)
+    (install / "venv" / "bin" / "python").write_text("")
+    (install / "wake_worker.py").write_text("")
+    paths.manifest_path().parent.mkdir(parents=True, exist_ok=True)
+    paths.manifest_path().write_text(json.dumps({
+        "version": 1,
+        "wake_models": [{"id": name, "downloaded": True} for name in ids],
+    }))
+
+
+def test_wake_on_with_the_unshipped_default_arms_an_installed_model(d, sandbox):
+    # The default model (ghostmi) is not shipped: turning the ear on must pick
+    # one that exists instead of retrying a missing model forever.
+    _install_builtin_wake_models(sandbox)
+    assert config.config()["wakeword"]["model"] == "ghostmi"
+    reply = call(d, {"cmd": "wake", "action": "on"})
+    assert reply["ok"] is True
+    assert config.config()["wakeword"]["model"] == "alexa"
+    assert reply["wake"]["model_available"] is True
+
+
+def test_the_settings_toggle_picks_an_installed_model_too(d, sandbox):
+    _install_builtin_wake_models(sandbox)
+    call(d, {"cmd": "config set", "patch": {"wakeword": {"enabled": True}}})
+    assert config.config()["wakeword"]["model"] == "alexa"
+
+
+def test_an_installed_or_explicit_wake_model_is_kept(d, sandbox):
+    _install_builtin_wake_models(sandbox)
+    config.update({"wakeword": {"model": "hey_jarvis"}})
+    call(d, {"cmd": "wake", "action": "on"})
+    assert config.config()["wakeword"]["model"] == "hey_jarvis"
+    call(d, {"cmd": "wake", "action": "off"})
+    # A patch that names a model is the user's choice, installed or not.
+    call(d, {"cmd": "config set", "patch": {
+        "wakeword": {"enabled": True, "model": "ghostmi"},
+    }})
+    assert config.config()["wakeword"]["model"] == "ghostmi"
+
+
+def test_wake_on_without_any_model_leaves_the_choice_alone(d, sandbox):
+    call(d, {"cmd": "wake", "action": "on"})
+    assert config.config()["wakeword"]["model"] == "ghostmi"
+
+
 def test_config_replies_carry_the_wake_state(d, sandbox):
     reply = call(d, {"cmd": "config"})
     assert reply["wake"]["enabled"] is False
