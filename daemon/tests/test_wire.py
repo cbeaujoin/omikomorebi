@@ -733,3 +733,10 @@ def test_wakeword_install_rejects_a_folder_without_meta(sandbox, capsys):
     assert wire.wakeword_install(str(source)) == 1
     assert "needs model.onnx and meta.json" in capsys.readouterr().err
     assert not (wire.voice_root() / "wakewords" / "ghostmi").exists()
+
+
+def test_the_entry_points_use_the_system_python():
+    """`#!/usr/bin/env python3` resolves a mise shim on PATH, which refuses to
+    run inside the plugin folder (its mise.toml is untrusted there)."""
+    for script in (wire.CTL, wire.PLUGIN / "bin" / "omikomorebi-wire"):
+        assert script.read_text().splitlines()[0] == "#!/usr/bin/python3", script.name

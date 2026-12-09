@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """omikomorebi-ctl: the one CLI everything else talks to.
 
     omikomorebi-ctl ask "what is the time?"
@@ -21,6 +21,10 @@
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
+
+The interpreter is the system one on purpose, like the daemon's: through
+`/usr/bin/env`, a mise shim on PATH refuses to run in any folder whose
+mise.toml is not trusted, and the plugin folder ships one.
 """
 
 import json

@@ -87,7 +87,7 @@ rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv \
 if [ -f "$UNIT" ] && [ ! -L "$UNIT" ] && cmp -s "$UNIT" systemd/omikomorebi.service; then
   rm -f "$UNIT"
 fi
-python3 "$DEST/bin/omikomorebi-wire" auto
+"$DEST/bin/omikomorebi-wire" auto
 systemctl --user daemon-reload
 # Load the new daemon code; a service switched off stays off.
 systemctl --user try-restart omikomorebi
