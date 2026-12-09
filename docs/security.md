@@ -21,13 +21,17 @@ the systemd unit) and the
 
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you
-turned it on. Captured audio is 16 kHz PCM handed to local `voxtype`; the
-plugin uploads no audio. Voice output is local piper, Kokoro-ONNX or Pocket TTS.
+turned it on. Captured audio is 16 kHz PCM handed to local `voxtype` (or a
+local `whisper`). It leaves the machine only if you set both
+`WHISPER_API_BASE` and `WHISPER_API_KEY` in the daemon's environment: then,
+when no local transcriber is available, the clip is posted to that endpoint's
+`/audio/transcriptions`. Voice output is local piper, Kokoro-ONNX or Pocket TTS.
 
 **What leaves the machine.** The text of a turn goes to whichever agent and
 model you configured — that agent's own network calls and terms — or, for the
-no-agent brain, the OpenAI-compatible endpoint you configure. The daemon opens
-no network connections itself; the provisioning helpers download pinned engine
+no-agent brain, the OpenAI-compatible endpoint you configure. Apart from that
+endpoint and the opt-in `WHISPER_API_BASE` above, the daemon opens no network
+connections itself; the provisioning helpers download pinned engine
 assets from Hugging Face and CPU-only torch wheels from PyTorch's index.
 
 **Permissions.** OpenCode runs in the workspace with your permissions; *ask

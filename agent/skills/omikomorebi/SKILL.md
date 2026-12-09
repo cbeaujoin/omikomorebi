@@ -68,9 +68,10 @@ starts a fresh one and clears the voice turns with it.
 - **Ask before acting** (Settings → Agent) writes the workspace's
   `opencode.json` with ask rules for shell, edits, web access, outside folders
   and subagents. Off leaves your own OpenCode permissions alone.
-- Headless adapters start with each agent's unattended flags; the panel's
-  **terminal** button hands the draft to `omarchy agent prompt` when the chosen
-  agent has no headless mode.
+- Headless adapters keep each agent's own approval policy: its unattended
+  (allow-all) flags are passed only when **Ask before acting** is off. The
+  panel's **terminal** button opens an empty interactive session of the chosen
+  agent and leaves the draft on the clipboard.
 - When Omarchy has a default agent and this plugin has no choice yet, it adopts
   the default once — only if that agent is installed. **follow Omarchy's
   default** clears the pin.
