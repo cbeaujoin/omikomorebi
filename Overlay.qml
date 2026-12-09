@@ -940,10 +940,18 @@ Item {
         button = Qt.NoButton
       }
 
+      // Deltas add up to whole notches, and a touchpad swipe is one step
+      // (Size.wheel); a horizontal scroll is not a resize.
+      property var wheelState: ({})
       onWheel: function (wheel) {
         if (!overOmi) return
-        root.applySize(Size.next(root.omiSize,
-          wheel.angleDelta.y > 0 ? 1 : -1))
+        const turn = Size.wheel(wheelState, wheel.angleDelta.y, wheel.phase)
+        wheelState = turn.state
+        if (turn.steps === 0) return
+        let size = root.omiSize
+        for (let i = 0; i < Math.abs(turn.steps); i++)
+          size = Size.next(size, turn.steps)
+        root.applySize(size)
       }
     }
 
