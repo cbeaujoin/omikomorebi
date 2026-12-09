@@ -488,3 +488,22 @@ def test_transcribe_treats_no_speech_as_empty(monkeypatch, tmp_path):
     assert ear.transcribe(str(wav)) == ""
     run.stdout = "No speech detected, skipping transcription.\n"
     assert ear.transcribe(str(wav)) == ""
+
+
+def test_record_targets_the_chosen_source(monkeypatch):
+    # The Settings mic wins over the system default; empty keeps the default.
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
+    )
+    monkeypatch.setattr(ear, "default_source", lambda: "default-mic")
+    commands = []
+
+    def factory(command, **kwargs):
+        commands.append(command)
+        return FakeRecorder([SILENCE])
+
+    monkeypatch.setattr(ear.subprocess, "Popen", factory)
+    for source in ("usb-mic", ""):
+        os.unlink(ear.record(5.0, cancel=lambda: True, source=source))
+    assert commands[0][commands[0].index("--target") + 1] == "usb-mic"
+    assert commands[1][commands[1].index("--target") + 1] == "default-mic"

@@ -761,7 +761,12 @@ class Daemon:
             self.cancel_event.clear()
         self.set_state("listening")
         try:
-            text = ear.hear(seconds, language, cancel=self.cancel_event.is_set)
+            text = ear.hear(
+                seconds,
+                language,
+                cancel=self.cancel_event.is_set,
+                source=str(listen.get("source") or ""),
+            )
         except Exception as error:  # noqa: BLE001 - reported to the caller
             self.set_state("error")
             self.set_bubble("I cannot hear: " + str(error)[:180])

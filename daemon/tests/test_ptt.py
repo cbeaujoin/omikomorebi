@@ -50,9 +50,10 @@ def no_hyprland(monkeypatch):
 @pytest.fixture(autouse=True)
 def fake_ear(monkeypatch, tmp_path):
     """`record` waits for the release, then hands back an empty WAV path."""
-    heard = {"text": "bonjour"}
+    heard = {"text": "bonjour", "sources": []}
 
-    def record(seconds, cancel):
+    def record(seconds, cancel, source=""):
+        heard["sources"].append(source)
         while not cancel():
             time.sleep(0.005)
         path = tmp_path / "ptt.wav"
@@ -89,6 +90,16 @@ def test_the_release_transcribes_and_asks(daemon):
 
     assert daemon.asked == ["bonjour"]
     assert daemon._always_busy is False
+
+
+def test_the_capture_uses_the_microphone_picked_in_settings(daemon, fake_ear):
+    # Push to talk is the same ear as the chat microphone: `listen.source`
+    # names the mic, not the system default.
+    config.update({"listen": {"ptt": True, "source": "alsa_input.usb-mic"}})
+    daemon.ptt.start()
+    daemon.ptt.stop()
+    wait_idle(daemon)
+    assert fake_ear["sources"] == ["alsa_input.usb-mic"]
 
 
 def test_a_noise_transcript_leaves_no_turn(daemon, fake_ear):

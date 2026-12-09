@@ -108,6 +108,7 @@ class PushToTalk:
             path = ear.record(
                 MAX_SECONDS,
                 lambda: stop.is_set() or self.daemon.cancel_event.is_set(),
+                source=str(listen.get("source") or ""),
             )
             if self.daemon.cancel_event.is_set():
                 self.daemon.cancel_event.clear()
