@@ -112,6 +112,23 @@ def test_on_clears_the_marker_and_starts_again(systemctl):
     assert wire.status()["service"] == "on"
 
 
+def test_start_starts_the_service_for_a_summon(systemctl):
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls == [["systemctl", "--user", "start", "omikomorebi"]]
+
+
+def test_start_respects_the_off_marker(systemctl):
+    """A summon, a bar click or the boot fallback must not undo `off`."""
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    before = len(systemctl.calls)
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls[before:] == []
+    assert wire.on() == 0
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls[-1] == ["systemctl", "--user", "start", "omikomorebi"]
+
+
 def test_ctl_link_never_replaces_a_real_file(sandbox_bin):
     link = wire.ctl_link()
     link.parent.mkdir(parents=True, exist_ok=True)

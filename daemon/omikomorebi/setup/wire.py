@@ -1143,6 +1143,25 @@ def on() -> int:
     return auto()
 
 
+def start() -> int:
+    """Start the service for a summon, unless the user switched it off.
+
+    The overlay's open() and the bar click used to run `systemctl --user
+    start` themselves, so the next summon (or the boot fallback after a shell
+    restart) undid Settings → Daemon service → off: `disable` never blocks
+    `start`. This verb is the one place that knows about the marker. It is
+    quiet on purpose: a summon is not a wiring failure worth a notification.
+    """
+    if off_marker().exists():
+        return 0
+    started = _systemctl("start", SERVICE)
+    if started.returncode != 0:
+        print(f"omikomorebi-wire: cannot start the service: {_first_line(started)}",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
 def off() -> int:
     marker = off_marker()
     try:
@@ -1350,6 +1369,8 @@ def main(argv: list[str] | None = None) -> int:
         return off()
     if command == "uninstall":
         return uninstall()
+    if command == "start":
+        return start()
     if command == "status":
         info = status()
         if "--json" in args:

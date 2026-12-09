@@ -438,7 +438,9 @@ Item {
     if (client) client.wanted = true
     // A previous Quit stopped the daemon to free its memory; summoning Omi
     // brings it back (the unit is a user service, so this needs no password).
-    Quickshell.execDetached(["systemctl", "--user", "start", "omikomorebi"])
+    // The helper owns the rule: Settings → Daemon service → off stays off.
+    const wire = Qt.resolvedUrl("bin/omikomorebi-wire").toString().replace(/^file:\/\//, "")
+    Quickshell.execDetached(["python3", wire, "start"])
     if (args.settings === true) {
       setupOpen = false
       settingsOpen = true

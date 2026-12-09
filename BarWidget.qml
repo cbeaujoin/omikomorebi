@@ -126,8 +126,10 @@ BarWidget {
       if (event.button === Qt.RightButton) {
         root.bar.run("\"$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/bin/omikomorebi-ctl\" settings")
       } else {
-        // Quit stops the daemon to free it; a summon starts it again.
-        root.bar.run("systemctl --user start omikomorebi; omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'")
+        // Quit stops the daemon to free it; the summon starts it again
+        // (Overlay.open() goes through `omikomorebi-wire start`, which
+        // leaves a service the user switched off alone).
+        root.bar.run("omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'")
       }
     }
     onEntered: if (root.bar) root.bar.showTooltip(root, root.characterName + " — "
