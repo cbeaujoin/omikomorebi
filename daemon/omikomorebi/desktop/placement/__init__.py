@@ -98,7 +98,7 @@ def get(mode: str) -> Placement:
 
 
 def _layout(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | None:
-    """The focused monitor, the mapped windows and the active window."""
+    """The focused monitor, the windows shown on it and the active window."""
     entry = hyprland.monitor(snap)
     if not entry:
         return None
@@ -108,11 +108,7 @@ def _layout(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | No
     if mw <= 0 or mh <= 0:
         return None
     active = snap.get("active") or {}
-    others = [
-        client
-        for client in snap.get("clients") or []
-        if client.get("mapped") and not client.get("hidden")
-    ]
+    others = hyprland.visible_clients(snap, entry)
     active_address = str(active.get("address") or "")
     return active, others, mx, my, mw, mh, active_address
 

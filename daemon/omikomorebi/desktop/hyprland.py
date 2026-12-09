@@ -84,6 +84,40 @@ def logical_size(entry: dict) -> tuple[int, int]:
     return (height, width) if rotated else (width, height)
 
 
+def _workspace_id(workspace: object) -> int:
+    if not isinstance(workspace, dict):
+        return 0
+    try:
+        return int(workspace.get("id") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def visible_clients(snap: dict, entry: dict) -> list[dict]:
+    """The windows that are really on this monitor's screen right now.
+
+    `mapped` and `hidden` are not enough: Hyprland keeps a window on a
+    workspace that is not shown `mapped: true, hidden: false`, so every
+    window on every workspace (and every monitor) would block the empty one
+    you are looking at. Keep the monitor's active workspace, its open special
+    workspace, and pinned windows. A snapshot without workspace data (an old
+    Hyprland, a test) keeps every mapped window, as before.
+    """
+    shown = {
+        _workspace_id(entry.get("activeWorkspace")),
+        _workspace_id(entry.get("specialWorkspace")),
+    } - {0}
+    visible = []
+    for client in snap.get("clients") or []:
+        if not client.get("mapped") or client.get("hidden"):
+            continue
+        workspace = _workspace_id(client.get("workspace"))
+        if shown and workspace and workspace not in shown and not client.get("pinned"):
+            continue
+        visible.append(client)
+    return visible
+
+
 def monitor(snap: dict) -> dict | None:
     """The focused monitor, else the first one."""
     for entry in snap.get("monitors") or []:

@@ -563,6 +563,51 @@ def test_sleep_with_no_room_keeps_him_where_he_is():
     assert common.empty_corner(s, BOX, (10, 10)) is None
 
 
+# Workspace 5 is shown and empty; the window on workspace 2 is mapped and not
+# hidden (that is how Hyprland reports it) but it is not on screen.
+SHOWN_5 = {**MONITOR, "activeWorkspace": {"id": 5, "name": "5"},
+           "specialWorkspace": {"id": 0, "name": ""}}
+
+
+def off_screen_window():
+    return win("c:9", "elsewhere", [0, 0], [1920, 1080], workspace={"id": 2, "name": "2"})
+
+
+def test_windows_on_hidden_workspaces_are_not_obstacles():
+    from omikomorebi.desktop import hyprland
+
+    hidden = off_screen_window()
+    shown = win("c:2", "here", [0, 0], [400, 400], workspace={"id": 5, "name": "5"})
+    pinned = win("c:3", "pinned", [0, 0], [10, 10], workspace={"id": 1}, pinned=True)
+    special = win("c:4", "scratch", [0, 0], [10, 10], workspace={"id": -98})
+    s = snap(clients=[hidden, shown, pinned, special],
+             monitors=[{**SHOWN_5, "specialWorkspace": {"id": -98}}])
+    kept = hyprland.visible_clients(s, s["monitors"][0])
+    assert [c["address"] for c in kept] == ["c:2", "c:3", "c:4"]
+
+
+def test_without_workspace_data_every_mapped_window_counts():
+    from omikomorebi.desktop import hyprland
+
+    s = snap(clients=[off_screen_window()])
+    assert len(hyprland.visible_clients(s, MONITOR)) == 1
+
+
+def test_whitespace_sees_an_empty_workspace_as_free():
+    s = snap(clients=[off_screen_window()], monitors=[SHOWN_5])
+    # The live repro: with the full-screen window on workspace 2 counted, no
+    # gap fit and this fell back to the screen corners. Now the whole screen
+    # is one gap, exactly as if the window did not exist.
+    empty = placement.candidates(snap(monitors=[SHOWN_5]), BOX, "whitespace", (900, 500))
+    assert placement.candidates(s, BOX, "whitespace", (900, 500)) == empty == [(900, 500)]
+
+
+def test_sleep_tuck_ignores_windows_on_hidden_workspaces():
+    s = snap(clients=[win("c:1", "A", [0, 0], [400, 400], workspace={"id": 2})],
+             monitors=[SHOWN_5])
+    assert common.empty_corner(s, BOX, (900, 500)) == (8, 56)
+
+
 def test_clamp_keeps_the_box_on_screen():
     assert common.clamp((-500, -500), 0, 0, 1920, 1080, BOX) == (8, 52)
     assert common.clamp((5000, 5000), 0, 0, 1920, 1080, BOX) == (1672, 832)

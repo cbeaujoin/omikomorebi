@@ -38,7 +38,8 @@ def candidates(active, box, mx, my, mw, mh, others, current=None) -> list[Spot]:
 
 - `active` — the active window's dict (may be `{}`); `at`/`size` in pixels.
 - `mx, my, mw, mh` — the monitor rectangle.
-- `others` — all mapped, not-hidden windows (the active one is in there).
+- `others` — the mapped windows on the monitor's shown workspaces (active and
+  special) plus pinned ones; the active one is in there.
 - `current` — the character's current top-left, or `None` on first placement.
 
 The dispatcher keeps overlap with the active window possible. The

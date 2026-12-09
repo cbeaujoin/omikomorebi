@@ -6,13 +6,15 @@ the next. There is no pointer avoidance here: the only pointer rule in
 movement is the click-safe guard in ``roaming.py``.
 
 The active window may be overlapped (smart follow perches around it, and the
-screen modes may cross it); every other mapped window is a hard obstacle when
-a clear candidate exists, and the least-overlapped one is the fallback.
+screen modes may cross it); every other window shown on this monitor is a hard
+obstacle when a clear candidate exists, and the least-overlapped one is the
+fallback. A window on a workspace that is not shown, or on another monitor, is
+not an obstacle: it is not on the screen Omi is looking at.
 """
 
 from __future__ import annotations
 
-from ..hyprland import BAR, MARGIN, OMI_BOX, logical_size, monitor
+from ..hyprland import BAR, MARGIN, OMI_BOX, logical_size, monitor, visible_clients
 
 # The gap every candidate keeps from the screen's sides and bottom.
 EDGE = 8
@@ -564,10 +566,10 @@ def empty_corner(
 ) -> tuple[int, int] | None:
     """The emptiest corner (or floor), farthest from where Omi is.
 
-    The one-shot tuck when Omi falls asleep: every mapped window is avoided,
-    including the active one, so the sleeping face leaves the window it is
-    ignoring. `None` when the snapshot has no usable monitor, or when no
-    candidate clears the screen.
+    The one-shot tuck when Omi falls asleep: every window shown on the
+    monitor is avoided, including the active one, so the sleeping face leaves
+    the window it is ignoring. `None` when the snapshot has no usable monitor,
+    or when no candidate clears the screen.
     """
     entry = monitor(snap)
     if not entry:
@@ -577,11 +579,7 @@ def empty_corner(
     mw, mh = logical_size(entry)
     if mw <= 0 or mh <= 0:
         return None
-    others = [
-        client
-        for client in snap.get("clients") or []
-        if client.get("mapped") and not client.get("hidden")
-    ]
+    others = visible_clients(snap, entry)
 
     spots = screen_corners(mx, my, mw, mh, box)
     spots.append(floor_spot(mx, my, mw, mh, box, others, "", current))
