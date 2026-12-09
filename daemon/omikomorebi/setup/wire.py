@@ -1060,7 +1060,9 @@ def pocket_remove() -> int:
 
 def _daemon_status(timeout: float = 1.0) -> dict | None:
     """The running daemon's `status` reply, or None when nothing answers."""
-    run_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    # The daemon's own rule (server.runtime_dir): the session's runtime
+    # folder, never a shared /tmp.
+    run_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.settimeout(timeout)
     try:

@@ -36,7 +36,10 @@ PLUGIN_ID = "io.github.cbeaujoin.omikomorebi"
 
 
 def socket_path() -> str:
-    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omikomorebi.sock")
+    # The daemon's own rule (server.runtime_dir): the session's runtime folder,
+    # logind's /run/user/<uid> without the variable, never a shared /tmp.
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(run, "omikomorebi.sock")
 
 
 def call(payload: dict) -> dict:

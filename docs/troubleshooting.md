@@ -2,7 +2,9 @@
 
 - **"daemon unreachable"** — start it with
   `systemctl --user start omikomorebi` and read
-  `journalctl --user -u omikomorebi -n 100`.
+  `journalctl --user -u omikomorebi -n 100`. If the journal says there is no
+  runtime folder, the daemon was started outside a login session (a bare cron
+  or ssh command): it needs `XDG_RUNTIME_DIR`, or logind's `/run/user/<uid>`.
 - **No face on the desktop** — check that the plugin is enabled
   (`omarchy plugin list`), then read the shell log with
   `qs log -p "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" --tail 100`.

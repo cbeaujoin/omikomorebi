@@ -55,9 +55,21 @@ ECHO_TAIL = 0.25
 BUBBLE_SPEAK_POLL = 1.0
 
 
+def runtime_dir() -> Path:
+    """The session's private runtime folder, where the socket lives.
+
+    Never `/tmp`: that fallback was world-writable, so another local user
+    could create `/tmp/omikomorebi.sock` first and either block the daemon
+    (its unlink fails) or answer ctl's requests. Without XDG_RUNTIME_DIR (a
+    bare ssh or cron shell) this is logind's own per-user folder, which is
+    what the variable names in a normal session.
+    """
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(run) if run else Path(f"/run/user/{os.getuid()}")
+
+
 def socket_path() -> Path:
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    return Path(run) / SOCKET_NAME
+    return runtime_dir() / SOCKET_NAME
 
 
 class Daemon:
@@ -139,6 +151,11 @@ class Daemon:
         if not config.config_path().exists():
             config.update({"onboarded": False})
         self.stats.configure(config.config())  # the tool's gate, not a setting
+        if not self.socket_path.parent.is_dir():
+            raise SystemExit(
+                f"omikomorebi: no runtime folder at {self.socket_path.parent}; "
+                "run the daemon in a login session (XDG_RUNTIME_DIR)"
+            )
         try:
             self.socket_path.unlink()
         except FileNotFoundError:

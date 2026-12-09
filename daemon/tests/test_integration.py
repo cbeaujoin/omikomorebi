@@ -297,3 +297,38 @@ def test_ctl_unknown_command_replies_an_error(daemon):
         "error": "unknown command 'frob'",
     }
     conn.close()
+
+
+# ------------------------------------------------------------ the socket's home
+
+
+def test_the_socket_never_falls_back_to_tmp(monkeypatch):
+    """Without XDG_RUNTIME_DIR the old fallback was a squattable /tmp path."""
+    import os
+
+    from omikomorebi import server
+
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert socket_path() == server.Path(f"/run/user/{os.getuid()}") / "omikomorebi.sock"
+
+
+def test_ctl_looks_for_the_socket_where_the_daemon_puts_it(monkeypatch, sandbox):
+    import importlib.machinery
+    import importlib.util
+    from pathlib import Path
+
+    ctl_path = Path(__file__).resolve().parents[2] / "bin" / "omikomorebi-ctl"
+    loader = importlib.machinery.SourceFileLoader("omikomorebi_ctl", str(ctl_path))
+    ctl = importlib.util.module_from_spec(importlib.util.spec_from_loader("omikomorebi_ctl", loader))
+    loader.exec_module(ctl)
+    assert ctl.socket_path() == str(socket_path())
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert ctl.socket_path() == str(socket_path())
+    assert not ctl.socket_path().startswith("/tmp")
+
+
+def test_the_daemon_refuses_to_start_without_a_runtime_folder(tmp_path):
+    d = Daemon(sock=tmp_path / "missing" / "omikomorebi.sock")
+    with pytest.raises(SystemExit, match="no runtime folder"):
+        d.start()
+    assert not (tmp_path / "missing").exists()
