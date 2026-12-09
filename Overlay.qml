@@ -505,10 +505,9 @@ Item {
       ? String(client.chat.session.id) : ""
     const dir = String((client.settings || {}).agent_dir || "")
     if (!/^ses_[A-Za-z0-9_-]+$/.test(session) || dir === "") return
-    Quickshell.execDetached([
-      "uwsm-app", "--", "xdg-terminal-exec", "--dir=" + dir, "--",
-      "opencode", "--session", session
-    ])
+    // The daemon builds the launch and focuses the window: a second click
+    // focuses the TUI instead of stacking another one on the desktop.
+    client.send(JSON.stringify({cmd: "agent open", kind: "session"}))
   }
 
   function openTerminal(text) {
@@ -520,7 +519,7 @@ Item {
     // the user to paste it into.
     const prompt = String(text || "").trim()
     if (prompt !== "") client.chatCopy(prompt)
-    Quickshell.execDetached(["omarchy", "agent"])
+    client.send(JSON.stringify({cmd: "agent open", kind: "terminal"}))
     root.closeChat()
   }
 

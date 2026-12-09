@@ -422,5 +422,7 @@ Editing the checkout does **not** change the running shell until
   card and the `docs/assets/tour.gif` feature tour.
 - `daemon/omikomorebi/notify.py` — the one desktop notification Omi sends (a
   pending permission), and its `Answer` action.
+- `daemon/omikomorebi/desktop/agentwin.py` — the agent window's memory: focus
+  the window that is already open, or launch one and focus it once.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
   4 Hz) next to the desktop, activity, media and listen loops.

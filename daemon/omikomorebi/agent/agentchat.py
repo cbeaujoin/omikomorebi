@@ -453,6 +453,11 @@ def _opencode_history(limit: int, full: bool) -> dict:
     return _shape(session, busy, messages[-limit:], _permissions(session_id))
 
 
+def session_id() -> str:
+    """The remembered session id, or "" when there is none."""
+    return str(_load().get("session") or "")
+
+
 def watch() -> dict:
     """One cheap probe: is the session busy, and what is it waiting on?
 

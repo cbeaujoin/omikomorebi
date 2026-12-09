@@ -947,3 +947,40 @@ def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
     assert reply["wake"]["enabled"] is True
     assert reply["wake"]["armed"] is True
     d.wake.shutdown()
+
+
+def test_agent_open_builds_the_session_window(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        commands.agentwin, "focus_or_launch",
+        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+    )
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "session"})
+
+    assert calls == [("session", [
+        "uwsm-app", "--", "xdg-terminal-exec", "--dir=/tmp/omi-work",
+        "--", "opencode", "--session", "ses_omi",
+    ])]
+
+
+def test_agent_open_builds_the_terminal_window(d, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        commands.agentwin, "focus_or_launch",
+        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", ["omarchy", "agent"])]
+
+
+def test_agent_open_rejects_an_unknown_kind(d):
+    reply = call(d, {"cmd": "agent open", "kind": "nonsense"})
+    assert reply["ok"] is False

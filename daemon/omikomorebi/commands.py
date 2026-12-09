@@ -16,7 +16,7 @@ import threading
 
 from . import config as configmod
 from .agent import agentchat, agents, contract, skills
-from .desktop import avatars, clipboard
+from .desktop import agentwin, avatars, clipboard
 from .voice import ear, probe, providers, speak, welcome
 
 
@@ -163,6 +163,31 @@ def _setup_done(daemon, message: dict) -> dict:
     })
     daemon._apply_config(settings)
     return _config_reply(settings, daemon)
+
+
+def _agent_open(daemon, message: dict) -> dict:
+    """Open the agent's own window, focused: once per kind.
+
+    Two windows exist: the OpenCode TUI for this session, and the terminal
+    hand-off for the headless agents. Each is remembered by its own address,
+    so a second click focuses the window instead of stacking another one.
+    """
+    kind = str(message.get("kind") or "session")
+    if kind == "session":
+        argv = ["uwsm-app", "--", "xdg-terminal-exec"]
+        directory = str(configmod.config().get("agent_dir") or "")
+        if directory:
+            argv.append("--dir=" + directory)
+        argv.append("--")
+        argv.append("opencode")
+        session = agentchat.session_id()
+        if session:
+            argv.extend(["--session", session])
+    elif kind == "terminal":
+        argv = ["omarchy", "agent"]
+    else:
+        return {"ok": False, "error": "unknown window: " + kind}
+    return agentwin.focus_or_launch(kind, argv)
 
 
 def _skills(daemon, message: dict) -> dict:
@@ -467,6 +492,7 @@ _VERBS = {
     "config set": _config_set,
     "setup done": _setup_done,
     "agent pick": _agent_pick,
+    "agent open": _agent_open,
     "skills": _skills,
     "mute": _mute,
     "place": _place,
