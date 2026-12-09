@@ -131,6 +131,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── qml/                        # the QML checkers (also run by `mise run check`)
 │       ├── bubble.js               # speech-bubble placement cases
 │       ├── chat.js                 # chat text shaping: literal tildes, inert images
+│       ├── keyboard/               # Qt Quick Test: Tab/Return/Space + accessible names
 │       ├── settings.js             # settings search index: anchors and expected hits
 │       └── size.js                 # the shared 160–320 size range
 ├── docs/

@@ -60,7 +60,7 @@ depends = ["daemon:test", "voice:test"]
 
 [tasks.check]
 description = "Everything: tests, marketplace/QML checks, settings/size/bubble checks and every generated bundle"
-depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "vendor:check"]
+depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "qml:keyboard:check", "vendor:check"]
 run = "echo all green"
 
 [tasks.install]
@@ -153,6 +153,10 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
 [tasks."qml:chat:check"]
 description = "Check the chat panel's text shaping (home paths stay literal, no agent image is fetched)"
 run = "node tools/qml/chat.js"
+
+[tasks."qml:keyboard:check"]
+description = "Check the shared controls' keyboard and screen-reader contract (Qt Quick Test, offscreen)"
+run = "QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tools/qml/keyboard"
 
 [tasks."qml:settings:check"]
 description = "Check the settings search index: anchors, sections, and the searches that must land"
