@@ -42,6 +42,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from ..agent import skills
+
 # daemon/omikomorebi/setup/wire.py -> the plugin folder.
 PLUGIN = Path(__file__).resolve().parents[3]
 UNIT = PLUGIN / "systemd" / "omikomorebi.service"
@@ -82,6 +84,14 @@ def ctl_link() -> Path:
 
 def wire_link() -> Path:
     return _bin_home() / "omikomorebi-wire"
+
+
+def wants_link() -> Path:
+    """What `enable` adds; on a linked unit it points straight at the plugin."""
+    return (
+        _config_home() / "systemd" / "user" / "graphical-session.target.wants"
+        / f"{SERVICE}.service"
+    )
 
 
 def off_marker() -> Path:
@@ -1088,6 +1098,62 @@ def off() -> int:
     return _report_wiring(problems, "Omikomorebi could not stop its service")
 
 
+def _points_into_plugin(link: Path) -> bool:
+    """A link this plugin made: its target lies inside the plugin folder."""
+    if not link.is_symlink():
+        return False
+    return Path(os.readlink(link)).is_relative_to(PLUGIN)
+
+
+def unwire(only_dead: bool = False) -> list[str]:
+    """Remove the links that point into this plugin folder; return them.
+
+    Never a real file and never a link to anywhere else. With `only_dead`,
+    only links whose target is already gone (the folder was removed).
+    """
+    removed = []
+    for link in (ctl_link(), wire_link(), wants_link(), user_unit(), skills.link_for(skills.OWN)):
+        if not _points_into_plugin(link):
+            continue
+        if only_dead and link.exists():
+            continue
+        try:
+            link.unlink()
+        except OSError:
+            continue
+        removed.append(str(link))
+    if any(path.startswith(str(user_unit().parent)) for path in removed):
+        try:
+            _systemctl("daemon-reload")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return removed
+
+
+def uninstall() -> int:
+    """Undo the first-load wiring, to run *before* `omarchy plugin remove`.
+
+    `omarchy plugin remove` only unloads the QML and deletes the folder: it
+    does not stop the user service, which would keep running from deleted
+    files (PTT key bound, mic open, Hyprland polled) until logout, and it
+    leaves the CLI, unit, wants and skill links dangling. Settings, state and
+    the agent workspace are kept.
+    """
+    problems = []
+    if _installed_unit():
+        stopped = _systemctl("disable", "--now", SERVICE)
+        if stopped.returncode != 0:
+            problems.append(f"cannot stop the service: {_first_line(stopped)}")
+    for path in unwire():
+        print(f"omikomorebi-wire: removed {path}", file=sys.stderr)
+    return _report(problems)
+
+
+def plugin_removed() -> bool:
+    """The plugin folder is gone: `omarchy plugin remove` ran under us."""
+    return not (PLUGIN / "manifest.json").exists()
+
+
 def _enabled_state() -> tuple[bool, bool]:
     """(enabled, active) from systemd, best effort."""
     try:
@@ -1219,6 +1285,8 @@ def main(argv: list[str] | None = None) -> int:
         return on()
     if command == "off":
         return off()
+    if command == "uninstall":
+        return uninstall()
     if command == "status":
         info = status()
         if "--json" in args:
@@ -1346,7 +1414,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     print(
-        "usage: omikomorebi-wire [auto|on|off|status [--json]|voice ...|wakeword ...]",
+        "usage: omikomorebi-wire [auto|on|off|uninstall|status [--json]|voice ...|wakeword ...]",
         file=sys.stderr,
     )
     return 2

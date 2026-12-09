@@ -237,6 +237,78 @@ def test_a_wiring_failure_is_notified_once_per_login(systemctl, notifications):
     assert len(notifications) == 1
 
 
+def _wire_everything(systemctl):
+    """auto, plus what `enable` and skills-on add, as on a real install."""
+    from omikomorebi.agent import skills
+
+    assert wire.auto() == 0
+    wire.wants_link().parent.mkdir(parents=True, exist_ok=True)
+    wire.wants_link().symlink_to(wire.UNIT)
+    skill = skills.link_for(skills.OWN)
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.symlink_to(skills.OURS)
+    return [
+        wire.ctl_link(),
+        wire.wire_link(),
+        wire.user_unit(),
+        wire.wants_link(),
+        skill,
+    ]
+
+
+def test_uninstall_stops_the_service_and_removes_every_link(systemctl):
+    links = _wire_everything(systemctl)
+    before = len(systemctl.calls)
+    assert wire.uninstall() == 0
+    assert ["systemctl", "--user", "disable", "--now", "omikomorebi"] in (
+        systemctl.calls[before:]
+    )
+    assert "daemon-reload" in systemctl.verbs()[before:]
+    for link in links:
+        assert not link.is_symlink() and not link.exists(), link
+
+
+def test_uninstall_leaves_foreign_links_and_real_files(systemctl, sandbox):
+    from omikomorebi.agent import skills
+
+    mine = sandbox / "my-ctl"
+    mine.write_text("mine\n")
+    wire.ctl_link().parent.mkdir(parents=True, exist_ok=True)
+    wire.ctl_link().symlink_to(mine)
+    unit = wire.user_unit()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\nDescription=mine\n")
+    skill = skills.link_for(skills.OWN)
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.symlink_to(sandbox)
+    wire.uninstall()
+    assert wire.ctl_link().is_symlink() and mine.exists()
+    assert "mine" in unit.read_text()
+    assert skill.is_symlink()
+
+
+def test_unwire_only_dead_keeps_live_links(systemctl, monkeypatch, sandbox):
+    links = _wire_everything(systemctl)
+    # The plugin folder as it is: every link is live, so nothing goes.
+    assert wire.unwire(only_dead=True) == []
+    assert all(link.is_symlink() for link in links)
+    # The folder deleted under a running daemon: every link now dangles.
+    gone = sandbox / "removed-plugin"
+    for link in links:
+        target = Path(os.readlink(link))
+        link.unlink()
+        link.symlink_to(gone / target.relative_to(wire.PLUGIN))
+    monkeypatch.setattr(wire, "PLUGIN", gone)
+    assert sorted(wire.unwire(only_dead=True)) == sorted(str(link) for link in links)
+    assert not any(link.is_symlink() for link in links)
+
+
+def test_plugin_removed_reads_the_manifest(monkeypatch, sandbox):
+    assert wire.plugin_removed() is False
+    monkeypatch.setattr(wire, "PLUGIN", sandbox / "removed-plugin")
+    assert wire.plugin_removed() is True
+
+
 def test_status_json_has_the_shape_the_settings_card_reads(systemctl):
     assert wire.auto() == 0
     info = wire.status()

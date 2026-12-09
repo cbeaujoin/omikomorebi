@@ -57,15 +57,16 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 omarchy plugin update io.github.cbeaujoin.omikomorebi
 ```
 
-Remove:
+Remove: undo the wiring first (it stops the service and removes the CLI,
+unit and skill links), then remove the plugin:
 
 ```sh
+~/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/bin/omikomorebi-wire uninstall
 omarchy plugin remove io.github.cbeaujoin.omikomorebi
-systemctl --user disable --now omikomorebi
-rm -f ~/.config/systemd/user/omikomorebi.service \
-      ~/.local/bin/omikomorebi-ctl ~/.local/bin/omikomorebi-wire
-systemctl --user daemon-reload
 ```
+
+If you removed the plugin first, the daemon notices within about 10 seconds,
+stops, and drops the links that pointed into the deleted folder.
 
 Your settings, state, and the character's agent workspace are left in place. To
 remove those too:
