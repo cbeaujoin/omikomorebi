@@ -119,9 +119,13 @@ already have in the workspace is left untouched. The plugin owns that one
 file, not your global OpenCode configuration.
 
 The same setting decides how a **headless** agent is launched. The default
-adds no permission flag, so Claude, Codex, Copilot, Cursor and the rest keep
+adds no allow-all flag, so Claude, Codex, Copilot, Cursor and the rest keep
 their own approval policy and an unapproved tool call is denied rather than
-silently allowed; turning ask-before-acting off is what adds the allow-all
+silently allowed. Claude goes one step further: its permission prompts come to
+the same Allow / Always / Deny card as OpenCode's (`--permission-prompt-tool`
+pointed at the plugin's `approve_mcp.py`); a card left unanswered for three
+minutes is a denial, and *always* lasts until **new session**. Turning
+ask-before-acting off is what adds the allow-all
 flags (`--auto-approve`, `--permission-mode auto`, `--yolo`, …). The chat
 text reaches the agent on its stdin — or through a private `0600` file for the
 one agent that cannot read a pipe — so it never shows up in `ps`.

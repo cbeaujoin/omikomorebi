@@ -124,9 +124,11 @@ Editing the checkout does **not** change the running shell until
   files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) are written when the agent
   folder is the default one, or when the file already carries the managed
   header; a user-chosen workspace never gains a file it did not have, and a
-  foreign file is never replaced. The headless agents get no permission flag
-  unless *ask before acting* is off (`agents.ALLOW_ALL`), and the chat text
-  reaches them on stdin or through a `0600` file, never in argv.
+  foreign file is never replaced. The headless agents get no allow-all flag
+  unless *ask before acting* is off (`agents.ALLOW_ALL`); while it is on,
+  Claude's prompts go to the chat card through `daemon/omikomorebi/agent/approve_mcp.py`
+  (`agentchat.APPROVAL_AGENTS`). The chat text reaches them on stdin or
+  through a `0600` file, never in argv.
 - **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
   runs `omarchy plugin add … --yes` *without* `--enable` (files only, no bar
   icon), then links. The chat must never install it: `instructions.md` offers

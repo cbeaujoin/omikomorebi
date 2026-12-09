@@ -42,11 +42,15 @@ headless adapters: by default none of their allow-all flags (`--auto-approve`,
 `--permission-mode auto`, `--allow-all-tools`, `--yolo`, `bypassPermissions`,
 `--approval-mode never` — `ALLOW_ALL` in `agent/agents.py`) are passed, so a
 headless agent keeps its own approval policy and an unapproved tool call is
-denied. Only turning ask-before-acting off adds them, which is also when a
-daemon with no terminal to answer a prompt would otherwise stall. An agent with
-no approval step of its own has nothing to keep: `pi` runs its tools without
-asking whatever the setting says (`NO_APPROVAL` in `agent/agents.py`), and
-Settings says so under the switch. Only the Settings card can turn it off:
+denied. For Claude the plugin also passes `--permission-prompt-tool` with a
+small stdio MCP server (`daemon/omikomorebi/agent/approve_mcp.py`), so its
+requests land on the chat card instead of being denied outright; only a
+running turn can raise a card, and an unanswered one is a denial. Only turning
+ask-before-acting off adds the allow-all flags, which is also when a daemon with
+no terminal to answer a prompt would otherwise stall. An agent with no approval
+step of its own has nothing to keep: `pi` runs its tools without asking
+whatever the setting says (`NO_APPROVAL` in `agent/agents.py`), and Settings
+says so under the switch. Only the Settings card can turn it off:
 `omikomorebi-ctl config set agent_ask false`, the CLI the agent itself is
 taught to use, is refused. Picking an agent with no approval step is refused
 from ctl for the same reason: it would reach that end state without touching

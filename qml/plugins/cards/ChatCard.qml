@@ -334,8 +334,8 @@ Item {
       wrapMode: Text.WordWrap
     }
 
-    // Pending permission requests: OpenCode is waiting for Allow or Deny
-    // before it can continue. They sit above the transcript, so the answer
+    // Pending permission requests: OpenCode (or a headless Claude turn) is
+    // waiting for Allow or Deny before it can continue. They sit above the transcript, so the answer
     // is always in reach.
     Column {
       id: permissionCards

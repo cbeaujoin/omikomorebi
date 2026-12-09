@@ -387,6 +387,19 @@ def _chat(daemon, message: dict) -> dict:
     )
 
 
+def _approve(daemon, message: dict) -> dict:
+    """A headless agent's permission prompt (approve_mcp.py), answered on the card.
+
+    Blocks this connection until the user answers or the wait times out; the
+    reply carries Claude's allow/deny shape under `decision`.
+    """
+    tool_input = message.get("input")
+    decision = agentchat.request_permission(
+        str(message.get("tool") or ""), tool_input if isinstance(tool_input, dict) else {}
+    )
+    return {"ok": True, "decision": decision}
+
+
 def _copy(text: str) -> dict:
     """Put text on the clipboard through stdin.
 
@@ -605,6 +618,7 @@ _VERBS = {
     "mute": _mute,
     "place": _place,
     "chat": _chat,
+    "approve": _approve,
     "forget": _clear,
     "tts test": _tts_test,
     "voice": _voice,
