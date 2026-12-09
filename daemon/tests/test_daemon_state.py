@@ -535,3 +535,43 @@ def test_a_pending_request_is_re_sent_while_it_holds(d, monkeypatch):
     loops.permission_step(d)
 
     assert d.pushes.count("permission 1") == 2
+
+
+def test_a_busy_session_is_a_thinking_session(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("idle")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "thinking"
+
+
+def test_a_finished_session_returns_to_idle(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("thinking")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": False, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "idle"
+
+
+def test_the_watcher_does_not_touch_other_states(d, monkeypatch):
+    monkeypatch.setattr(notify, "ask", lambda **kwargs: None)
+    d.set_state("speaking")
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": []},
+    )
+    loops.permission_step(d)
+    assert d.state == "speaking"
+
+
+def test_an_unreachable_service_changes_no_state(d, monkeypatch):
+    d.set_state("idle")
+    monkeypatch.setattr(agentchat, "watch", lambda: {"ok": False})
+    loops.permission_step(d)
+    assert d.state == "idle"

@@ -320,6 +320,14 @@ def permission_step(daemon) -> None:
         # catches up without the hello replay growing (the same rule as the
         # `pointer` verb). The push is idempotent on the client.
         daemon.push("permission 1")
+    # The face follows the turn, not the cue: working while the session is
+    # busy, idle once it is quiet. A pending request outranks both on the
+    # face (OmiAvatar.attention), so this only sets the state underneath.
+    busy = bool(info.get("busy"))
+    if busy and daemon.state == "idle":
+        daemon.set_state("thinking")
+    elif not busy and daemon.state == "thinking":
+        daemon.set_state("idle")
 
 
 def permission_notify(daemon) -> None:

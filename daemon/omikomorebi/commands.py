@@ -283,7 +283,12 @@ def _chat(daemon, message: dict) -> dict:
     action = str(message.get("action") or "history")
     if action == "send":
         daemon.note_turn()
-        return agentchat.send(str(message.get("text") or ""))
+        reply = agentchat.send(str(message.get("text") or ""))
+        if reply.get("ok"):
+            # The turn is live: the character works while the agent runs, and
+            # the watcher returns him to idle when the session goes quiet.
+            daemon.set_state("thinking")
+        return reply
     if action == "reset":
         return agentchat.reset()
     if action == "cancel":
@@ -293,9 +298,15 @@ def _chat(daemon, message: dict) -> dict:
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
     if action == "permission":
-        return agentchat.reply_permission(
+        reply = agentchat.reply_permission(
             str(message.get("id") or ""), str(message.get("decision") or "")
         )
+        if reply.get("ok"):
+            # The click, not the next watcher tick, ends the cue: the reply
+            # carries the requests that remain, so a second ask keeps it and
+            # nothing left clears it at once.
+            daemon.set_permission_pending(bool(reply.get("permissions")))
+        return reply
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )
