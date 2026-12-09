@@ -26,8 +26,13 @@ import subprocess
 OMI_BOX = 240
 # How far a window perch sits from the window's edge.
 MARGIN = 24
-# The shell bar's height: the very top of the screen is not free.
+# The shell bar's strip when Hyprland reports no reserved area: the very top
+# of the screen is not free. A monitor's `reserved` (the bar's and any other
+# layer's exclusive zone) replaces it; see `work_area`.
 BAR = 52
+# The gap every placement keeps inside the work area (sides, bottom, and under
+# the bar). Mirrors placement.common.EDGE.
+_EDGE = 8
 
 
 def _socket_path() -> str | None:
@@ -203,6 +208,28 @@ def visible_clients(snap: dict, entry: dict) -> list[dict]:
             continue
         visible.append(client)
     return visible
+def work_area(entry: dict) -> tuple[int, int, int, int]:
+    """The monitor minus the bars' exclusive zones: `(x, y, width, height)`.
+
+    Hyprland reports every layer's exclusive zone per monitor as
+    `reserved: [left, top, right, bottom]`, so a taller or thinner bar, a
+    bar at the bottom or side, or a dock that reserves space is avoided as it
+    really is. The size comes from `logical_size`: `reserved` is in the same
+    logical layout the overlay and the windows use. Without that field (an old
+    Hyprland, a test snapshot) the top keeps the old fixed `BAR` strip, so the
+    free area starts where it always did.
+    """
+    x = int(entry.get("x", 0))
+    y = int(entry.get("y", 0))
+    width, height = logical_size(entry)
+    reserved = entry.get("reserved")
+    try:
+        if not isinstance(reserved, (list, tuple)) or len(reserved) != 4:
+            raise ValueError(reserved)
+        left, top, right, bottom = (max(0, int(v)) for v in reserved)
+    except (TypeError, ValueError):
+        left, top, right, bottom = 0, BAR - _EDGE, 0, 0
+    return (x + left, y + top, width - left - right, height - top - bottom)
 
 
 def monitor(snap: dict) -> dict | None:

@@ -102,9 +102,7 @@ def _layout(snap: dict) -> tuple[dict, list[dict], int, int, int, int, str] | No
     entry = hyprland.monitor(snap)
     if not entry:
         return None
-    mx = int(entry.get("x", 0))
-    my = int(entry.get("y", 0))
-    mw, mh = hyprland.logical_size(entry)
+    mx, my, mw, mh = hyprland.work_area(entry)
     if mw <= 0 or mh <= 0:
         return None
     active = snap.get("active") or {}

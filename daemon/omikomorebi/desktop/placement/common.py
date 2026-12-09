@@ -14,9 +14,13 @@ not an obstacle: it is not on the screen Omi is looking at.
 
 from __future__ import annotations
 
-from ..hyprland import BAR, MARGIN, OMI_BOX, logical_size, monitor, visible_clients
+from ..hyprland import (
+    BAR, MARGIN, OMI_BOX, logical_size, monitor, visible_clients, work_area,
+)
 
-# The gap every candidate keeps from the screen's sides and bottom.
+# The gap every candidate keeps from the work area's edges: the sides, the
+# bottom, and the bar's reserved zone at the top (`hyprland.work_area`; every
+# `mx, my, mw, mh` below is that area, not the raw monitor).
 EDGE = 8
 # The distance a window perch keeps from the window's frame.
 PERCH = 16
@@ -103,10 +107,10 @@ def screen_corners(
 ) -> list[tuple[int, int]]:
     """The four screen corners, clockwise from the top-left.
 
-    The top pair clears the bar; every pair keeps `EDGE` pixels from the
-    screen's edges.
+    The top pair sits a little lower than `EDGE` under the bar; every pair
+    keeps `EDGE` pixels from the work area's edges.
     """
-    top = my + BAR + 4
+    top = my + EDGE + 4
     bottom = my + mh - box - EDGE
     left = mx + EDGE
     right = mx + mw - box - EDGE
@@ -256,7 +260,7 @@ def perimeter_waypoints(
     """
     left = mx + EDGE
     right = mx + mw - box - EDGE
-    top = my + BAR + EDGE
+    top = my + 2 * EDGE
     bottom = my + mh - box - EDGE
     middle_x = (left + right) // 2
     middle_y = (top + bottom) // 2
@@ -275,12 +279,12 @@ def perimeter_waypoints(
 def on_screen(
     spot: tuple[int, int], mx: int, my: int, mw: int, mh: int, box: int
 ) -> bool:
-    """Whether the box fits below the bar and inside the screen edges."""
+    """Whether the box fits inside the work area's edges (below the bar)."""
     x, y = spot
     return (
         x >= mx + EDGE
         and x + box <= mx + mw - EDGE
-        and y >= my + BAR
+        and y >= my + EDGE
         and y + box <= my + mh - EDGE
     )
 
@@ -306,7 +310,7 @@ def clamp(
 ) -> tuple[int, int]:
     x, y = spot
     x = max(mx + EDGE, min(x, mx + mw - box - EDGE))
-    y = max(my + BAR, min(y, my + mh - box - EDGE))
+    y = max(my + EDGE, min(y, my + mh - box - EDGE))
     return (x, y)
 
 
@@ -574,9 +578,7 @@ def empty_corner(
     entry = monitor(snap)
     if not entry:
         return None
-    mx = int(entry.get("x", 0))
-    my = int(entry.get("y", 0))
-    mw, mh = logical_size(entry)
+    mx, my, mw, mh = work_area(entry)
     if mw <= 0 or mh <= 0:
         return None
     others = visible_clients(snap, entry)

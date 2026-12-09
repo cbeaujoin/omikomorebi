@@ -609,8 +609,44 @@ def test_sleep_tuck_ignores_windows_on_hidden_workspaces():
 
 
 def test_clamp_keeps_the_box_on_screen():
-    assert common.clamp((-500, -500), 0, 0, 1920, 1080, BOX) == (8, 52)
-    assert common.clamp((5000, 5000), 0, 0, 1920, 1080, BOX) == (1672, 832)
+    # The helpers take the work area: MONITOR without `reserved` keeps the
+    # old 52 px strip, i.e. the area starts 44 px down (52 - EDGE).
+    assert common.clamp((-500, -500), 0, 44, 1920, 1036, BOX) == (8, 52)
+    assert common.clamp((5000, 5000), 0, 44, 1920, 1036, BOX) == (1672, 832)
+
+
+# ------------------------------------------------------- reserved area
+
+def test_work_area_uses_the_reserved_zones():
+    from omikomorebi.desktop import hyprland
+
+    assert hyprland.work_area({**MONITOR, "reserved": [0, 22, 0, 0]}) == (0, 22, 1920, 1058)
+    assert hyprland.work_area({**MONITOR, "reserved": [40, 0, 0, 60]}) == (40, 0, 1880, 1020)
+    # No field: the old fixed bar strip.
+    assert hyprland.work_area(MONITOR) == (0, 44, 1920, 1036)
+    assert hyprland.work_area({**MONITOR, "reserved": "junk"}) == (0, 44, 1920, 1036)
+
+
+def test_a_thin_bar_frees_the_strip_under_it():
+    thin = {**MONITOR, "reserved": [0, 22, 0, 0]}
+    assert placement.candidates(snap(monitors=[thin]), BOX, "screen_corners") == [
+        (8, 34), (1672, 34), (1672, 832), (8, 832),
+    ]
+
+
+def test_a_bottom_bar_is_avoided():
+    bottom = {**MONITOR, "reserved": [0, 0, 0, 40]}
+    corners = placement.candidates(snap(monitors=[bottom]), BOX, "screen_corners")
+    assert corners == [(8, 12), (1672, 12), (1672, 792), (8, 792)]
+    assert placement.follow(snap(monitors=[bottom]), BOX, "screen_corners") == (8, 12)
+    # The sleep tuck and the floor stay above it too.
+    assert common.empty_corner(snap(monitors=[bottom]), BOX, (8, 12)) == (1672, 792)
+
+
+def test_a_side_bar_is_avoided():
+    side = {**MONITOR, "reserved": [60, 0, 0, 0]}
+    for x, _ in placement.candidates(snap(monitors=[side]), BOX, "screen_perimeter"):
+        assert x >= 68
 
 
 # ------------------------------------------------------- fractional scale

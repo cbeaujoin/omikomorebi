@@ -206,10 +206,10 @@ Both screen places are anchored to the monitor, not the active window
 change re-places them, and the follow lands on **TL**.
 
 - `screen_corners` — the four rim corners, clockwise TL → TR → BR → BL
-  (`EDGE` side and bottom insets, `BAR + 4` at the top).
+  (`EDGE` side and bottom insets, `EDGE + 4` under the bar at the top).
 - `screen_perimeter` — the eight rim stops, clockwise TL, top-middle, TR,
   right-middle, BR, bottom-middle, BL, left-middle (`EDGE` side and bottom,
-  `BAR + EDGE` at the top), with the middle stops centred between the corners.
+  `2 * EDGE` under the bar at the top), with the middle stops centred between the corners.
 
 Both roam with `pick_next_any`, so the ring is walked in order even where a
 window covers a stop. Their stops depend on the monitor alone, never on the
@@ -223,7 +223,7 @@ corner ring instead of dropping to the floor.
   TL, top-middle, TR, right-middle, BR, bottom-middle, BL, left-middle. Each
   sits `PERCH` (16 px) outside the frame.
 - `clamped_window_frame(...)` — smart follow and window perimeter's frame: each
-  of those eight is clamped to the screen (`EDGE`/`BAR`) when its outside
+  of those eight is clamped to the work area (`EDGE`) when its outside
   position does not fit.
 - `corner_pair(active, box, ..., zone, row)` — the two outside choices at a
   corner, clamped to the screen.
@@ -248,7 +248,11 @@ pointer and keeps `outside_first` off (outside is only a tie-break); window
 corners passes only the snapshot with `outside_first=True`. The window perimeter
 pass can opt into the same flag.
 
-Constants: `OMI_BOX` = 240 px, `BAR` = 52 px, `EDGE` = 8 px, `PERCH` = 16 px,
+All screen geometry is in the monitor's **work area**: `hyprland.work_area`
+subtracts Hyprland's `reserved` zones (the bar and any other exclusive layer,
+at any side). A monitor without `reserved` keeps the old fixed `BAR` strip.
+
+Constants: `OMI_BOX` = 240 px, `BAR` = 52 px (fallback only), `EDGE` = 8 px, `PERCH` = 16 px,
 `HYSTERESIS` = 24 px, `CORNER_OVERLAP_WEIGHT` = 1.0,
 `CORNER_FREE_WEIGHT` = 1.0.
 
