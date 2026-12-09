@@ -25,6 +25,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
+import threading
 from pathlib import Path
 
 from .desktop import avatars
@@ -105,6 +107,14 @@ def normalize_size(value, fallback: int = 240) -> int:
     except (TypeError, ValueError):
         return fallback
     return max(SIZE_MIN, min(SIZE_MAX, size))
+
+
+# Every socket connection runs on its own thread, and update() is a
+# read-modify-write: without one lock around it, two writers (a Settings patch
+# and the chat thread adopting the default agent, a keybind's ctl during a
+# slider drag) lose each other's change. Re-entrant, so set_provider() and
+# update() can share it with save().
+_LOCK = threading.RLock()
 
 
 def config_path() -> Path:
@@ -438,36 +448,54 @@ def save(settings: dict) -> None:
     _couple_voice(settings)
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(settings, indent=2) + "\n")
-    os.replace(tmp, path)
+    # A temp file of its own per write: a shared "config.json.tmp" let one
+    # writer move another's half-written file into place, and the next read
+    # of that torn file fell back to the defaults and saved them. The lock
+    # is the same one update()/set_provider() hold (re-entrant), so a direct
+    # caller of save() cannot interleave with a read-modify-write either.
+    with _LOCK:
+        fd, tmp = tempfile.mkstemp(
+            dir=path.parent, prefix=path.name + ".", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w") as handle:
+                handle.write(json.dumps(settings, indent=2) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
 
 def update(patch: dict) -> dict:
     """Deep-merge a patch into the stored config (dicts merge, values replace)."""
-    current = config()
     if "size" in patch:
         patch = dict(patch)
         patch["size"] = normalize_size(patch["size"])
-    for key, value in patch.items():
-        if isinstance(value, dict) and isinstance(current.get(key), dict):
-            current[key].update(value)
-        else:
-            current[key] = value
-    _couple_voice(current, provider_wins=_provider_selected(patch))
-    save(current)
+    with _LOCK:
+        current = config()
+        for key, value in patch.items():
+            if isinstance(value, dict) and isinstance(current.get(key), dict):
+                current[key].update(value)
+            else:
+                current[key] = value
+        _couple_voice(current, provider_wins=_provider_selected(patch))
+        save(current)
     return current
 
 
 def set_provider(name: str) -> dict:
     if name not in TTS_PROVIDERS:
         raise ValueError(f"unknown tts provider {name!r}")
-    current = config()
-    current["tts"] = name
-    # Selecting a provider is the explicit opposite of muting replies: it
-    # turns speaking back on instead of silencing the newly chosen engine.
-    _couple_voice(current, provider_wins=True)
-    save(current)
+    with _LOCK:
+        current = config()
+        current["tts"] = name
+        # Selecting a provider is the explicit opposite of muting replies: it
+        # turns speaking back on instead of silencing the newly chosen engine.
+        _couple_voice(current, provider_wins=True)
+        save(current)
     return current
 
 

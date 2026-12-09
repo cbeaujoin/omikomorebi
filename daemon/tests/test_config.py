@@ -330,6 +330,43 @@ def test_save_leaves_no_temporary_file(sandbox):
     config.update({"size": 300})
     assert path.exists()
     assert not path.with_name(path.name + ".tmp").exists()
+    assert sorted(p.name for p in path.parent.iterdir()) == ["config.json"]
+
+
+def test_concurrent_updates_never_lose_a_setting(sandbox):
+    """Every connection is a thread: two writers on different keys must both
+    land, and neither may ever read a torn file and fall back to defaults."""
+    import threading
+
+    config.update({"ink": "theme"})
+    errors = []
+    torn = []
+
+    def writer(key, values):
+        try:
+            for value in values:
+                config.update({key: value})
+                if config.config()["ink"] != "theme":
+                    torn.append(key)
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=writer, args=("size", [160, 200, 240, 280] * 50)),
+        threading.Thread(target=writer, args=("sleep_after", [0, 5, 15, 30] * 50)),
+        threading.Thread(target=writer, args=("eyes_follow", [True, False] * 100)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert torn == []
+    final = config.config()
+    assert (final["ink"], final["size"], final["sleep_after"], final["eyes_follow"]) == (
+        "theme", 280, 30, False,
+    )
+    assert sorted(p.name for p in config.config_path().parent.iterdir()) == ["config.json"]
 
 
 def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):
