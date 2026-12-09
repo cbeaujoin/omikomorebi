@@ -7,6 +7,8 @@ machine.
 
 import json
 import os
+import socket
+import threading
 from pathlib import Path
 
 import pytest
@@ -307,6 +309,96 @@ def test_plugin_removed_reads_the_manifest(monkeypatch, sandbox):
     assert wire.plugin_removed() is False
     monkeypatch.setattr(wire, "PLUGIN", sandbox / "removed-plugin")
     assert wire.plugin_removed() is True
+
+
+class FakeDaemon:
+    """A daemon socket that answers `status` with the given code."""
+
+    def __init__(self, code):
+        self.code = code
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(os.path.join(os.environ["XDG_RUNTIME_DIR"], "omikomorebi.sock"))
+        self.server.listen(4)
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        while True:
+            try:
+                conn, _ = self.server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.makefile("r").readline()
+                reply = {"ok": True, "state": "idle"}
+                if self.code is not None:
+                    reply["code"] = self.code
+                conn.sendall((json.dumps(reply) + "\n").encode())
+
+    def close(self):
+        self.server.close()
+
+
+@pytest.mark.parametrize(
+    "running, restarts",
+    [
+        ("current", False),  # the daemon runs the files on disk
+        ("old-code", True),  # `omarchy plugin update` changed them under it
+        (None, True),  # a daemon from before the fingerprint: stale too
+    ],
+)
+def test_auto_restarts_a_daemon_running_old_code(systemctl, running, restarts):
+    code = wire.config.code_fingerprint() if running == "current" else running
+    fake = FakeDaemon(code)
+    try:
+        assert wire.auto() == 0
+    finally:
+        fake.close()
+    assert ("try-restart" in systemctl.verbs()) is restarts
+
+
+def test_auto_never_restarts_when_nothing_answers(systemctl):
+    assert wire.auto() == 0
+    assert "try-restart" not in systemctl.verbs()
+
+
+def test_auto_never_restarts_a_service_switched_off(systemctl):
+    wire.off_marker().parent.mkdir(parents=True, exist_ok=True)
+    wire.off_marker().write_text("off\n")
+    fake = FakeDaemon("old-code")
+    try:
+        assert wire.auto() == 0
+    finally:
+        fake.close()
+    assert "try-restart" not in systemctl.verbs()
+
+
+def test_the_fingerprint_follows_the_code(sandbox):
+    root = sandbox / "plugin"
+    (root / "daemon" / "omikomorebi").mkdir(parents=True)
+    (root / "tools" / "voice" / "tts").mkdir(parents=True)
+    module = root / "daemon" / "omikomorebi" / "loops.py"
+    module.write_text("A = 1\n")
+    worker = root / "tools" / "voice" / "tts" / "kokoro_worker.py"
+    worker.write_text("W = 1\n")
+    first = wire.config.code_fingerprint(root)
+    assert wire.config.code_fingerprint(root) == first
+    module.write_text("A = 2\n")
+    second = wire.config.code_fingerprint(root)
+    assert second != first
+    worker.write_text("W = 2\n")
+    assert wire.config.code_fingerprint(root) != second
+
+
+def test_auto_refreshes_a_stale_provisioned_worker(systemctl, sandbox):
+    root = wire.voice_root()
+    root.mkdir(parents=True)
+    (root / "kokoro_worker.py").write_text("# the 1.0.0 worker\n")
+    assert wire.auto() == 0
+    source = wire.WORKER_SOURCES["kokoro_worker.py"]
+    assert (root / "kokoro_worker.py").read_bytes() == source.read_bytes()
+    # A worker that was never provisioned is not created.
+    assert not (root / "pocket_worker.py").exists()
 
 
 def test_status_json_has_the_shape_the_settings_card_reads(systemctl):

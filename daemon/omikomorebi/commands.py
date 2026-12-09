@@ -433,6 +433,7 @@ def _status(daemon, message: dict) -> dict:
         "motion_style": settings.get("motion_style", "calm"),
         "position_mode": settings.get("position_mode", "smart_follow"),
         "turns": daemon.turns,
+        "code": configmod.RUNNING_CODE,
     }
 
 

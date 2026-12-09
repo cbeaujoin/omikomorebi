@@ -57,6 +57,10 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 omarchy plugin update io.github.cbeaujoin.omikomorebi
 ```
 
+The next time the shell loads the plugin, the wiring sees that the running
+daemon was started from older code and restarts it, and refreshes any voice
+worker you provisioned.
+
 Remove: undo the wiring first (it stops the service and removes the CLI,
 unit and skill links), then remove the plugin:
 

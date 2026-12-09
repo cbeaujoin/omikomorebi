@@ -36,12 +36,14 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
 
+from .. import config
 from ..agent import skills
 
 # daemon/omikomorebi/setup/wire.py -> the plugin folder.
@@ -1056,6 +1058,65 @@ def pocket_remove() -> int:
 # -------------------------------------------------------------------- the verbs
 
 
+def _daemon_status(timeout: float = 1.0) -> dict | None:
+    """The running daemon's `status` reply, or None when nothing answers."""
+    run_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(timeout)
+    try:
+        client.connect(os.path.join(run_dir, "omikomorebi.sock"))
+        client.sendall(b'{"cmd": "status"}\n')
+        line = client.makefile("r", encoding="utf-8").readline()
+        reply = json.loads(line) if line else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    return reply if isinstance(reply, dict) else None
+
+
+def restart_if_stale() -> str | None:
+    """Restart a daemon still running the code from before an update.
+
+    `omarchy plugin update` changes the folder and nothing else; this runs on
+    the next shell load (`auto`). A daemon that does not answer is starting
+    or stopped, and systemd owns that; one that answers without `code` is
+    from a release before the fingerprint existed, so it is stale too.
+    """
+    reply = _daemon_status()
+    if not reply or not reply.get("ok"):
+        return None
+    if reply.get("code") == config.code_fingerprint():
+        return None
+    restarted = _systemctl("try-restart", SERVICE)
+    if restarted.returncode != 0:
+        return f"cannot restart the service: {_first_line(restarted)}"
+    return None
+
+
+def refresh_workers() -> list[str]:
+    """Re-copy a provisioned voice worker whose plugin source changed.
+
+    `voice setup` copies the workers into the data dir once, so without
+    this an update never reaches them. Only a worker that is already there
+    is refreshed: a machine without the voice stack gains nothing.
+    """
+    root = voice_root()
+    refreshed = []
+    for name, source in WORKER_SOURCES.items():
+        dest = root / name
+        if not dest.is_file() or not source.is_file():
+            continue
+        try:
+            if _sha256(dest) == _sha256(source):
+                continue
+            shutil.copyfile(source, dest)
+        except OSError:
+            continue
+        refreshed.append(name)
+    return refreshed
+
+
 def _installed_unit() -> bool:
     return user_unit().exists() or user_unit().is_symlink()
 
@@ -1063,8 +1124,10 @@ def _installed_unit() -> bool:
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
     problems = ensure_bin_links()
+    # Workers first: a restart below then spawns the new ones.
+    refresh_workers()
     if not off_marker().exists():
-        problem = ensure_unit()
+        problem = ensure_unit() or restart_if_stale()
         if problem:
             problems.append(problem)
     return _report_wiring(problems)

@@ -275,6 +275,7 @@ def test_status_reports_the_fresh_daemon(d):
         "motion_style": "calm",
         "position_mode": "smart_follow",
         "turns": 0,
+        "code": config.RUNNING_CODE,
     }
 
 

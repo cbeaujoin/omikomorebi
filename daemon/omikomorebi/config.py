@@ -22,6 +22,7 @@ switches the transit between animated and instant.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -68,6 +69,34 @@ def plugin_version() -> str:
 
 
 ONBOARDING_VERSION = plugin_version()
+
+
+def code_fingerprint(root: Path = PLUGIN_ROOT) -> str:
+    """A hash of the code a daemon runs: its Python and the voice workers.
+
+    `omarchy plugin update` fast-forwards the folder and restarts nothing, so
+    a daemon that started on the old files keeps serving the new QML.
+    `omikomorebi-wire auto` compares this with what the running daemon
+    reports in `status` and restarts it when they differ. The workers are in
+    it because the daemon spawns them and holds them for its whole life.
+    """
+    digest = hashlib.sha256()
+    files = [
+        *(root / "daemon").glob("omikomorebi/**/*.py"),
+        root / "daemon" / "run.py",
+        *(root / "tools" / "voice").glob("**/*_worker.py"),
+    ]
+    for path in sorted(files):
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        digest.update(str(path.relative_to(root)).encode() + b"\0" + data + b"\0")
+    return digest.hexdigest()[:16]
+
+
+# What this process loaded; a later edit on disk does not change it.
+RUNNING_CODE = code_fingerprint()
 
 
 def normalize_size(value, fallback: int = 240) -> int:
