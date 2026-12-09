@@ -717,6 +717,9 @@ def test_the_gaze_loop_survives_an_error(d, monkeypatch, capsys):
         return (10, 20)
 
     monkeypatch.setattr(hyprland, "cursor", cursor)
+    # The gaze only reads for a connected overlay; the other tests here do
+    # not need one, so the two loop tests opt in.
+    monkeypatch.setattr(d, "overlay_connected", lambda: True)
     assert _run_loop(loops.gaze_loop, d, monkeypatch, lambda: "pointer 10 20" in d.pushes)
     out = capsys.readouterr().out
     assert out.count("gaze failed (torn hyprctl reply); retrying") == 1
@@ -734,6 +737,10 @@ def test_the_desktop_loop_survives_a_roaming_error(d, monkeypatch):
         return None
 
     monkeypatch.setattr(d.roaming, "decide", decide)
+    # The desktop loop reads only when a tick could move him and someone is
+    # there to see it.
+    monkeypatch.setattr(d, "movement_allowed", lambda: True)
+    monkeypatch.setattr(d, "overlay_connected", lambda: True)
     assert _run_loop(loops.desktop_loop, d, monkeypatch, lambda: len(calls) >= 2)
 
 

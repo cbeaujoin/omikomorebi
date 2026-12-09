@@ -28,6 +28,8 @@ import subprocess
 from collections.abc import Callable
 from urllib.parse import urlparse
 
+from . import hyprland
+
 VIDEO_PLAYERS = ("mpv", "vlc", "celluloid", "totem", "mplayer", "haruna", "kodi", "mpc")
 # A video player's track is decided by its file when the extension says so;
 # a stream or an unknown file falls back to "does it have a window".
@@ -145,8 +147,7 @@ def is_fullscreen(active: dict) -> bool:
 
 
 def status() -> dict:
-    active = _json(["hyprctl", "activewindow", "-j"])
-    fullscreen = is_fullscreen(active)
+    fullscreen = is_fullscreen(hyprland.active())
     playing = [(name, pid) for name, pid in _players() if _playing(name)]
     windows: list[set[int]] = []
 

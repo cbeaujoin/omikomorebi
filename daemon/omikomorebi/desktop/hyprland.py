@@ -1,7 +1,11 @@
-"""Hyprland's geometry, read through `hyprctl`.
+"""Hyprland's geometry, read through its IPC socket (`hyprctl` as fallback).
 
 Quickshell 0.3.2's toplevel API gives us app ids and activation but no
-geometry, so Omi's desktop comes from Hyprland's own IPC (`hyprctl` JSON).
+geometry, so Omi's desktop comes from Hyprland's own IPC. The daemon asks the
+request socket directly, the way `hyprctl` does: the gaze reads the cursor
+four times a second, and a `hyprctl` process per read cost ~3.4 ms of CPU
+(about 420 spawns a minute while idle) against ~0.01 ms on the socket.
+`hyprctl` is the fallback when the socket cannot be found.
 This is Omarchy-on-Hyprland by design; elsewhere the daemon simply has no
 desktop to read and Omi stays where the user put him.
 
@@ -14,6 +18,8 @@ input.
 from __future__ import annotations
 
 import json
+import os
+import socket
 import subprocess
 
 # The overlay's default box, in pixels (Overlay.qml's omiSize).
@@ -24,30 +30,75 @@ MARGIN = 24
 BAR = 52
 
 
-def _json(*args: str) -> object:
+def _socket_path() -> str | None:
+    """Hyprland's request socket for this session, if it is there."""
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or ""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if not signature or not runtime:
+        return None
+    path = os.path.join(runtime, "hypr", signature, ".socket.sock")
+    return path if os.path.exists(path) else None
+
+
+def _request(command: str) -> str | None:
+    """One request on the socket (`j/clients`, `cursorpos`, …), or None."""
+    path = _socket_path()
+    if path is None:
+        return None
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(5)
+            sock.connect(path)
+            sock.sendall(command.encode())
+            chunks = []
+            while chunk := sock.recv(65536):
+                chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8", "replace")
+    except OSError:
+        return None
+
+
+def _query(command: str, json_out: bool) -> str:
+    """The reply to one Hyprland request: the socket, else a `hyprctl` run."""
+    reply = _request(("j/" if json_out else "") + command)
+    if reply is not None:
+        return reply
     try:
         result = subprocess.run(
-            ["hyprctl", *args], capture_output=True, text=True, timeout=5
+            ["hyprctl", command, *(["-j"] if json_out else [])],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
-        return json.loads(result.stdout or "null")
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return result.stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _json(command: str) -> object:
+    try:
+        return json.loads(_query(command, json_out=True) or "null")
+    except ValueError:
         return None
 
 
 def available() -> bool:
-    return _json("version", "-j") is not None
+    return _json("version") is not None
 
 
 def cursor() -> tuple[int, int] | None:
     """The global pointer, for the gaze and for cursor-steered smart follow."""
     try:
-        result = subprocess.run(
-            ["hyprctl", "cursorpos"], capture_output=True, text=True, timeout=5
-        )
-        x, y = (part.strip() for part in result.stdout.strip().split(","))
+        x, y = (part.strip() for part in _query("cursorpos", False).strip().split(","))
         return (int(x), int(y))
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except ValueError:
         return None
+
+
+def active() -> dict:
+    """The focused window (`activewindow`), or {} when there is none."""
+    found = _json("activewindow")
+    return found if isinstance(found, dict) else {}
 
 
 def monitor_boxes() -> list[tuple[int, int, int, int]]:
@@ -59,7 +110,7 @@ def monitor_boxes() -> list[tuple[int, int, int, int]]:
     when Hyprland cannot be asked.
     """
     boxes = []
-    for entry in _json("monitors", "-j") or []:
+    for entry in _json("monitors") or []:
         try:
             width, height = logical_size(entry)
             box = (int(entry.get("x", 0)), int(entry.get("y", 0)), width, height)
@@ -89,9 +140,9 @@ def clamp_to_monitors(x: int, y: int, box: int) -> tuple[int, int]:
 def snapshot() -> dict:
     """The desktop snapshot the placement layer reads: windows, monitors, active."""
     return {
-        "clients": _json("clients", "-j") or [],
-        "monitors": _json("monitors", "-j") or [],
-        "active": _json("activewindow", "-j") or {},
+        "clients": _json("clients") or [],
+        "monitors": _json("monitors") or [],
+        "active": _json("activewindow") or {},
     }
 
 

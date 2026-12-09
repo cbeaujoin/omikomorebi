@@ -623,6 +623,11 @@ class Daemon:
         finally:
             self.release_turn("wake")
 
+    def overlay_connected(self) -> bool:
+        """Whether any overlay is listening: pushes with no reader are waste."""
+        with self._lock:
+            return bool(self._clients)
+
     def movement_allowed(self) -> bool:
         """Idle, no bubble, no panel: the roaming policy's gate."""
         return self.state == "idle" and not self.bubble and not self.panel_open

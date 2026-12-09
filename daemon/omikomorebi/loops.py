@@ -79,7 +79,8 @@ def gaze_loop(daemon) -> None:
     character's input mask. The daemon therefore reads Hyprland's global
     cursor. 4 Hz is enough for the gaze's 0.35 s ease. The point is re-sent
     every 2 s even when still, so a reconnected overlay catches up without a
-    new hello-replay line.
+    new hello-replay line. Nobody to look at it (no overlay connected, the
+    plugin disabled, Omi vanished for a video) means no read at all.
     """
     last: tuple[int, int] | None = None
     sent_at = 0.0
@@ -91,7 +92,9 @@ def gaze_loop(daemon) -> None:
             if (
                 follow
                 and daemon.state != "sleeping"
+                and not daemon.vanish
                 and not daemon.has_panel("settings")
+                and daemon.overlay_connected()
             ):
                 point = hyprland.cursor()
                 now = time.time()
@@ -117,12 +120,21 @@ def desktop_loop(daemon) -> None:
     spots are, `Roaming` decides whether this tick moves Omi and where, and
     the loop does the daemon-side effects (the push and the log line). The
     pointer is read only for the one placement that steers with it.
+
+    The desktop is read only when the answer can be used: `Roaming.decide`
+    returns before looking at the snapshot when movement is not allowed, and
+    with no overlay connected there is nobody to move.
     """
     trouble = _Trouble("desktop loop")
     while not daemon.stop_event.is_set():
         # The whole tick is guarded, the roaming decision included: it used to
         # run outside the try, so one exception there ended roaming for good.
+        # The gate is inside it too, so a raise from either check is logged
+        # and retried instead of ending the thread.
         try:
+            if not (daemon.movement_allowed() and daemon.overlay_connected()):
+                daemon.stop_event.wait(2.0)
+                continue
             snap = hyprland.snapshot()
             settings = config.config()
             entry = placement.get(str(settings.get("position_mode") or "smart_follow"))
