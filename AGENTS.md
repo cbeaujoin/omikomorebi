@@ -203,7 +203,8 @@ Editing the checkout does **not** change the running shell until
   + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
   + `qml:settings:check` (search anchors) + `qml:size:check` (the shared
   160–320 range) + `qml:bubble:check` + `qml:chat:check` (no agent image is
-  fetched). Run it before saying a change is done.
+  fetched, and a home path stays literal). Run it before saying a change is
+  done.
 - A **new** `qmllint` warning is a regression.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.

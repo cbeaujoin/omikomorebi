@@ -459,6 +459,30 @@ def test_a_failed_run_still_answers_with_its_error(workspace, menu, monkeypatch)
 
     history = agentchat.history(30, True)
     assert history["messages"][-1]["text"] == "boom"
+    # An error is shown as written, not as Markdown.
+    assert history["messages"][-1]["plain"] is True
+
+
+def test_an_answer_is_markdown_and_an_error_is_plain(workspace, menu, monkeypatch):
+    config.update({"agent": "pi"})
+    replies = iter([
+        Finished(stdout="**done**\n"),
+        Finished(stderr="cannot read ~/a or ~/b", returncode=1),
+        Finished(returncode=3),
+    ])
+    monkeypatch.setattr(
+        agentchat, "_run_command", lambda argv, cwd=None, *a, **k: next(replies)
+    )
+    for text in ("one", "two", "three"):
+        agentchat.send(text)
+        _wait_idle("pi")
+
+    answers = [m for m in agentchat.history(30, True)["messages"] if m["role"] == "assistant"]
+    assert [(m["text"], m["plain"]) for m in answers] == [
+        ("**done**", False),
+        ("cannot read ~/a or ~/b", True),
+        ("Pi exited with status 3", True),
+    ]
 
 
 def test_switching_agents_starts_a_fresh_transcript(workspace, monkeypatch):

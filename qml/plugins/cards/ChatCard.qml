@@ -490,12 +490,15 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 8
-            // The user's own words stay plain; the agent's reply is Markdown
-            // with its images made inert (ChatText.js says why).
+            // The user's own words and an agent's error (the daemon marks it
+            // `plain`) are shown as written; an answer is Markdown, with its
+            // lone tildes kept literal and its images made inert (ChatText.js
+            // says why).
+            readonly property bool plain: row.mine || !!(row.modelData && row.modelData.plain)
             text: !row.modelData ? ""
-              : (row.mine ? String(row.modelData.text)
-                          : ChatText.inertImages(row.modelData.text))
-            textFormat: row.mine ? Text.PlainText : Text.MarkdownText
+              : (label.plain ? String(row.modelData.text)
+                             : ChatText.markdown(row.modelData.text))
+            textFormat: label.plain ? Text.PlainText : Text.MarkdownText
             wrapMode: Text.WordWrap
             color: row.mine ? root.accent : root.foreground
             font.pixelSize: 11

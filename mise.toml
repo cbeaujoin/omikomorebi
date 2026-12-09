@@ -151,7 +151,7 @@ $QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/she
 '''
 
 [tasks."qml:chat:check"]
-description = "Check the chat panel's text shaping (no agent image is ever fetched)"
+description = "Check the chat panel's text shaping (home paths stay literal, no agent image is fetched)"
 run = "node tools/qml/chat.js"
 
 [tasks."qml:settings:check"]

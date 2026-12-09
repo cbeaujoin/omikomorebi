@@ -409,6 +409,8 @@ def _shape(session: dict, busy: bool, messages: list[dict], permissions: list[di
                 "text": m.get("text"),
                 "raw": m.get("raw", m.get("text")),
                 "id": m.get("id"),
+                # Show as written, not as Markdown (an error, not an answer).
+                "plain": bool(m.get("plain")),
             }
             for m in messages
         ],
@@ -845,6 +847,10 @@ def _stop_process(process, grace: float = 0.3) -> None:
 
 def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     output = ""
+    # Only the agent's own stdout is an answer, rendered as Markdown. An error
+    # (its stderr, an exit status, a timeout, a failure to start) is shown as
+    # written: a "~/path" pair in it must not turn into strikethrough.
+    plain = True
     cancel = _CANCEL.setdefault(agent_id, threading.Event())
     cancel.clear()
 
@@ -875,6 +881,7 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
             argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text
         )
         output = (result.stdout or "").strip()
+        plain = not output
         if not output:
             output = (result.stderr or "").strip()
         if not output:
@@ -899,9 +906,10 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         state = _load()
         if state.get("agent") != agent_id:
             state = {"agent": agent_id, "session": "", "messages": []}
-        state.setdefault("messages", []).append(
-            {"role": "assistant", "text": output[:MAX_REPLY], "id": _new_id()}
-        )
+        message = {"role": "assistant", "text": output[:MAX_REPLY], "id": _new_id()}
+        if plain:
+            message["plain"] = True
+        state.setdefault("messages", []).append(message)
         state["messages"] = state["messages"][-MAX_MESSAGES:]
         _save(state)
         _BUSY.pop(agent_id, None)
@@ -922,6 +930,7 @@ def _local_history(agent_id: str, limit: int) -> dict:
             "text": _display_user(raw) if role == "user" else _display_text(raw),
             "raw": raw,
             "id": message.get("id"),
+            "plain": bool(message.get("plain")),
         })
     session = {"id": "omi", "title": character_name(), "agent": agents.name(agent_id)}
     return _shape(session, busy, shaped, _local_permissions(agent_id))
