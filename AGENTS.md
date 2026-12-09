@@ -365,6 +365,26 @@ Editing the checkout does **not** change the running shell until
 - A new user-facing row in `SettingsCard.qml` also needs its entry in
   `qml/plugins/cards/SettingsIndex.js`; the search index check fails otherwise.
 
+## Release and PR
+
+- Work happens on `dev`. Every pull request targets `master` and is **squashed**
+  on merge: one commit per release.
+- A release bumps the version in the three places that must agree:
+  `manifest.json` (`version`), the README badge, and a dated `CHANGELOG.md`
+  section. The tag (`v<version>`) is cut on `master` after the merge, together
+  with the release.
+- Before opening the PR: `mise run check` green and the tree clean. The PR
+  body names the version and highlights the changelog.
+- The marketplace validates the **exact commit SHA**
+  (plugins.omarchy.org/publish.html): never force-push an open PR; fixes land
+  as new commits until the merge.
+- After the merge and the tag: request the listing update through the
+  marketplace's verify-plugin template (omacom/omarchy-plugin-marketplace),
+  and confirm the installed plugin matches the tag.
+- The marketplace checklist the gate already covers: the manifest at the
+  repository root, a README with install/usage/removal, LICENSE, no symlinks,
+  `omarchy plugin validate`, and Qt 6's `qmllint`.
+
 ## Where to look
 
 - `README.md` — the landing page: pitch, install, the 30-second tour, and a
