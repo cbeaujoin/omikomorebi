@@ -35,7 +35,8 @@ Rectangle {
     elide: Text.ElideRight
     text: host.label
     color: host.active ? host.dialect.accent : host.dialect.foreground
-    font.pixelSize: 11
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(11)
   }
   HoverHandler { id: choiceHover; enabled: host.tip !== "" }
   ToolTip.visible: choiceHover.hovered && host.tip !== ""

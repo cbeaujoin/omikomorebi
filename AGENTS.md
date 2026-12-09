@@ -357,8 +357,10 @@ Editing the checkout does **not** change the running shell until
 - Conventional names: `hyprland`, `placement`, `roaming`, `activity`, `avatars`.
   No "stage" or `behavior.World` leftovers.
 - QML: `pragma ComponentBehavior: Bound`, theme colours (`root.foreground`,
-  `root.accent`, `root.background`), no hard-coded panel colours; cards are
-  pure views.
+  `root.accent`, `root.background`, `root.urgent` for errors and recording),
+  no hard-coded panel colours; text takes the shell's font through the card's
+  `fontFamily` and `fontPx(n)` (n is the design size at the default 12 px
+  base); cards are pure views.
 - Comments explain a decision, not the syntax.
 - Keep the public docs in sync when a module, a setting, a pack, or a
   third-party component changes: `README.md` (landing page), `docs/`

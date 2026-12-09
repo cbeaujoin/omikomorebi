@@ -111,7 +111,7 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: host.dialect.skillsFailed
-            ? "#f7768e"
+            ? host.dialect.urgent
             : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
           font.pixelSize: 10
           visible: host.dialect.skillsNotice !== "" && !host.dialect.skillsBusy

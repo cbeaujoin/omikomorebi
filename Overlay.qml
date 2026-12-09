@@ -381,6 +381,10 @@ Item {
   readonly property color fg: Commons.Color.foreground
   readonly property color bg: Commons.Color.background
   readonly property color acc: Commons.Color.accent
+  // The cards' error/recording colour and the shell's font, read once here.
+  readonly property color urg: Commons.Color.urgent
+  readonly property string fontFamily: Commons.Style.fontFamily
+  readonly property real fontScale: Commons.Style.fontScale
 
   readonly property color inkColor: {
     const value = String(client.ink || "theme")
@@ -1113,6 +1117,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onCloseRequested: root.settingsOpen = false
       onPatch: function (value) { client.setConfig(value) }
@@ -1194,6 +1201,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onPatch: function (value) { client.setConfig(value) }
       onSizeRequested: function (px) { root.applySize(px) }
@@ -1264,6 +1274,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()
@@ -1300,6 +1313,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()

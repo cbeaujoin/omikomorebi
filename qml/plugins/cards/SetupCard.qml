@@ -39,6 +39,14 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Errors, recording and destructive actions: the theme's urgent colour,
+  // not a fixed Tokyo Night red. The shell's font family and its [font]
+  // base-size scale (1 at the default 12 px) reach the shared controls
+  // through fontFamily/fontPx(); a design size n is drawn at fontPx(n).
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
+  function fontPx(n) { return Math.max(1, Math.round(n * root.fontScale)) }
 
   property int step: 0
   readonly property int lastStep: 4

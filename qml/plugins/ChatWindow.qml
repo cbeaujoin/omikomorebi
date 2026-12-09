@@ -22,6 +22,9 @@ FloatingWindow {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
 
   signal send(string text)
   signal closeRequested()
@@ -71,6 +74,9 @@ FloatingWindow {
     accent: win.accent
     foreground: win.foreground
     background: win.background
+    urgent: win.urgent
+    fontFamily: win.fontFamily
+    fontScale: win.fontScale
 
     onSend: function (text) { win.send(text) }
     onVoiceRequested: win.voiceRequested()

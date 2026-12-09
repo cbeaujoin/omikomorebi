@@ -89,7 +89,10 @@ BarWidget {
       visible: root.showLabel
       text: root.label
       color: root.fg
-      font.pixelSize: 11
+      // Like the shell's own bar widgets (ActiveWindow.qml): the shell's
+      // font family at the theme's base size, not a fixed 11 px default font.
+      font.family: Commons.Style.fontFamily
+      font.pixelSize: Commons.Style.fontPx(1.0)
     }
   }
 

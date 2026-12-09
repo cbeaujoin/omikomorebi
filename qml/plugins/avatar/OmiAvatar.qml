@@ -32,6 +32,10 @@ Item {
   // The bar is a 22-px glyph: a 10-unit outline would fall below a device
   // pixel, so the bar asks for a thicker frame at paint time.
   property bool thickFrame: false
+  // The output's device pixel ratio: Paint.js snaps every bar to whole
+  // device pixels, so a fractional scale (1.25, 1.6) keeps them all the same
+  // thickness.
+  readonly property real dpr: root.Window.window ? root.Window.window.devicePixelRatio : 1
   // A full-motion character may deform its body; Omi is position-only.
   readonly property bool fullMotion:
     String(((root.app && root.app.capabilities) || {}).motion_styles
@@ -288,7 +292,7 @@ Item {
   // itself close the settings window.
   function gearHit(px, py) {
     if (!root.gearVisible) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var p = internal.player;
     if (!p) return false;
@@ -324,7 +328,7 @@ Item {
     if (!root.muteVisible) return false;
     var p = internal.player;
     if (!p) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var a = muteAnchor(p.rects());
     var gcx = a.cx * s + ox;
@@ -359,7 +363,7 @@ Item {
   // around its centre to at least 60 kit units a side, Ghostmi's box, so
   // the mouth is an easy target on every pack without moving the drawing.
   function mouthHit(px, py) {
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var m = (root.app && root.app.anchors && root.app.anchors.mouth)
       || [124, 200, 176, 220];
@@ -374,7 +378,7 @@ Item {
   function spinHit(px, py) {
     var a = root.app && root.app.anchors && root.app.anchors.spin;
     if (!a || a.length !== 4) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     return px >= a[0] * s + ox && px <= a[2] * s + ox &&
            py >= a[1] * s + oy && py <= a[3] * s + oy;
@@ -663,7 +667,7 @@ Item {
     if (root.gearVisible) return ""
     if (root.travel > 0.03 && (root.motionStyle === "matrix-stylized"
                                || root.motionStyle === "matrix-particle")) return ""
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     // The squash and stretch are applied outside this mapping (the canvas
     // scales the body as a whole), so it is not part of the key: a breath
     // frame moves nothing in these boxes.
@@ -821,7 +825,7 @@ Item {
       var p = internal.player;
       if (!p) return;
 
-      var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+      var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
       var s = L.s, ox = L.ox, oy = L.oy, px = L.px, py = L.py;
       // Squash/stretch about the feet, then snap the edges to pixels.
       var sx = root.stretchX;

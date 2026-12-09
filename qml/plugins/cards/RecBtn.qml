@@ -21,11 +21,11 @@ Rectangle {
     radius: 6
     opacity: enabled ? 1 : 0.38
     color: host.recording
-      ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+      ? Qt.rgba(host.dialect.urgent.r, host.dialect.urgent.g, host.dialect.urgent.b, 0.18)
       : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.06)
     border.width: 1
     border.color: host.recording
-      ? "#f7768e"
+      ? host.dialect.urgent
       : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.25)
     Behavior on color { ColorAnimation { duration: 120 } }
     Behavior on border.color { ColorAnimation { duration: 120 } }
@@ -38,7 +38,7 @@ Rectangle {
       onPaint: {
         var ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)
-        ctx.fillStyle = host.recording ? "#f7768e" : host.dialect.foreground
+        ctx.fillStyle = host.recording ? host.dialect.urgent : host.dialect.foreground
         if (host.recording) {
           ctx.fillRect(3, 3, 8, 8)
         } else {
@@ -59,7 +59,7 @@ Rectangle {
       radius: host.radius
       color: "transparent"
       border.width: 2
-      border.color: "#f7768e"
+      border.color: host.dialect.urgent
       visible: host.recording
       SequentialAnimation on opacity {
         running: host.recording

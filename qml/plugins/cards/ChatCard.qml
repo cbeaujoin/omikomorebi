@@ -28,6 +28,14 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Errors, recording and destructive actions: the theme's urgent colour,
+  // not a fixed Tokyo Night red. The shell's font family and its [font]
+  // base-size scale (1 at the default 12 px) reach the shared controls
+  // through fontFamily/fontPx(); a design size n is drawn at fontPx(n).
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
+  function fontPx(n) { return Math.max(1, Math.round(n * root.fontScale)) }
 
   signal send(string text)
   signal closeRequested()
@@ -329,7 +337,7 @@ Item {
       visible: root.notice !== "" || root.activity !== ""
       text: root.notice !== "" ? root.notice : root.activity
       textFormat: Text.PlainText
-      color: root.notice !== "" ? "#f7768e" : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+      color: root.notice !== "" ? root.urgent : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
       font.pixelSize: 10
       wrapMode: Text.WordWrap
     }
@@ -357,9 +365,9 @@ Item {
           width: permissionCards.width
           height: permissionColumn.implicitHeight + 12
           radius: 6
-          color: Qt.rgba(0.94, 0.78, 0.45, 0.10)
+          color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
           border.width: 1
-          border.color: Qt.rgba(0.94, 0.78, 0.45, 0.55)
+          border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
 
           Column {
             id: permissionColumn
@@ -375,7 +383,7 @@ Item {
               // The agent writes these: AutoText would fetch an <img> in a
               // command line before the user has said allow or deny.
               textFormat: Text.PlainText
-              color: "#f0c674"
+              color: root.accent
               font.pixelSize: 10
               font.bold: true
               wrapMode: Text.WordWrap
@@ -709,11 +717,11 @@ Item {
         enabled: !root.muted && (root.recording || !root.voiceBlocked)
         opacity: enabled ? 1 : 0.4
         color: root.recording
-               ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+               ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.18)
                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
         border.width: 1
         border.color: root.recording
-                      ? "#f7768e"
+                      ? root.urgent
                       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
         Behavior on color { ColorAnimation { duration: 120 } }
         Behavior on border.color { ColorAnimation { duration: 120 } }
@@ -723,7 +731,7 @@ Item {
           text: "󰍬"
           font.family: Commons.Style.font.family
           font.pixelSize: Commons.Style.bar.iconFont
-          color: root.recording ? "#f7768e" : root.foreground
+          color: root.recording ? root.urgent : root.foreground
         }
 
         // A breathing ring: the state is visible even when the activity line
@@ -733,7 +741,7 @@ Item {
           radius: micBtn.radius
           color: "transparent"
           border.width: 2
-          border.color: "#f7768e"
+          border.color: root.urgent
           visible: root.recording
           SequentialAnimation on opacity {
             running: root.recording
@@ -767,13 +775,13 @@ Item {
         height: 30
         radius: 6
         visible: root.busy
-        color: Qt.rgba(0.97, 0.46, 0.56, 0.14)
+        color: Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.14)
         border.width: 1
-        border.color: "#f7768e"
+        border.color: root.urgent
         Text {
           anchors.centerIn: parent
           text: "stop"
-          color: "#f7768e"
+          color: root.urgent
           font.pixelSize: 10
         }
         MouseArea {
