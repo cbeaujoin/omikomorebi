@@ -295,7 +295,11 @@ Click the mouth or the bubble to open the conversation: one window per
 character, showing that character's own agent session — never the one you are
 working in. The composer, dictation, and voice all write into it, the agent's
 tool steps are visible, and closing the window brings back the bare character.
-The composer's mic dictates; in *always listen* you can just talk.
+The composer's mic dictates; in *always listen* you can just talk. An empty
+conversation offers four starters — make a theme, a plugin, an app, a game —
+each naming the Omarchy skill that does it. When the agent asks before acting,
+Omi keeps asking anywhere you can see: the bubble stays up, the bar pulses, and
+a sticky notification offers **Answer**.
 
 [Chat, skills, and agents →](docs/usage/chat.md)
 

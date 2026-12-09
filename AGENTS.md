@@ -114,7 +114,11 @@ Editing the checkout does **not** change the running shell until
   checkout: never copies, never replaces a real folder or a foreign link, and
   heals only its own dangling links. The default is `skills: off`, so nothing
   outside the plugin is touched until the user switches it on. `HOME` is
-  sandboxed in tests because `~/.agents/skills` is HOME-based.
+  sandboxed in tests because `~/.agents/skills` is HOME-based. Omarchy's own
+  skills are never linked from here: their roster is *discovered* from
+  `$OMARCHY_PATH/default/agents/skills` (`omarchy_skills()`, with
+  `OMARCHY_FALLBACK` when the tree is absent), so a skill Omarchy adds later
+  appears without an Omi release.
 - **Startup writes only to the character's own workspace.** The instruction
   files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) are written when the agent
   folder is the default one, or when the file already carries the managed
@@ -414,5 +418,7 @@ Editing the checkout does **not** change the running shell until
   search index and the anchor checks.
 - `tools/preview/` — the generators for the root `preview.gif` social/marketplace
   card and the `docs/assets/tour.gif` feature tour.
+- `daemon/omikomorebi/notify.py` — the one desktop notification Omi sends (a
+  pending permission), and its `Answer` action.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at
   4 Hz) next to the desktop, activity, media and listen loops.
