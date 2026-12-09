@@ -146,16 +146,52 @@ def test_start_refuses_while_an_ear_blocking_panel_is_open(daemon):
     }
 
 
-def test_start_refuses_while_the_wake_ear_is_armed(daemon):
+def test_an_armed_wake_ear_is_paused_for_the_hold(daemon, monkeypatch):
+    # `wake on` leaves the PTT key bound: pressing it pauses the ear for the
+    # hold instead of being refused, and the release resumes it.
     config.update({"listen": {"ptt": True}})
-    daemon.wake._armed = True
-    try:
-        assert daemon.ptt.start() == {
-            "ok": False,
-            "error": "the wake ear owns the microphone",
-        }
-    finally:
-        daemon.wake._armed = False
+    calls = []
+    monkeypatch.setattr(daemon.wake, "armed", lambda: True)
+    monkeypatch.setattr(daemon.wake, "pause", lambda reason: calls.append(("pause", reason)))
+    monkeypatch.setattr(daemon.wake, "resume", lambda reason: calls.append(("resume", reason)))
+    assert daemon.ptt.start() == {"ok": True, "recording": True}
+    assert calls == [("pause", "ptt")]
+    daemon.ptt.stop()
+    wait_idle(daemon)
+    assert calls == [("pause", "ptt"), ("resume", "ptt")]
+    assert daemon.asked == ["bonjour"]
+    assert daemon._always_busy is False
+
+
+def test_a_wake_turn_in_flight_still_refuses_the_key(daemon, monkeypatch):
+    # The ear heard its name and holds the slot: the key must not start a
+    # second capture, and the ear is not paused under its own turn.
+    config.update({"listen": {"ptt": True}})
+    paused = []
+    monkeypatch.setattr(daemon.wake, "armed", lambda: True)
+    monkeypatch.setattr(daemon.wake, "pause", paused.append)
+    assert daemon.begin_wake_turn() is True
+    daemon.set_state("idle")  # the slot alone must be enough to refuse
+    assert daemon.ptt.start() == {
+        "ok": False,
+        "error": "a turn is already in progress",
+    }
+    assert paused == []
+    daemon.end_wake_turn()
+
+
+def test_a_paused_ear_drops_a_wake_that_lands_mid_hold(daemon, monkeypatch):
+    # A wake event already on its way when the key went down finds the PTT
+    # turn: it is dropped, not started on top of the capture.
+    config.update({"listen": {"ptt": True}})
+    daemon.ptt.start()
+    sent = []
+    monkeypatch.setattr(daemon.wake, "_send", sent.append)
+    daemon.wake._on_wake({"model": "alexa", "score": 0.9})
+    assert sent == [{"op": "drop"}]
+    assert daemon._turn_owner == "ptt"
+    daemon.ptt.stop()
+    wait_idle(daemon)
 
 
 def test_start_refuses_while_another_turn_holds_the_slot(daemon):

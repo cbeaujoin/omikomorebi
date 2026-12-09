@@ -340,9 +340,12 @@ class Wake:
 
     def resume(self, reason: str) -> None:
         with self._lock:
+            # Only an actual pause needs the op: the PTT hold resumes on
+            # every turn, paused or not.
+            was_paused = reason in self._paused
             self._paused.discard(reason)
             worker = self._worker
-        if worker is not None and worker.alive():
+        if was_paused and worker is not None and worker.alive():
             try:
                 worker.send({"op": "resume", "reason": reason})
             except workers.WorkerError:
