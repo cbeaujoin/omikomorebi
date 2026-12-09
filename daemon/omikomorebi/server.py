@@ -30,7 +30,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops, notify
+from . import commands, config, loops
 from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
@@ -99,8 +99,11 @@ class Daemon:
         self.roaming = roaming.Roaming()
         self.activity = activity.Activity()
         # OpenCode is parked on a permission request. The watcher sets it, the
-        # bubble and the bar read it, and it holds off the sleep.
+        # bubble and the bar read it, and it holds off the sleep. `permission_
+        # notified` says whether the desktop notification already fired, so a
+        # request is announced once — later, if the chat was in front.
         self.permission_pending = False
+        self.permission_notified = False
         # The mood the client is showing, if any. The idle rotation avoids
         # repeating it; the client reverts to the state face on its own.
         self.mood = ""
@@ -647,18 +650,18 @@ class Daemon:
 
         A request is a reason to stay awake, and both edges restart the quiet
         clock: the sleep countdown should start when the request is dealt
-        with, not from mid-turn. The notification fires once per request, and
-        never while the chat already has the user's attention.
+        with, not from mid-turn. `loops.permission_notify` owns the desktop
+        notification: a request is announced once, and later than this if the
+        chat had the user's attention when it arrived.
         """
         active = bool(active)
         if active == self.permission_pending:
             return
         self.permission_pending = active
+        self.permission_notified = False
         self.note_turn()
         self._mirror()
         self.push("permission " + ("1" if active else "0"))
-        if active and not self.has_panel("chat"):
-            notify.ask()
 
     def rest_step(self, now: float) -> None:
         """Fall asleep after the configured quiet spell.

@@ -420,9 +420,7 @@ def test_any_open_panel_pauses_movement(d):
 # ------------------------------------------------------- the permission notice
 
 
-def test_pending_permission_is_mirrored_pushed_and_notified(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(notify, "ask", lambda **kwargs: calls.append(kwargs))
+def test_pending_permission_is_mirrored_and_pushed(tmp_path):
     state_file = tmp_path / "state.json"
     daemon = Daemon(sock=tmp_path / "s.sock", state=state_file)
     daemon.pushes = []
@@ -433,10 +431,9 @@ def test_pending_permission_is_mirrored_pushed_and_notified(tmp_path, monkeypatc
     assert daemon.permission_pending is True
     assert "permission 1" in daemon.pushes
     assert json.loads(state_file.read_text())["permission"] is True
-    assert len(calls) == 1
 
     daemon.set_permission_pending(True)  # the same request, still waiting
-    assert len(calls) == 1
+    assert daemon.pushes.count("permission 1") == 1
 
     daemon.set_permission_pending(False)
     assert "permission 0" in daemon.pushes
@@ -452,15 +449,27 @@ def test_a_pending_permission_keeps_omi_awake(d, monkeypatch):
     assert d.state != "sleeping"
 
 
-def test_the_permission_notice_is_skipped_while_the_chat_is_open(d, monkeypatch):
+def test_the_notice_fires_once_and_waits_for_the_chat_to_close(d, monkeypatch):
     calls = []
     monkeypatch.setattr(notify, "ask", lambda **kwargs: calls.append(kwargs))
+    d.set_permission_pending(True)
     d.set_panel("chat", True)
 
-    d.set_permission_pending(True)
-
-    assert d.has_panel("chat") is True
+    loops.permission_notify(d)  # the chat has the user's attention
+    loops.permission_notify(d)
     assert calls == []
+
+    d.set_panel("chat", False)
+    loops.permission_notify(d)
+    assert len(calls) == 1     # closed unattended: now the notification is the cue
+
+    loops.permission_notify(d)
+    assert len(calls) == 1     # and it is announced once, not every tick
+
+    d.set_permission_pending(False)
+    d.set_permission_pending(True)  # a new request asks again
+    loops.permission_notify(d)
+    assert len(calls) == 2
 
 
 def test_permission_step_follows_a_live_turn(d, monkeypatch):

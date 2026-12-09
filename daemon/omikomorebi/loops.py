@@ -12,7 +12,7 @@ import os
 import threading
 import time
 
-from . import config
+from . import config, notify
 from .agent import agentchat
 from .desktop import hyprland, media, placement
 from .voice import ear
@@ -323,11 +323,27 @@ def permission_step(daemon) -> None:
         agentchat.disarm_watch()
 
 
+def permission_notify(daemon) -> None:
+    """Announce a pending request on the desktop, once.
+
+    Held back while the chat panel has the user's attention, and raised the
+    moment they close it without answering: that is exactly the case the
+    bubble and the bar cannot reach (a fullscreen window, another workspace).
+    """
+    if not daemon.permission_pending or daemon.permission_notified:
+        return
+    if daemon.has_panel("chat"):
+        return
+    daemon.permission_notified = True
+    notify.ask()
+
+
 def permission_loop(daemon) -> None:
     """Poll the live chat turn for a request; the panel's poll is not enough."""
     while not daemon.stop_event.is_set():
         try:
             permission_step(daemon)
+            permission_notify(daemon)
         except Exception as error:  # noqa: BLE001 - the chat is optional
             print(f"omikomorebi: permission watch failed ({error})", flush=True)
         daemon.stop_event.wait(2.0)
