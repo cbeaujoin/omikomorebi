@@ -433,6 +433,7 @@ def _absorb(rows: list[dict]) -> list[dict]:
 
 
 def _opencode_history(limit: int, full: bool) -> dict:
+    arm_watch()
     directory = agent_dir()
     session_id, info = _opencode_session(directory)
     if _CACHE["session"] != session_id:
@@ -451,6 +452,43 @@ def _opencode_history(limit: int, full: bool) -> dict:
         "agent": str((info or {}).get("agent") or ""),
     }
     return _shape(session, busy, messages[-limit:], _permissions(session_id))
+
+
+# Whether a chat turn is live, so the daemon's watcher polls the session.
+# Armed by a turn (send or a panel refresh), disarmed once OpenCode is idle
+# with nothing left to ask: no turn, no polling.
+_WATCH: dict[str, bool] = {"armed": False}
+
+
+def arm_watch() -> None:
+    _WATCH["armed"] = True
+
+
+def disarm_watch() -> None:
+    _WATCH["armed"] = False
+
+
+def watching() -> bool:
+    return bool(_WATCH["armed"])
+
+
+def watch() -> dict:
+    """One cheap probe: is the session busy, and what is it waiting on?
+
+    Deliberately lighter than `history()`: no transcript is fetched, so the
+    daemon can call it every couple of seconds without paying for a page of
+    messages. Only OpenCode parks on a permission request, so every other
+    agent reports off and the watcher idles.
+    """
+    if selected_agent() != "opencode":
+        return {"ok": False}
+    try:
+        session_id, info = _opencode_session(agent_dir())
+        times = (info.get("time") if isinstance(info, dict) else {}) or {}
+        busy = int(times.get("busy") or 0) > int(times.get("idle") or 0)
+        return {"ok": True, "busy": busy, "permissions": _permissions(session_id)}
+    except Exception:  # noqa: BLE001 - the agent service is optional
+        return {"ok": False}
 
 
 def _permissions(session_id: str) -> list[dict]:
@@ -518,6 +556,7 @@ def reply_permission(request_id: str, decision: str) -> dict:
 
 
 def _opencode_send(text: str) -> dict:
+    arm_watch()
     session_id, _ = _opencode_session(agent_dir())
     state = _load()
     # The contract is sent once per session — and again when the reply language
@@ -935,4 +974,5 @@ def reset() -> dict:
         _save(state)
         _CACHE["session"] = None
         _CACHE["messages"] = []
+        disarm_watch()
     return {"ok": True, "chat": True, "reset": True}

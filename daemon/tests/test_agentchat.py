@@ -25,6 +25,7 @@ def fake_omarchy(monkeypatch):
     agentchat._PROCS.clear()
     agentchat._CANCEL.clear()
     agentchat._CACHE.update({"session": None, "messages": []})
+    agentchat.disarm_watch()
 
 
 @pytest.fixture(autouse=True)
@@ -724,3 +725,61 @@ def test_a_language_change_reinstructs_the_session(monkeypatch, workspace):
     agentchat._opencode_send("bonjour")
     assert agentchat.PROTOCOL_START in fake.prompts[2]
     assert "Always answer in Français" in fake.prompts[2]
+
+
+# ------------------------------------------------------------- the permission watch
+
+
+def test_watch_reports_busy_and_pending(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat,
+        "_opencode_session",
+        lambda directory: ("ses_omi", {"time": {"busy": 5, "idle": 1}}),
+    )
+    pending = [{"id": "per_1", "title": "run ls", "detail": "bash ls"}]
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: pending)
+
+    info = agentchat.watch()
+
+    assert info["ok"] is True
+    assert info["busy"] is True
+    assert info["permissions"] == pending
+
+
+def test_watch_reports_a_quiet_session(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        agentchat,
+        "_opencode_session",
+        lambda directory: ("ses_omi", {"time": {"busy": 1, "idle": 9}}),
+    )
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
+
+    info = agentchat.watch()
+
+    assert info == {"ok": True, "busy": False, "permissions": []}
+
+
+def test_watch_refuses_another_agent(monkeypatch):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
+    assert agentchat.watch() == {"ok": False}
+
+
+def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
+    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
+
+    def broken(directory):
+        raise RuntimeError("the opencode service is not running")
+
+    monkeypatch.setattr(agentchat, "_opencode_session", broken)
+    assert agentchat.watch() == {"ok": False}
+
+
+def test_watch_arms_and_disarms():
+    agentchat.disarm_watch()
+    assert agentchat.watching() is False
+    agentchat.arm_watch()
+    assert agentchat.watching() is True
+    agentchat.disarm_watch()
+    assert agentchat.watching() is False
