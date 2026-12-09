@@ -259,6 +259,43 @@ def test_cancel_sets_the_flag_and_sets_idle(d):
     assert d.state == "idle"
 
 
+def test_cancel_during_ask_stops_the_agent(d, monkeypatch):
+    # `ask` abandons its wait on cancel; the agent run behind it must stop
+    # too, or the next ask is refused while the status already says idle.
+    waiting = threading.Event()
+    stops = []
+
+    def ask(text, timeout=None, cancel=None):
+        waiting.set()
+        while not cancel():
+            time.sleep(0.01)
+        return {"ok": False, "error": "cancelled", "sent": True}
+
+    monkeypatch.setattr(commands.agentchat, "ask", ask)
+    monkeypatch.setattr(
+        commands.agentchat, "interrupt",
+        lambda: stops.append(True) or {"ok": True, "chat": True, "cancelled": True},
+    )
+    replies = []
+    worker = threading.Thread(target=lambda: replies.append(call(d, {"cmd": "ask", "text": "hi"})))
+    worker.start()
+    assert waiting.wait(2.0)
+
+    assert call(d, {"cmd": "cancel"}) == {"ok": True}
+    worker.join(2.0)
+
+    assert replies == [{"ok": False, "error": "cancelled"}]
+    assert stops == [True]
+    assert d.state == "idle"
+
+
+def test_a_finished_ask_does_not_interrupt_the_agent(d, monkeypatch):
+    stops = []
+    monkeypatch.setattr(commands.agentchat, "interrupt", lambda: stops.append(True))
+    call(d, {"cmd": "ask", "text": "hi"})
+    assert stops == []
+
+
 def test_status_reports_the_fresh_daemon(d):
     assert call(d, {"cmd": "status"}) == {
         "ok": True,

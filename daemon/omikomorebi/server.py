@@ -800,6 +800,12 @@ class Daemon:
             cancel=self.cancel_event.is_set,
         )
         if self.cancel_event.is_set() or reply.get("error") == "cancelled":
+            if reply.get("error") == "cancelled":
+                # The wait was abandoned, not the turn: the agent is still
+                # running and its session is still busy, so the next ask would
+                # be refused ("already working") while the status says idle.
+                # Stop it the way the chat's own stop button does.
+                agentchat.interrupt()
             self.set_state("idle")
             return {"ok": False, "error": "cancelled"}
         if not reply.get("ok"):
