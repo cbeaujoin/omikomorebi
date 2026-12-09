@@ -198,6 +198,53 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     ]
 
 
+def test_the_transcript_stores_the_users_words_not_the_contract(workspace, menu, monkeypatch):
+    config.update({"agent": "claude"})
+    prompts = []
+
+    def run(argv, cwd=None, *args, **kwargs):
+        prompts.append(kwargs.get("stdin_text") or "")
+        return Finished(stdout="answer\n")
+
+    monkeypatch.setattr(agentchat, "_run_command", run)
+    agentchat.send("first")
+    _wait_idle("claude")
+    agentchat.send("second")
+    _wait_idle("claude")
+
+    stored = json.loads(agentchat._state_path().read_text())["messages"]
+    assert [m["text"] for m in stored if m["role"] == "user"] == ["first", "second"]
+    assert agentchat.PROTOCOL_START not in agentchat._state_path().read_text()
+    # The agent still gets the contract on every headless turn, once.
+    for prompt in prompts:
+        assert prompt.count(agentchat.PROTOCOL_START) == 1
+        assert prompt.index(agentchat.PROTOCOL_START) > prompt.find("User: first")
+
+
+def test_an_old_transcript_with_the_contract_still_reads_clean(workspace, menu, monkeypatch):
+    # chat.json written before the contract left the transcript.
+    config.update({"agent": "claude"})
+    agentchat._save({
+        "agent": "claude", "session": "", "instructed": "",
+        "messages": [
+            {"role": "user", "text": agentchat._with_protocol("old question"), "id": "m1"},
+            {"role": "assistant", "text": "old answer", "id": "m2"},
+        ],
+    })
+    prompts = []
+    monkeypatch.setattr(
+        agentchat, "_run_command",
+        lambda argv, cwd=None, *a, **kw: prompts.append(kw.get("stdin_text")) or Finished(stdout="ok\n"),
+    )
+    agentchat.send("new")
+    _wait_idle("claude")
+
+    assert "User: old question" in prompts[0]
+    assert prompts[0].count(agentchat.PROTOCOL_START) == 1
+    texts = [m["text"] for m in agentchat.history(30, True)["messages"]]
+    assert texts == ["old question", "old answer", "new", "ok"]
+
+
 def test_headless_context_replays_the_recent_turns(workspace, menu, monkeypatch):
     config.update({"agent": "claude"})
     prompts = []

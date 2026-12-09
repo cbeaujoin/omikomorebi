@@ -769,22 +769,24 @@ def _local_send(agent_id: str, text: str) -> dict:
     except OSError as error:
         return {"ok": False, "chat": True,
                 "error": f"cannot use the character's workspace: {error}"}
-    payload = _with_protocol(text)
     with _LOCK:
         if _BUSY.get(agent_id):
             return {"ok": False, "chat": True, "error": "the agent is already working"}
         state = _load()
         if state.get("agent") != agent_id:
             state = {"agent": agent_id, "session": "", "messages": []}
+        # The transcript keeps what the user wrote. The contract rides only
+        # in the prompt the agent receives (see _run_headless): storing it
+        # here put ~6 KB into chat.json for every user turn.
         state.setdefault("messages", []).append(
-            {"role": "user", "text": payload, "id": _new_id()}
+            {"role": "user", "text": text, "id": _new_id()}
         )
         state["messages"] = state["messages"][-MAX_MESSAGES:]
         _save(state)
         _BUSY[agent_id] = True
     threading.Thread(
         target=_run_headless,
-        args=(agent_id, payload, directory),
+        args=(agent_id, _with_protocol(text), directory),
         name="omi-chat",
         daemon=True,
     ).start()
