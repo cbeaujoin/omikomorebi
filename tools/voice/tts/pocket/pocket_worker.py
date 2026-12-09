@@ -62,6 +62,23 @@ def write_wav(path: str, samples, rate: int) -> None:
         handle.writeframes(pcm.astype(np.int16).tobytes())
 
 
+def quiet_nnpack() -> None:
+    """Switch torch's NNPACK convolutions off before the model loads.
+
+    On a CPU NNPACK does not support, torch tries it on every convolution and
+    logs "Could not initialize NNPACK! Reason: Unsupported hardware." each
+    time; the daemon relays worker stderr, so a few utterances put hundreds
+    of these lines in the journal. CPU convolutions have other kernels
+    (oneDNN, the native one), which is what such a CPU runs anyway.
+    """
+    try:
+        import torch
+
+        torch.backends.nnpack.set_flags(False)
+    except Exception:  # noqa: BLE001 - an old torch without the switch
+        pass
+
+
 def version() -> str:
     try:
         return importlib.metadata.version("pocket-tts")
@@ -82,6 +99,7 @@ class Engine:
         key = (config_path, bool(quantize))
         if self.model is not None and key == self._key:
             return
+        quiet_nnpack()
         from pocket_tts import TTSModel
 
         if not os.path.isfile(config_path):

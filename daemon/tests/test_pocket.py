@@ -240,3 +240,39 @@ def test_worker_rss_is_sampled_when_the_counters_are_on(sandbox, monkeypatch):
         assert summary["measures"]["pocket.rss"]["last"] == 0.0
     finally:
         meter.enabled = False
+
+
+def test_the_worker_turns_nnpack_off_before_the_model_loads(monkeypatch, tmp_path):
+    # On a CPU NNPACK does not support, torch logs a warning per convolution
+    # and the daemon relays every one into the journal. The real worker runs
+    # here against stub torch/numpy/pocket_tts modules: no engine is loaded.
+    import importlib.util
+    import types
+
+    calls = []
+    nnpack = types.SimpleNamespace(set_flags=lambda on: calls.append(("nnpack", on)))
+    torch = types.ModuleType("torch")
+    torch.backends = types.SimpleNamespace(nnpack=nnpack)
+
+    class TTSModel:
+        @staticmethod
+        def load_model(config, quantize):
+            calls.append(("load", config))
+            return types.SimpleNamespace(sample_rate=24000)
+
+    pocket_tts = types.ModuleType("pocket_tts")
+    pocket_tts.TTSModel = TTSModel
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "pocket_tts", pocket_tts)
+    monkeypatch.setitem(sys.modules, "numpy", types.ModuleType("numpy"))
+    source = (
+        Path(__file__).resolve().parents[2]
+        / "tools" / "voice" / "tts" / "pocket" / "pocket_worker.py"
+    )
+    spec = importlib.util.spec_from_file_location("pocket_worker_under_test", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    yaml = tmp_path / "english.yaml"
+    yaml.write_text("")
+    module.Engine().load(str(yaml))
+    assert calls == [("nnpack", False), ("load", str(yaml))]
