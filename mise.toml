@@ -146,10 +146,17 @@ omarchy plugin validate .
 QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
 # qmllint exits 0 with warnings: the JSON report against the committed
 # baseline (tools/qml/lint.js) is what fails the gate on a new one.
+# The plugin imports the shell as `qs.*`, and qmllint only resolves that
+# namespace when a folder named `qs` points at Omarchy's shell tree: the
+# include root is a temp dir holding that one link. `omarchy shell --config`
+# stopped printing the path in Omarchy 4.6, so the tree is the installed one.
+FOUND=$(omarchy shell --config 2>/dev/null || true)
+[ -d "$FOUND" ] || FOUND=/usr/share/omarchy/shell
+QSROOT=$(mktemp -d)
+ln -s "$FOUND" "$QSROOT/qs"
 OUT=$(mktemp --suffix=.json)
-trap 'rm -f "$OUT"' EXIT
-$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
-  -I /usr/lib/qt6/qml --json "$OUT" \
+trap 'rm -rf "$QSROOT" "$OUT"' EXIT
+$QMLLINT -I "$QSROOT" -I /usr/lib/qt6/qml --json "$OUT" \
   Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
 node tools/qml/lint.js "$OUT"
@@ -160,10 +167,13 @@ description = "Rewrite tools/qml/qmllint-baseline.json from today's qmllint repo
 run = '''
 set -e
 QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+FOUND=$(omarchy shell --config 2>/dev/null || true)
+[ -d "$FOUND" ] || FOUND=/usr/share/omarchy/shell
+QSROOT=$(mktemp -d)
+ln -s "$FOUND" "$QSROOT/qs"
 OUT=$(mktemp --suffix=.json)
-trap 'rm -f "$OUT"' EXIT
-$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
-  -I /usr/lib/qt6/qml --json "$OUT" \
+trap 'rm -rf "$QSROOT" "$OUT"' EXIT
+$QMLLINT -I "$QSROOT" -I /usr/lib/qt6/qml --json "$OUT" \
   Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
 node tools/qml/lint.js "$OUT" --update
