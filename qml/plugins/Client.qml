@@ -178,8 +178,10 @@ Item {
   // whatever the daemon is saying or listening to, `wake stop` closes the
   // calibration window early.
   function cancel() { return send(JSON.stringify({cmd: "cancel"})) }
-  function wakeTest() { return send(JSON.stringify({cmd: "wake", action: "test"})) }
-  function wakeTestStop() { return send(JSON.stringify({cmd: "wake", action: "stop"})) }
+  // Not named `wakeTest`: that is the pushed result property above, and a
+  // property shadows a function of the same name, so the call threw.
+  function startWakeTest() { return send(JSON.stringify({cmd: "wake", action: "test"})) }
+  function stopWakeTest() { return send(JSON.stringify({cmd: "wake", action: "stop"})) }
   function place(x, y) {
     return send(JSON.stringify({cmd: "place", x: Math.round(x), y: Math.round(y)}))
   }

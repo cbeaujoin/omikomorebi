@@ -1113,8 +1113,8 @@ Item {
       onMute: function (value) { client.setMuted(value.listen, value.voice) }
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
-      onWakeTestRequested: client.wakeTest()
-      onWakeTestStopRequested: client.wakeTestStop()
+      onWakeTestRequested: client.startWakeTest()
+      onWakeTestStopRequested: client.stopWakeTest()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onCancelRequested: client.cancel()
       onChatReset: client.chatReset()
@@ -1192,8 +1192,8 @@ Item {
       onPatch: function (value) { client.setConfig(value) }
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
-      onWakeTestRequested: client.wakeTest()
-      onWakeTestStopRequested: client.wakeTestStop()
+      onWakeTestRequested: client.startWakeTest()
+      onWakeTestStopRequested: client.stopWakeTest()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onCancelRequested: client.cancel()
       onDemoMotion: root.demoMotion()
