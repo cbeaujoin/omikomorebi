@@ -517,3 +517,21 @@ def test_permission_step_disarms_an_idle_session(d, monkeypatch):
     monkeypatch.setattr(agentchat, "disarm_watch", lambda: disarmed.append(True))
     loops.permission_step(d)
     assert disarmed == [True]
+
+
+def test_a_pending_request_is_re_sent_while_it_holds(d, monkeypatch):
+    """A reconnected overlay catches up without the hello replay growing."""
+    monkeypatch.setattr(agentchat, "watching", lambda: True)
+    monkeypatch.setattr(
+        agentchat, "watch",
+        lambda: {"ok": True, "busy": True, "permissions": [{"id": "p1"}]},
+    )
+    d.pushes = []
+    d.push = d.pushes.append
+    d.set_permission_pending(True)
+    d.pushes.clear()
+
+    loops.permission_step(d)
+    loops.permission_step(d)
+
+    assert d.pushes.count("permission 1") == 2

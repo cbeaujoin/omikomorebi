@@ -319,6 +319,11 @@ def permission_step(daemon) -> None:
         return
     pending = list(info.get("permissions") or [])
     daemon.set_permission_pending(bool(pending))
+    if pending:
+        # Re-send the line while the request holds: a reconnected overlay
+        # catches up without the hello replay growing (the same rule as the
+        # `pointer` verb). The push is idempotent on the client.
+        daemon.push("permission 1")
     if not info.get("busy") and not pending:
         agentchat.disarm_watch()
 
