@@ -157,6 +157,47 @@ def test_config_set_refuses_the_companion_owned_keys(d):
     }
 
 
+def test_config_set_rejects_a_value_of_the_wrong_type(d):
+    """ctl stores a raw string when its argument is not JSON; that string must
+    not replace a section the readers call `.get` on."""
+    assert call(d, {"cmd": "config set", "patch": {"listen": "x"}}) == {
+        "ok": False,
+        "error": "setting 'listen' must be an object",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"muted": {"voice": "yes"}}}) == {
+        "ok": False,
+        "error": "setting 'muted.voice' must be true or false",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"size": "big"}}) == {
+        "ok": False,
+        "error": "setting 'size' must be a number",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"eyes_follow": 1}}) == {
+        "ok": False,
+        "error": "setting 'eyes_follow' must be true or false",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"ink": 3}}) == {
+        "ok": False,
+        "error": "setting 'ink' must be a string",
+    }
+    assert isinstance(config.config()["listen"], dict)
+    # A whole number where a float is the default is fine (JSON from QML
+    # sends 1.0 as 1), and so is a partial section.
+    reply = call(d, {"cmd": "config set", "patch": {"kokoro": {"speed": 1}, "listen": {"seconds": 8}}})
+    assert reply["ok"] is True
+    assert reply["config"]["listen"]["seconds"] == 8
+
+
+def test_a_verb_that_raises_still_answers(d, monkeypatch):
+    """One reply per line, even on a bug: the overlay's connection must survive."""
+
+    def boom(daemon, message):
+        raise AttributeError("'str' object has no attribute 'get'")
+
+    monkeypatch.setitem(commands._VERBS, "ping", boom)
+    assert call(d, {"cmd": "ping"}) == {"ok": False, "error": "ping failed: AttributeError"}
+
+
 def test_setup_done_is_a_companion_verb_not_a_config_patch(d):
     reply = call(d, {"cmd": "setup done"})
     assert reply["ok"] is True

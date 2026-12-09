@@ -93,6 +93,17 @@ def test_broken_file_falls_back_to_defaults(sandbox):
     assert config.config()["size"] == 240
 
 
+def test_a_section_stored_as_a_scalar_keeps_its_defaults(sandbox):
+    """A config.json saved with `"listen": "x"` (before `config set` checked
+    types) must not hand a string to the readers that call `.get`."""
+    write_stored({"listen": "x", "muted": None, "media": [1], "ink": "theme"})
+    settings = config.config()
+    assert settings["listen"] == config.DEFAULTS["listen"]
+    assert settings["muted"] == config.DEFAULTS["muted"]
+    assert settings["media"] == config.DEFAULTS["media"]
+    assert settings["ink"] == "theme"  # the rest of the file is kept
+
+
 def test_update_deep_merges_and_persists(sandbox):
     settings = config.update({"motion_style": "jelly", "size": 180})
     assert settings["motion_style"] == "jelly"

@@ -123,6 +123,41 @@ def _config_reply(settings: dict, daemon=None) -> dict:
 _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 
 
+def _type_error(name: str, value, default) -> str | None:
+    """Why a patched value cannot stand where `default` stands, or None.
+
+    The readers trust the shape of DEFAULTS (`listen.get(...)`, `bool(...)`),
+    so a value of another type is refused here rather than stored: ctl falls
+    back to a raw string when its argument is not JSON, which once saved
+    `listen: "x"` and dropped every connection until the file was hand-edited.
+    A dict is checked key by key; keys DEFAULTS does not list pass through.
+    """
+    if isinstance(default, dict):
+        if not isinstance(value, dict):
+            return f"setting {name!r} must be an object"
+        for key, sub in value.items():
+            if key in default:
+                error = _type_error(f"{name}.{key}", sub, default[key])
+                if error:
+                    return error
+        return None
+    if isinstance(default, bool):
+        ok = isinstance(value, bool)
+        kind = "true or false"
+    elif isinstance(default, (int, float)):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        kind = "a number"
+    elif isinstance(default, str):
+        ok = isinstance(value, str)
+        kind = "a string"
+    elif isinstance(default, list):
+        ok = isinstance(value, list)
+        kind = "a list"
+    else:
+        return None
+    return None if ok else f"setting {name!r} must be {kind}"
+
+
 def _config_set(daemon, message: dict) -> dict:
     patch = message.get("patch")
     if not isinstance(patch, dict):
@@ -135,6 +170,10 @@ def _config_set(daemon, message: dict) -> dict:
     read_only = sorted(key for key in patch if key in _READ_ONLY)
     if read_only:
         return {"ok": False, "error": f"setting {read_only[0]!r} is read-only"}
+    for key, value in patch.items():
+        error = _type_error(key, value, configmod.DEFAULTS[key])
+        if error:
+            return {"ok": False, "error": error}
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     settings = configmod.update(patch)
@@ -539,4 +578,10 @@ def handle(daemon, line: str) -> dict:
     verb = _VERBS.get(cmd) or probe.verb(cmd)
     if verb is None:
         return {"ok": False, "error": f"unknown command {str(message.get('cmd') or '')!r}"}
-    return verb(daemon, message)
+    # A verb that raises must still answer: the overlay shares its connection
+    # with every pushed verb, so an uncaught error here used to end it.
+    try:
+        return verb(daemon, message)
+    except Exception as error:  # noqa: BLE001 - the contract is one reply per line
+        print(f"omikomorebi: {cmd} failed: {error!r}", flush=True)
+        return {"ok": False, "error": f"{cmd} failed: {type(error).__name__}"}

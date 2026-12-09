@@ -338,6 +338,11 @@ def config() -> dict:
     for key, value in _migrate(raw).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
+        elif isinstance(merged.get(key), dict):
+            # A section stored as anything but an object (a hand edit, or a
+            # write from before `config set` checked types) keeps its
+            # defaults: every reader calls `.get` on it.
+            continue
         else:
             merged[key] = value
     # An existing install predates the wizard, so it was onboarded once — but

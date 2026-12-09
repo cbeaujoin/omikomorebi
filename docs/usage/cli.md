@@ -26,6 +26,10 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `set <state>` | Forces a state, for debugging. |
 | `--loopback ask "…"` | Asks the model directly, with no daemon. |
 
+`config set` reads the value as JSON when it parses (`8`, `true`, an object),
+and as a plain string otherwise; a value of the wrong type for that setting is
+refused and nothing is written.
+
 The keybinding and the menu entry are not chosen for you. Both are one line in
 the Lua config Omarchy reads now (`~/.config/hypr/bindings.lua`):
 
