@@ -199,8 +199,12 @@ Editing the checkout does **not** change the running shell until
   (`mise run voice:bench:read --json`); do not template a nonexistent
   `{{args}}` variable into `run`.
 - `mise run install` rsyncs the checkout into the plugin directory (with
-  `--delete`), copies the systemd unit, restarts the daemon, and restarts the
-  shell. It excludes `.git`, `*.pid` and `.venv`.
+  `--delete`), drops a byte-identical unit copy this task made earlier, links
+  the unit through the plugin's own wiring, restarts the daemon, and restarts
+  the shell. It excludes `.git`, `*.pid`, `.venv` and the caches. `mise.toml`'s
+  `[env]` sets `OMIKOMOREBI_INSTALL_OVER_GIT=1`, because the development
+  loop syncs over the marketplace's checkout on purpose; the task itself still
+  refuses that for anyone who does not opt in.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
   + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
   + `qml:settings:check` (search anchors) + `qml:size:check` (the shared

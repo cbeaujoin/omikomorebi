@@ -34,6 +34,13 @@ venv = "~/.venvs/omikomorebi"
 # The custom wake-word trainer (torch CPU + ONNX, Python 3.12).
 wakeword_venv = "~/.venvs/omikomorebi-wakeword"
 
+[env]
+# `mise` is the development loop only. A developer's plugin folder is often
+# the marketplace's own git checkout, which `mise run install` would leave
+# dirty; the install task refuses that by default (a user's safety), and this
+# is the developer's explicit opt-in.
+OMIKOMOREBI_INSTALL_OVER_GIT = "1"
+
 # ---------------------------------------------------------------------------
 # Whole-tree tasks — in the order of the dev loop.
 # ---------------------------------------------------------------------------
