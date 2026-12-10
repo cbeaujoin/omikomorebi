@@ -487,9 +487,10 @@ Item {
   }
 
   function closeChat() {
-    // Closing the panel does not leave a turn running: Esc and the window's
-    // close stop it the way the chat's own stop button does.
-    if (client.chat && client.chat.busy === true) cancelChat()
+    // Closing the panel leaves a live turn alone: the reply still bubbles and
+    // the bar still cues it. Only Escape stops it, through the card's own
+    // handler (the docked card) or the popout's shortcut, which cancel
+    // before the panel closes.
     chatOpen = false
     chatPopout = false
   }
