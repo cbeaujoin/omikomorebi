@@ -1102,7 +1102,15 @@ Item {
     // A paint on a size or geometry change while the clock is stopped must
     // not read the previous frame's rects: cleared here, and repainted now.
     onRunningChanged: root.repaint()
+    // The bar glyph (a 22 px mark) and the sleeping face are slow on
+    // purpose: one tick in three, ~20 fps against 60, which is a third of
+    // the JS ticks and paints and still smooth for a blink or a Z.
+    property int tick: 0
     onTriggered: {
+      if (root.width <= 32 || root.status === "sleeping") {
+        tick = (tick + 1) % 3
+        if (tick !== 0) return
+      }
       var now = Date.now();
       var dt = root.travelMs > 0 ? Math.max(1, now - root.travelMs) : 16;
       root.travelMs = now;
