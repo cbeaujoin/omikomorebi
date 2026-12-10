@@ -31,10 +31,12 @@
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
+omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable
 ```
 
-That is the whole install. On the first shell load the plugin wires itself: it
+That is the whole install. Omarchy shows what the plugin is, asks you to trust the
+repository, and asks where its bar icon goes; answer there. On the first shell
+load the plugin wires itself: it
 links `omikomorebi-ctl` and `omikomorebi-wire` into `~/.local/bin`, links its systemd user unit into
 `~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
 keeps it current), then enables and starts the daemon. A unit file you already

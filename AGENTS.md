@@ -130,8 +130,8 @@ Editing the checkout does **not** change the running shell until
   (`agentchat.APPROVAL_AGENTS`). The chat text reaches them on stdin or
   through a `0600` file, never in argv.
 - **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
-  runs `omarchy plugin add … --yes` *without* `--enable` (files only, no bar
-  icon), then links. The chat must never install it: `instructions.md` offers
+  runs `omarchy plugin add …` *without* `--yes` or `--enable` (files only, no
+  bar icon), then links. The chat must never install it: `instructions.md` offers
   the Settings → Agent → Skills row once and stops.
 - **`config.save()` is atomic** (temp file + `os.replace`). Keep it that way.
 - **Tests never touch the live machine.** `daemon/tests/conftest.py` points

@@ -64,7 +64,7 @@ const SETTLE = MOVE_DURATION - WINDUP - TRAVEL;
 const FIRST_MOVE = IDLE_AGAIN + 1.0;
 const INWARD_AT = FIRST_MOVE + MOVE_DURATION;
 const INSTALL =
-  "omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes";
+  "omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable";
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, p) => a + (b - a) * p;
