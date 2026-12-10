@@ -238,14 +238,21 @@ Item {
     root.sending = false
     if (input.text === "") input.text = root.lastDraft
   }
-  // Esc stops a live turn; the card's host still closes the panel (the
-  // event is not accepted here, so the close handler runs too).
+  // Esc stops a live turn and leaves the chat open; with nothing running it
+  // keeps its old meaning and the card's host closes the panel (the event
+  // is not accepted then).
   Keys.onEscapePressed: function (event) {
-    root.cancelIfLive()
-    event.accepted = false
+    if (root.cancelIfLive()) event.accepted = true
   }
+  // Stop the turn from the stop button, Escape or Omi's mouth. The daemon's
+  // `busy` can lag the interrupt, so the send guard is dropped here: the
+  // next message is not blocked by the card's own 30 s timer. Returns
+  // whether a turn was live.
   function cancelIfLive() {
-    if (root.sending || root.busy) root.cancelRequested()
+    if (!(root.sending || root.busy)) return false
+    root.sending = false
+    root.cancelRequested()
+    return true
   }
   onActiveChanged: {
     if (!active) return
@@ -891,12 +898,12 @@ Item {
         radius: 6
         visible: root.busy
         activeFocusOnTab: root.busy
-        Keys.onReturnPressed: root.cancelRequested()
-        Keys.onEnterPressed: root.cancelRequested()
-        Keys.onSpacePressed: root.cancelRequested()
+        Keys.onReturnPressed: root.cancelIfLive()
+        Keys.onEnterPressed: root.cancelIfLive()
+        Keys.onSpacePressed: root.cancelIfLive()
         Accessible.role: Accessible.Button
         Accessible.name: "Stop the turn"
-        Accessible.onPressAction: root.cancelRequested()
+        Accessible.onPressAction: root.cancelIfLive()
         color: Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.14)
         border.width: 1
         border.color: root.urgent
@@ -910,7 +917,7 @@ Item {
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.cancelRequested()
+          onClicked: root.cancelIfLive()
         }
         Rectangle {
           anchors.fill: parent

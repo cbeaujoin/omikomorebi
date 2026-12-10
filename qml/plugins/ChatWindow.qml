@@ -56,7 +56,9 @@ FloatingWindow {
     // Escape ends a live turn, then the window: the shortcut is handled
     // before the card sees the key, so it has to ask the card itself.
     onActivated: {
-      card.cancelIfLive()
+      // A live turn is stopped and the window stays; with nothing running
+      // Escape closes the window as before.
+      if (card.cancelIfLive()) return
       win.closeRequested()
     }
   }
