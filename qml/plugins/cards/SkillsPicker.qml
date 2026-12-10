@@ -28,7 +28,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Auto links the plugin\u2019s own skill and any installed pack into ~/.agents/skills, where OpenCode and other agents look. Nothing is copied; a removed plugin\u2019s link heals on the next start. Off leaves that directory alone."
         }
         Repeater {
@@ -45,7 +46,8 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 text: String(skillRow.modelData.label || skillRow.modelData.id)
                 color: host.dialect.foreground
-                font.pixelSize: 11
+                font.family: host.dialect.fontFamily
+                font.pixelSize: host.dialect.fontPx(11)
                 font.bold: true
               }
               Text {
@@ -54,7 +56,8 @@ Column {
                 color: skillRow.modelData.linked
                   ? host.dialect.accent
                   : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-                font.pixelSize: 10
+                font.family: host.dialect.fontFamily
+                font.pixelSize: host.dialect.fontPx(10)
               }
               ChoiceBtn { dialect: host.dialect; 
                 label: "link"
@@ -95,7 +98,8 @@ Column {
               width: parent.width
               wrapMode: Text.WordWrap
               color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-              font.pixelSize: 10
+              font.family: host.dialect.fontFamily
+              font.pixelSize: host.dialect.fontPx(10)
               text: String(skillRow.modelData.note || "")
             }
           }
@@ -104,7 +108,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           visible: host.dialect.skillsBusy
           text: "working\u2026"
         }
@@ -114,7 +119,8 @@ Column {
           color: host.dialect.skillsFailed
             ? host.dialect.urgent
             : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           visible: host.dialect.skillsNotice !== "" && !host.dialect.skillsBusy
           text: host.dialect.skillsNotice
         }
@@ -122,6 +128,7 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Mocchi\u2019s triage skill is an optional pack: a \"my computer is doing X\" workflow from the Omarchy community. Install downloads the plugin without adding its bar icon (\u201cfiles only\u201d); omarchy plugin update keeps it current, and unlink removes only the skill link."
         }}

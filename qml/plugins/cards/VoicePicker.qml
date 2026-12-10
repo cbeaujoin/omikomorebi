@@ -91,7 +91,8 @@ Column {
     visible: !host.providerRows
     wrapMode: Text.WordWrap
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: !host.dialect.replySpeaks
       ? "Voice is off. Turn on “speak replies” above, then choose a provider here."
       : "Voice is off: replies stay bubble-only. Choose piper, Kokoro or Pocket above; their settings appear once a provider is on."
@@ -119,7 +120,8 @@ Column {
     visible: host.providerRows && !host.dialect.engineIsKokoro && !host.dialect.engineIsPocket
     wrapMode: Text.WordWrap
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: !host.dialect.replySpeaks
       ? "Speak replies is off in Agent replies; the provider stays off to free resources."
       : (host.dialect.piperInstalled
@@ -175,7 +177,8 @@ Column {
     visible: host.providerRows && host.dialect.engineIsKokoro
     wrapMode: Text.WordWrap
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: !host.dialect.replySpeaks
       ? "Speak replies is off in Agent replies; the provider stays off to free resources."
       : (host.dialect.kokoroReady
@@ -220,7 +223,8 @@ Column {
     visible: host.providerRows && host.dialect.engineIsPocket
     wrapMode: Text.WordWrap
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: !host.dialect.replySpeaks
       ? "Speak replies is off in Agent replies; the provider stays off to free resources."
       : (host.dialect.pocketReady

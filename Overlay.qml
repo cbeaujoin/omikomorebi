@@ -1041,7 +1041,8 @@ Item {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Commons.Color.foreground
-        font.pixelSize: 12
+        font.family: Commons.Style.fontFamily
+        font.pixelSize: Commons.Style.fontPx(12 / 12)
       }
     }
 

@@ -33,7 +33,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "OpenCode and Claude. On, commands, edits, web access, outside folders and subagents wait for Allow or Deny in the chat panel. Off, the agent inherits your own permissions (OpenCode's default is to act). The plugin writes the workspace's opencode.json; a file you already have there is left untouched."
         }
         Text {
@@ -41,7 +42,8 @@ Column {
           wrapMode: Text.WordWrap
           visible: host.chosen !== null && host.chosen.asks === false
           color: host.dialect.accent
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: String(host.chosen ? (host.chosen.name || host.chosen.id) : "")
                 + " cannot ask: it has no approval step, so it runs commands and edits files without asking, whether this is on or off."
         }}

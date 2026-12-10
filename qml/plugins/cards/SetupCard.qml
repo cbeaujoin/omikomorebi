@@ -419,7 +419,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: "Set up " + root.activeCharacter
         color: root.foreground
-        font.pixelSize: 18
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(18)
         font.bold: true
       }
       Text {
@@ -427,7 +428,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: (root.step + 1) + " / " + (root.lastStep + 1)
         color: root.muted
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
       }
     }
 
@@ -548,7 +550,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Pick the face and the feel you want on your desktop. Every change shows up on me right away."
       }
       SectionLabel { dialect: root; text: "Character"; width: parent.width }
@@ -574,14 +577,16 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Where should I sit, and how should I get there?"
       }
       Text {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.accent
-        font.pixelSize: 10
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(10)
         text: root.movementSummary
       }
       SectionLabel { dialect: root; text: "Where it sits"; width: parent.width }
@@ -599,7 +604,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "These are my quiet habits. None of them stops you from talking to me."
       }
       SectionLabel { dialect: root; text: "Idle mood"; width: parent.width }
@@ -621,7 +627,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Choose how I hear you and speak back. You can change every one of these later."
       }
       SectionLabel { dialect: root; text: "Hearing language"; width: parent.width }
@@ -646,7 +653,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Last thing: who should I think with, which language should I answer in, and what may they do?"
       }
       SectionLabel { dialect: root; text: "Chat agent"; width: parent.width }
@@ -662,7 +670,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
         text: root.summary
       }
       HelpText {

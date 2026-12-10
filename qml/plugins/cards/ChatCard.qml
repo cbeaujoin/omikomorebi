@@ -268,7 +268,8 @@ Item {
       text: button.label
       color: button.on ? button.ink
                        : Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.28)
-      font.pixelSize: 9
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(9)
     }
     MouseArea {
       anchors.fill: parent
@@ -316,7 +317,8 @@ Item {
         // AutoText would render an <img> in it, and fetch it.
         textFormat: Text.PlainText
         color: root.foreground
-        font.pixelSize: 13
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(13)
         font.bold: true
         elide: Text.ElideRight
       }
@@ -377,7 +379,8 @@ Item {
       text: root.notice !== "" ? root.notice : root.activity
       textFormat: Text.PlainText
       color: root.notice !== "" ? root.urgent : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-      font.pixelSize: 10
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(10)
       wrapMode: Text.WordWrap
     }
 
@@ -423,7 +426,8 @@ Item {
               // command line before the user has said allow or deny.
               textFormat: Text.PlainText
               color: root.accent
-              font.pixelSize: 10
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(10)
               font.bold: true
               wrapMode: Text.WordWrap
             }
@@ -433,8 +437,9 @@ Item {
               text: String(permissionCard.modelData.detail || "")
               textFormat: Text.PlainText
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
+              // A command line stays monospace, whatever the shell font.
               font.family: "monospace"
-              font.pixelSize: 9
+              font.pixelSize: root.fontPx(9)
               wrapMode: Text.WrapAnywhere
               maximumLineCount: 3
               elide: Text.ElideRight
@@ -468,7 +473,8 @@ Item {
               width: parent.width
               text: "always saves this rule for this workspace"
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-              font.pixelSize: 9
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(9)
               wrapMode: Text.WordWrap
             }
           }
@@ -558,7 +564,8 @@ Item {
             textFormat: label.plain ? Text.PlainText : Text.RichText
             wrapMode: Text.WordWrap
             color: row.mine ? root.accent : root.foreground
-            font.pixelSize: 11
+            font.family: root.fontFamily
+            font.pixelSize: root.fontPx(11)
             lineHeight: 1.15
           }
         }
@@ -617,7 +624,8 @@ Item {
             visible: copyHit.copied
             text: "✓"
             color: root.accent
-            font.pixelSize: 11
+            font.family: root.fontFamily
+            font.pixelSize: root.fontPx(11)
             font.bold: true
           }
 
@@ -644,7 +652,8 @@ Item {
                 + (root.terminalAgent !== "" ? " (" + root.terminalAgent + ")" : "")
               : "No messages yet — say hello.")
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-          font.pixelSize: 11
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(11)
           wrapMode: Text.WordWrap
           horizontalAlignment: Text.AlignHCenter
         }
@@ -669,7 +678,8 @@ Item {
                 anchors.centerIn: parent
                 text: chipRow.modelData.label
                 color: root.accent
-                font.pixelSize: 10
+                font.family: root.fontFamily
+                font.pixelSize: root.fontPx(10)
               }
               MouseArea {
                 id: chipArea
@@ -736,7 +746,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: 30
         color: root.foreground
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
         selectByMouse: true
         padding: 8
         placeholderText: "Message " + root.sessionTitle
@@ -831,7 +842,8 @@ Item {
           anchors.centerIn: parent
           text: "stop"
           color: root.urgent
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
         }
         MouseArea {
           anchors.fill: parent
@@ -854,7 +866,8 @@ Item {
           anchors.centerIn: parent
           text: "send"
           color: root.accent
-          font.pixelSize: 11
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(11)
         }
         MouseArea {
           anchors.fill: parent

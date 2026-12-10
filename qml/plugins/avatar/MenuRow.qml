@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.Commons as Commons
 
 // One row of Omi's right-click menu.
 //
@@ -40,7 +41,8 @@ Item {
     text: root.label
     color: root.active ? root.foreground
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-    font.pixelSize: 12
+    font.family: Commons.Style.fontFamily
+    font.pixelSize: Commons.Style.fontPx(12 / 12)
   }
 
   Text {
@@ -52,7 +54,8 @@ Item {
     color: root.active
       ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.2)
-    font.pixelSize: 10
+    font.family: Commons.Style.fontFamily
+    font.pixelSize: Commons.Style.fontPx(10 / 12)
   }
 
   HoverHandler {

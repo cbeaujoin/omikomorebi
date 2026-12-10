@@ -102,7 +102,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       text: host.currentText
       color: host.dialect.foreground
-      font.pixelSize: 11
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(11)
       elide: Text.ElideRight
     }
     Text {
@@ -112,7 +113,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       text: "v"
       color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-      font.pixelSize: 9
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(9)
     }
     MouseArea {
       anchors.fill: parent
@@ -205,7 +207,8 @@ Item {
           // (an accent label read as disabled on a low-chroma theme).
           color: host.dialect.foreground
           font.bold: row.index === list.currentIndex
-          font.pixelSize: 11
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(11)
           elide: Text.ElideRight
         }
         HoverHandler { id: hover }

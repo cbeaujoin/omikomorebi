@@ -53,7 +53,8 @@ Column {
                   // The card's border carries the accent; an accent name read
                   // as disabled on a low-chroma theme (see ChoiceBtn).
                   color: host.dialect.foreground
-                  font.pixelSize: 11
+                  font.family: host.dialect.fontFamily
+                  font.pixelSize: host.dialect.fontPx(11)
                   font.bold: avatarCard.active
                 }
                 Text {
@@ -62,7 +63,8 @@ Column {
                   elide: Text.ElideRight
                   text: String(avatarCard.modelData.license || "")
                   color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.42)
-                  font.pixelSize: 8
+                  font.family: host.dialect.fontFamily
+                  font.pixelSize: host.dialect.fontPx(8)
                 }
               }
               MouseArea {
@@ -77,7 +79,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Omi is Taha Hossein Nejad's mascot, shipped unmodified from the official kit; "
                 + "the Omi design is not covered by the MIT license. "
                 + "Ghostmi is an original character under this plugin's MIT license."

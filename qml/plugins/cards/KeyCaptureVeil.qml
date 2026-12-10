@@ -37,7 +37,8 @@ Rectangle {
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       color: host.dialect.foreground
-      font.pixelSize: 12
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(12)
       text: "Press the key or mouse button to hold"
     }
     Text {
@@ -45,7 +46,8 @@ Rectangle {
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.5)
-      font.pixelSize: 10
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(10)
       text: "Hold a modifier too if the chord needs one. A click on a side button is the easiest mouse choice."
     }
   }
@@ -56,7 +58,8 @@ Rectangle {
     anchors.bottomMargin: 48
     text: "cancel"
     color: host.dialect.accent
-    font.pixelSize: 11
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(11)
     MouseArea {
       anchors.fill: parent
       anchors.margins: -8

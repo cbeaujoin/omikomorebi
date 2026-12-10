@@ -14,7 +14,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Omarchy's default: "
                 + (host.dialect.defaultAgentName !== ""
                   ? host.dialect.defaultAgentName
@@ -37,7 +38,8 @@ Column {
           Text {
             anchors.verticalCenter: parent.verticalCenter
             color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-            font.pixelSize: 10
+            font.family: host.dialect.fontFamily
+            font.pixelSize: host.dialect.fontPx(10)
             text: "starts a fresh conversation with it"
           }
         }
@@ -57,7 +59,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           visible: host.dialect.defaultAgentName !== "" && !host.dialect.defaultAgentInstalled
           text: "That name is set in Omarchy, but its binary is not on PATH yet: "
                 + "the launcher installs it on first use (omarchy default agent "
@@ -85,6 +88,7 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "The character chats in its own session: OpenCode gets a dedicated session in the workspace below, other agents answer headlessly there. Voice and dictation write into this same session, and new session clears both. Until you pick an agent, it takes Omarchy\u2019s default; after that it owns the choice, and following a changed default is one click. Greyed agents have no headless mode or are not installed: when the chosen one cannot be driven, the chat\u2019s terminal button hands your draft to Omarchy\u2019s default agent in a terminal."
         }}
