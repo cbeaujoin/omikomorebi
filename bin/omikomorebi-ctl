@@ -19,6 +19,7 @@
     omikomorebi-ctl wake [on|off|status|test|stop]   (the hands-free wake word)
     omikomorebi-ctl ptt [start|stop|status]   (hold-to-talk key, key-up sends)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
+    omikomorebi-ctl --version    (the plugin version, without the daemon)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
 
@@ -37,6 +38,15 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 PLUGIN_ID = "io.github.cbeaujoin.omikomorebi"
+
+
+def plugin_version() -> str:
+    """The version in manifest.json, read next to this script (no daemon)."""
+    try:
+        manifest = json.loads((PLUGIN / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    return str(manifest.get("version") or "")
 
 
 def socket_path() -> str:
@@ -135,6 +145,12 @@ def main(argv: list[str]) -> int:
 
     if cmd in ("help", "-h", "--help"):
         print(__doc__.strip())
+        return 0
+    if cmd in ("--version", "-v", "version"):
+        # The manifest is the one source of truth (the daemon reads the same
+        # file for the onboarding version), so this needs no socket.
+        version = plugin_version()
+        print("omikomorebi " + (version or "(version unknown)"))
         return 0
     if cmd == "ask":
         prompt = " ".join(rest).strip()

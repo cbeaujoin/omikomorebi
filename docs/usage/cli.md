@@ -25,6 +25,7 @@ Every control is also a command. `omikomorebi-ctl help` prints the full list.
 | `backend` | The resolved model endpoint. |
 | `set <state>` | Forces a state, for debugging. |
 | `--loopback ask "…"` | Asks the model directly, with no daemon. |
+| `--version` | The plugin version from `manifest.json`; no daemon needed. |
 
 `config set` reads the value as JSON when it parses (`8`, `true`, an object),
 and as a plain string otherwise; a value of the wrong type for that setting is

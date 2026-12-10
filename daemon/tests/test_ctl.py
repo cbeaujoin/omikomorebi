@@ -6,6 +6,7 @@ and its one socket seam, `call`, is replaced: no test opens the real socket.
 
 import importlib.machinery
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,14 @@ def ctl(monkeypatch):
     return module
 
 
+def test_version_prints_the_manifest_version(ctl, capsys):
+    """`--version` never needs the daemon: it reads the manifest next to it."""
+    manifest = json.loads((CTL_PATH.parents[1] / "manifest.json").read_text())
+    assert ctl.main(["--version"]) == 0
+    assert capsys.readouterr().out.strip() == "omikomorebi " + manifest["version"]
+    assert ctl.sent == []
+
+
 def test_skills_json_flag_is_not_the_action(ctl, capsys):
     """`skills --json`, as the help and the docs print it, used to be a usage error."""
     assert ctl.main(["skills", "--json"]) == 0
@@ -58,5 +67,5 @@ def test_mute_status_prints_the_mutes(ctl, capsys):
 def test_help_lists_every_verb(ctl, capsys):
     assert ctl.main(["help"]) == 0
     out = capsys.readouterr().out
-    for verb in ("mute", "size", "forget", "listen", "place", "skills", "tts", "wake", "ptt"):
+    for verb in ("mute", "size", "forget", "listen", "place", "skills", "tts", "wake", "ptt", "--version"):
         assert f"omikomorebi-ctl {verb}" in out or f"| {verb}" in out, verb
