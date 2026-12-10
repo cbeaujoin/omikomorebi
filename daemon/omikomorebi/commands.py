@@ -129,6 +129,11 @@ _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 # switching them *off* is a Settings-card intent (the overlay's own
 # connection), never a ctl line; switching them back on is always allowed.
 _GUARD_OFF = ("agent_ask",)
+# Writing `agent` is taught to the model too (`instructions.md`), and most
+# choices are harmless. Picking an agent with no approval step is not: it
+# reaches the same end state as `agent_ask: false`, without touching the
+# switch. So that one value is a Settings-card intent, like the switch itself.
+_GUARD_AGENTS = "agent"
 
 
 def _type_error(name: str, value, default) -> str | None:
@@ -188,6 +193,12 @@ def _config_set(daemon, message: dict) -> dict:
             return {
                 "ok": False,
                 "error": f"setting {loosened[0]!r} can only be turned off in Settings",
+            }
+        chosen = patch.get(_GUARD_AGENTS)
+        if isinstance(chosen, str) and chosen in agents.NO_APPROVAL:
+            return {
+                "ok": False,
+                "error": f"agent {chosen!r} cannot ask; only Settings can pick it",
             }
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}

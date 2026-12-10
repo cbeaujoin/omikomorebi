@@ -78,7 +78,8 @@ The settings and their values (the layer names are how the user says them):
 - `muted` — `{"listen": true|false, "voice": true|false}`
 - `start_hidden` — `true` or `false`
 - `ink` — `"theme"` or a color
-- `agent` — an id from the catalogue that `omikomorebi-ctl config` prints
+- `agent` — an id from the catalogue that `omikomorebi-ctl config` prints (an
+  agent with no approval step cannot be picked this way: only Settings can)
 
 `agent_dir`, `onboarded` and `onboarding_version` are read-only; never send
 them. `agent_ask` (ask before acting) is the user's guard on you: never turn it

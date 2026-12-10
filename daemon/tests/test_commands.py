@@ -975,6 +975,27 @@ def test_ctl_can_still_turn_the_guard_back_on(d):
     assert config.config()["agent_ask"] is True
 
 
+def test_ctl_cannot_pick_an_agent_that_cannot_ask(d):
+    # `pi` has no approval step: picking it reaches the same end state as
+    # `agent_ask: false`, so a ctl line must not be able to.
+    reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
+    assert reply["ok"] is False
+    assert "pi" in reply["error"]
+    assert config.config()["agent"] != "pi"
+
+    # Any agent that keeps its own policy is still the model's to pick.
+    assert call(d, {"cmd": "config set", "patch": {"agent": "claude"}})["ok"] is True
+    assert config.config()["agent"] == "claude"
+
+
+def test_the_settings_card_can_pick_an_agent_that_cannot_ask(d):
+    reply = commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent": "pi"}}), overlay=True
+    )
+    assert reply["ok"] is True
+    assert config.config()["agent"] == "pi"
+
+
 def test_skills_status_is_a_marked_reply(d):
     reply = call(d, {"cmd": "skills", "action": "status"})
     assert reply["ok"] is True

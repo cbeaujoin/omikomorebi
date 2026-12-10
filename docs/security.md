@@ -48,7 +48,9 @@ no approval step of its own has nothing to keep: `pi` runs its tools without
 asking whatever the setting says (`NO_APPROVAL` in `agent/agents.py`), and
 Settings says so under the switch. Only the Settings card can turn it off:
 `omikomorebi-ctl config set agent_ask false`, the CLI the agent itself is
-taught to use, is refused. Keep that in
+taught to use, is refused. Picking an agent with no approval step is refused
+from ctl for the same reason: it would reach that end state without touching
+the switch. Keep that in
 mind before asking a headless agent to touch something you care about. The
 **terminal** hand-off opens an empty interactive session and leaves the draft
 on the clipboard: `omarchy agent prompt` would put the draft in an argument and
