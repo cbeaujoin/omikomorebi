@@ -242,7 +242,13 @@ Item {
   // keeps its old meaning and the card's host closes the panel (the event
   // is not accepted then).
   Keys.onEscapePressed: function (event) {
-    if (root.cancelIfLive()) event.accepted = true
+    if (root.cancelIfLive()) {
+      event.accepted = true
+      return
+    }
+    // Nothing is running: a key handler accepts its event by default, so
+    // this has to be handed back for the card's host to close the panel.
+    event.accepted = false
   }
   // Stop the turn from the stop button, Escape or Omi's mouth. The daemon's
   // `busy` can lag the interrupt, so the send guard is dropped here: the
