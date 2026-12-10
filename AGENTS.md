@@ -212,7 +212,10 @@ Editing the checkout does **not** change the running shell until
 - A **new** `qmllint` warning is a regression, and the gate fails on it:
   `tools/qml/lint.js` compares qmllint's JSON report with
   `tools/qml/qmllint-baseline.json`. Fix the warning; after fixing known ones,
-  shrink the baseline with `mise run qml:lint:baseline`.
+  shrink the baseline with `mise run qml:lint:baseline`. The baseline is
+  measured on Omarchy 4.6, which is the shell tree `qs.Commons`/`qs.Ui`
+  resolve from: an older shell tree has different known warnings, so on 4.5
+  regenerate it there rather than treating the difference as regressions.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
 

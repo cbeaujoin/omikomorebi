@@ -10,6 +10,10 @@
 // message, never by line, so an edit above a known warning does not churn
 // the baseline. block-scope-var-declaration (`var` inside a block) is style
 // noise in plain JS helpers and is not tracked.
+//
+// The baseline is Omarchy 4.6's shell tree (what `qs.Commons` resolves to).
+// An older tree reports different warnings for the same code, so its gate
+// needs its own `--update` run, not a code fix.
 const fs = require("fs");
 const path = require("path");
 
