@@ -20,6 +20,13 @@ const path = require("path");
 const root = path.resolve(__dirname, "../..");
 const baselinePath = path.join(__dirname, "qmllint-baseline.json");
 const IGNORED = new Set(["block-scope-var-declaration"]);
+// A warning that means the document cannot load must never enter the
+// baseline. "Could not find property" is one of our own components missing
+// a property an instance assigns: QML fails the whole document at load, so
+// the overlay never appears (that happened, and the baseline hid it). The
+// "Member … not found on type QObject" warnings are different: they are the
+// shell's types qmllint cannot resolve, so a baseline is the only option.
+const FATAL = [/^Could not find property /];
 
 function keyOf(entry) {
   return [entry.file, entry.id, entry.message].join("\t");
@@ -66,8 +73,12 @@ function main(argv) {
   for (const entry of JSON.parse(fs.readFileSync(baselinePath, "utf8"))) {
     known.set(keyOf(entry), entry.count);
   }
+  const fatal = [...counts.keys()].filter((key) =>
+    FATAL.some((pattern) => pattern.test(key.split("\t")[2]))
+  );
   const added = [];
   for (const [key, count] of counts) {
+    if (fatal.includes(key)) continue;
     const extra = count - (known.get(key) || 0);
     if (extra > 0) added.push([key, extra]);
   }
@@ -79,13 +90,22 @@ function main(argv) {
     console.error(`new qmllint warning (${id}) x${extra}: ${message}`);
     console.error(`  at ${where.get(key).join(", ")}`);
   }
+  for (const key of fatal) {
+    const [, id, message] = key.split("\t");
+    console.error(`fatal qmllint warning (${id}): ${message}`);
+    console.error(`  at ${where.get(key).join(", ")}`);
+    console.error(
+      "  a binding to a property that does not exist fails the document at " +
+        "load: fix the binding or add the property, never baseline it"
+    );
+  }
   if (fixed > 0) {
     console.log(
       `qmllint: ${fixed} known warning(s) gone; shrink the baseline with ` +
         "`mise run qml:lint:baseline`"
     );
   }
-  if (added.length > 0) {
+  if (added.length > 0 || fatal.length > 0) {
     console.error(
       "qmllint: fix the new warning(s); only a warning that cannot be fixed " +
         "belongs in tools/qml/qmllint-baseline.json (mise run qml:lint:baseline)"

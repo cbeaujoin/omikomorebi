@@ -25,12 +25,6 @@
   },
   {
     "file": "Overlay.qml",
-    "id": "missing-property",
-    "message": "Could not find property \"daemonState\".",
-    "count": 1
-  },
-  {
-    "file": "Overlay.qml",
     "id": "uncreatable-type",
     "message": "Type PanelWindow is not creatable.",
     "count": 1

@@ -220,6 +220,9 @@ Editing the checkout does **not** change the running shell until
   measured on Omarchy 4.6, which is the shell tree `qs.Commons`/`qs.Ui`
   resolve from: an older shell tree has different known warnings, so on 4.5
   regenerate it there rather than treating the difference as regressions.
+- A binding to a property that does not exist (`Could not find property …`)
+  fails the whole QML document at load — the overlay then never creates its
+  layer surface — so the gate always fails on it, baseline or not.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
 
