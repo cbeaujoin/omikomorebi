@@ -15,6 +15,8 @@ import os
 import time
 from pathlib import Path
 
+from . import private
+
 
 def state_path() -> Path:
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
@@ -29,9 +31,9 @@ def write(
     ink: str = "theme",
     permission: bool = False,
 ) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(
+    # The bubble is the agent's last reply: 0600, like the transcript.
+    private.write_text(
+        path,
         json.dumps(
             {
                 "state": state,
@@ -41,9 +43,8 @@ def write(
                 "permission": bool(permission),
                 "updated": int(time.time()),
             }
-        )
+        ),
     )
-    os.replace(tmp, path)
 
 
 def read(path: Path) -> dict:

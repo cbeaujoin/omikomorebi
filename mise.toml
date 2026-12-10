@@ -34,6 +34,13 @@ venv = "~/.venvs/omikomorebi"
 # The custom wake-word trainer (torch CPU + ONNX, Python 3.12).
 wakeword_venv = "~/.venvs/omikomorebi-wakeword"
 
+[env]
+# `mise` is the development loop only. A developer's plugin folder is often
+# the marketplace's own git checkout, which `mise run install` would leave
+# dirty; the install task refuses that by default (a user's safety), and this
+# is the developer's explicit opt-in.
+OMIKOMOREBI_INSTALL_OVER_GIT = "1"
+
 # ---------------------------------------------------------------------------
 # Whole-tree tasks — in the order of the dev loop.
 # ---------------------------------------------------------------------------
@@ -60,19 +67,37 @@ depends = ["daemon:test", "voice:test"]
 
 [tasks.check]
 description = "Everything: tests, marketplace/QML checks, settings/size/bubble checks and every generated bundle"
-depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "vendor:check"]
+depends = ["test", "qml:lint", "qml:settings:check", "qml:size:check", "qml:bubble:check", "qml:chat:check", "qml:keyboard:check", "qml:panel:check", "vendor:check"]
 run = "echo all green"
 
 [tasks.install]
 description = "Install/refresh this folder into the user plugin dir, restart the daemon and the shell"
 run = '''
 set -e
+DEST="$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi"
+UNIT="$HOME/.config/systemd/user/omikomorebi.service"
+# A marketplace install is a git checkout: syncing over it leaves it dirty and
+# the next `omarchy plugin update` refuses to fast-forward. Remove it first
+# (or link this checkout there) unless you mean it.
+if [ -d "$DEST/.git" ] && [ -z "$OMIKOMOREBI_INSTALL_OVER_GIT" ]; then
+  echo "install: $DEST is a git checkout (a marketplace install); remove it first," >&2
+  echo "install: or set OMIKOMOREBI_INSTALL_OVER_GIT=1 to sync over it anyway" >&2
+  exit 1
+fi
+mkdir -p "$DEST"
 rsync -a --delete --exclude=.git --exclude='*.pid' --exclude=.venv \
-  --exclude=docs/superpowers ./ \
-  "$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/"
-cp systemd/omikomorebi.service "$HOME/.config/systemd/user/"
+  --exclude=__pycache__ --exclude=.pytest_cache --exclude=.ruff_cache \
+  --exclude=docs/superpowers ./ "$DEST/"
+# The unit is *linked* by the plugin's own wiring, never copied, so a later
+# update changes it in place. Drop a copy this task made in earlier releases
+# (byte-identical to ours); a unit the user edited is left alone.
+if [ -f "$UNIT" ] && [ ! -L "$UNIT" ] && cmp -s "$UNIT" systemd/omikomorebi.service; then
+  rm -f "$UNIT"
+fi
+"$DEST/bin/omikomorebi-wire" auto
 systemctl --user daemon-reload
-systemctl --user restart omikomorebi
+# Load the new daemon code; a service switched off stays off.
+systemctl --user try-restart omikomorebi
 omarchy-restart-shell
 # The shell restart closes the overlay: summon Omi back so the new QML is on
 # screen. The shell needs a moment to accept the call after the restart.
@@ -117,7 +142,7 @@ alias = ["check-bubble"]
 run = "node tools/qml/bubble.js"
 
 [tasks."qml:lint"]
-description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file"
+description = "The marketplace gate: plugin validate + Qt 6's qmllint over every QML file, failing on any warning not in the baseline"
 alias = ["gate"]
 run = '''
 set -e
@@ -126,11 +151,52 @@ set -e
 # any file carrying `pragma ComponentBehavior`).
 omarchy plugin validate .
 QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
-$QMLLINT -I "$(omarchy shell --config 2>/dev/null || echo /usr/share/omarchy/shell)" \
-  -I /usr/lib/qt6/qml \
+# qmllint exits 0 with warnings: the JSON report against the committed
+# baseline (tools/qml/lint.js) is what fails the gate on a new one.
+# The plugin imports the shell as `qs.*`, and qmllint only resolves that
+# namespace when a folder named `qs` points at Omarchy's shell tree: the
+# include root is a temp dir holding that one link. `omarchy shell --config`
+# stopped printing the path in Omarchy 4.6, so the tree is the installed one.
+FOUND=$(omarchy shell --config 2>/dev/null || true)
+[ -d "$FOUND" ] || FOUND=/usr/share/omarchy/shell
+QSROOT=$(mktemp -d)
+ln -s "$FOUND" "$QSROOT/qs"
+OUT=$(mktemp --suffix=.json)
+trap 'rm -rf "$QSROOT" "$OUT"' EXIT
+$QMLLINT -I "$QSROOT" -I /usr/lib/qt6/qml --json "$OUT" \
   Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
   qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+node tools/qml/lint.js "$OUT"
 '''
+
+[tasks."qml:lint:baseline"]
+description = "Rewrite tools/qml/qmllint-baseline.json from today's qmllint report (after fixing warnings, or for one that cannot be fixed)"
+run = '''
+set -e
+QMLLINT=$(command -v /usr/lib/qt6/bin/qmllint || command -v qmllint)
+FOUND=$(omarchy shell --config 2>/dev/null || true)
+[ -d "$FOUND" ] || FOUND=/usr/share/omarchy/shell
+QSROOT=$(mktemp -d)
+ln -s "$FOUND" "$QSROOT/qs"
+OUT=$(mktemp --suffix=.json)
+trap 'rm -rf "$QSROOT" "$OUT"' EXIT
+$QMLLINT -I "$QSROOT" -I /usr/lib/qt6/qml --json "$OUT" \
+  Overlay.qml BarWidget.qml qml/plugins/*.qml qml/plugins/avatar/*.qml \
+  qml/plugins/cards/*.qml qml/plugins/PanelLayout.js
+node tools/qml/lint.js "$OUT" --update
+'''
+
+[tasks."qml:chat:check"]
+description = "Check the chat panel's Markdown renderer (styling, escaping, no image fetch)"
+run = "node tools/qml/chat.js"
+
+[tasks."qml:keyboard:check"]
+description = "Check the shared controls' keyboard and screen-reader contract (Qt Quick Test, offscreen)"
+run = "QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tools/qml/keyboard"
+
+[tasks."qml:panel:check"]
+description = "Check the chat/settings card placement: beside Omi, never under a bar"
+run = "node tools/qml/panel.js"
 
 [tasks."qml:settings:check"]
 description = "Check the settings search index: anchors, sections, and the searches that must land"

@@ -14,7 +14,9 @@ FloatingWindow {
   property var chat: ({})
   property var skills: []
   property string notice: ""
-  property string state: ""
+  // The daemon state, named as ChatCard names it: `state` would shadow the
+  // window's own QML state.
+  property string daemonState: ""
   property bool muted: false
   property bool alwaysListening: false
   property bool terminalAvailable: false
@@ -22,6 +24,9 @@ FloatingWindow {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
 
   signal send(string text)
   signal closeRequested()
@@ -48,10 +53,18 @@ FloatingWindow {
 
   Shortcut {
     sequence: "Escape"
-    onActivated: win.closeRequested()
+    // Escape ends a live turn, then the window: the shortcut is handled
+    // before the card sees the key, so it has to ask the card itself.
+    onActivated: {
+      // A live turn is stopped and the window stays; with nothing running
+      // Escape closes the window as before.
+      if (card.cancelIfLive()) return
+      win.closeRequested()
+    }
   }
 
   ChatCard {
+    id: card
     // A tiled compositor can make this window very wide; keep the conversation
     // a readable column instead of stretching bubbles to the screen edges.
     width: Math.min(parent.width, 640)
@@ -63,7 +76,7 @@ FloatingWindow {
     chat: win.chat
     skills: win.skills
     notice: win.notice
-    state: win.state
+    daemonState: win.daemonState
     muted: win.muted
     alwaysListening: win.alwaysListening
     terminalAvailable: win.terminalAvailable
@@ -71,6 +84,9 @@ FloatingWindow {
     accent: win.accent
     foreground: win.foreground
     background: win.background
+    urgent: win.urgent
+    fontFamily: win.fontFamily
+    fontScale: win.fontScale
 
     onSend: function (text) { win.send(text) }
     onVoiceRequested: win.voiceRequested()

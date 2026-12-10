@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.Commons as Commons
 
 // A small HSV color picker for Omi's ink: three gradient sliders, a live
 // preview, the two house colors, and an apply button. No text input.
@@ -176,7 +177,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           text: "Custom color  " + root.hex()
           color: root.foreground
-          font.pixelSize: 13
+          font.family: Commons.Style.fontFamily
+          font.pixelSize: Commons.Style.fontPx(13 / 12)
         }
       }
 
@@ -199,7 +201,8 @@ Item {
       Text {
         text: "quick colors"
         color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.6)
-        font.pixelSize: 10
+        font.family: Commons.Style.fontFamily
+        font.pixelSize: Commons.Style.fontPx(10 / 12)
       }
       Row {
         spacing: 8
@@ -228,7 +231,8 @@ Item {
             anchors.centerIn: parent
             text: "cancel"
             color: root.foreground
-            font.pixelSize: 12
+            font.family: Commons.Style.fontFamily
+            font.pixelSize: Commons.Style.fontPx(12 / 12)
           }
           MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cancelled() }
         }
@@ -243,7 +247,8 @@ Item {
             anchors.centerIn: parent
             text: "use"
             color: root.accent
-            font.pixelSize: 12
+            font.family: Commons.Style.fontFamily
+            font.pixelSize: Commons.Style.fontPx(12 / 12)
           }
           MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.chosen(root.current) }
         }

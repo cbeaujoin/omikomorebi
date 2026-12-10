@@ -12,7 +12,8 @@ TextField {
   property var dialect: null
     height: host.dialect.buttonHeight
     color: host.dialect.foreground
-    font.pixelSize: 11
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(11)
     selectByMouse: true
     clip: true
     padding: 6

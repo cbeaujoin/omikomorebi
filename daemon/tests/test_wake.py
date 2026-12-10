@@ -412,7 +412,7 @@ def start_turn(daemon, tmp_path) -> Path:
     return clip
 
 
-def test_a_wake_turn_transcribes_and_asks(daemon, tmp_path, monkeypatch):
+def test_a_wake_turn_transcribes_and_asks(daemon, tmp_path, monkeypatch, capsys):
     install_fake()
     enable()
     daemon.wake.tick()
@@ -425,6 +425,10 @@ def test_a_wake_turn_transcribes_and_asks(daemon, tmp_path, monkeypatch):
     assert wait_for(lambda: heard == ["what time is it"])
     assert "state transcribing" in daemon.pushes
     assert daemon.state == "idle"
+    # The journal gets the shape of the command, never its words.
+    out = capsys.readouterr().out
+    assert "wake heard 15 chars" in out
+    assert "what time is it" not in out
 
 
 def test_the_wake_word_is_stripped_from_the_transcript(daemon, tmp_path, monkeypatch):

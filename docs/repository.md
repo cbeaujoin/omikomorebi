@@ -21,7 +21,6 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       ├── PanelLayout.js          # one layout(ctx): where chat/settings sit
 │       ├── BubbleLayout.js         # top/bottom/right/left speech bubble
 │       ├── Size.js                 # the 160–320 range shared by every input
-│       ├── SettingsIndex.js        # the settings search index
 │       ├── avatar/                  # the avatar renderer: canvas, animation, paint, gaze
 │       │   ├── OmiAvatar.qml       # the Canvas: kit faces, mood, mouth, squash/stretch
 │       │   ├── Animations.js       # the animation library: state→face map, groups, holds
@@ -34,6 +33,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │           ├── ChatCard.qml        # the character's own session transcript + composer
 │           ├── SettingsCard.qml    # the section menu + Look/Movement/Behavior/Voice/Media/Agent/Animations/About
 │           ├── SetupCard.qml       # the five-page first-run wizard
+│           ├── SettingsIndex.js    # the settings search index (tools/qml/settings.js checks it)
 │           └── ColorPicker.qml     # the ink picker
 ├── daemon/                         # the Python bridge daemon (separate process)
 │   ├── run.py                      # entry: from omikomorebi.server import Daemon
@@ -44,7 +44,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── omikomorebi/                # the package
 │       ├── server.py               # socket, clients, hello replay, lifecycle, ask/listen
 │       ├── commands.py             # the ctl verb table (one handle())
-│       ├── loops.py                # the clocks: activity / desktop / always-listen / media
+│       ├── loops.py                # the clocks: activity / gaze / desktop / always-listen / ptt / wake / media / permission
 │       ├── config.py               # ~/.config/omikomorebi/config.json, the source of truth
 │       ├── state.py                # state.json the bar reads when the socket is down
 │       ├── setup/                  # first-load wiring behind omikomorebi-wire
@@ -130,6 +130,9 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   │   └── build-tour.js           # docs/assets/tour.gif: 30-second feature tour
 │   └── qml/                        # the QML checkers (also run by `mise run check`)
 │       ├── bubble.js               # speech-bubble placement cases
+│       ├── chat.js                 # the chat's Markdown renderer (ChatText.js)
+│       ├── keyboard/               # Qt Quick Test: Tab/Return/Space + accessible names
+│       ├── panel.js                # chat/settings card placement cases
 │       ├── settings.js             # settings search index: anchors and expected hits
 │       └── size.js                 # the shared 160–320 size range
 ├── docs/

@@ -5,6 +5,7 @@ and the hotkey module are the boundary and both are stubbed.
 """
 
 import json
+import shlex
 import time
 from pathlib import Path
 
@@ -50,9 +51,10 @@ def no_hyprland(monkeypatch):
 @pytest.fixture(autouse=True)
 def fake_ear(monkeypatch, tmp_path):
     """`record` waits for the release, then hands back an empty WAV path."""
-    heard = {"text": "bonjour"}
+    heard = {"text": "bonjour", "sources": []}
 
-    def record(seconds, cancel):
+    def record(seconds, cancel, source=""):
+        heard["sources"].append(source)
         while not cancel():
             time.sleep(0.005)
         path = tmp_path / "ptt.wav"
@@ -89,6 +91,16 @@ def test_the_release_transcribes_and_asks(daemon):
 
     assert daemon.asked == ["bonjour"]
     assert daemon._always_busy is False
+
+
+def test_the_capture_uses_the_microphone_picked_in_settings(daemon, fake_ear):
+    # Push to talk is the same ear as the chat microphone: `listen.source`
+    # names the mic, not the system default.
+    config.update({"listen": {"ptt": True, "source": "alsa_input.usb-mic"}})
+    daemon.ptt.start()
+    daemon.ptt.stop()
+    wait_idle(daemon)
+    assert fake_ear["sources"] == ["alsa_input.usb-mic"]
 
 
 def test_a_noise_transcript_leaves_no_turn(daemon, fake_ear):
@@ -134,16 +146,52 @@ def test_start_refuses_while_an_ear_blocking_panel_is_open(daemon):
     }
 
 
-def test_start_refuses_while_the_wake_ear_is_armed(daemon):
+def test_an_armed_wake_ear_is_paused_for_the_hold(daemon, monkeypatch):
+    # `wake on` leaves the PTT key bound: pressing it pauses the ear for the
+    # hold instead of being refused, and the release resumes it.
     config.update({"listen": {"ptt": True}})
-    daemon.wake._armed = True
-    try:
-        assert daemon.ptt.start() == {
-            "ok": False,
-            "error": "the wake ear owns the microphone",
-        }
-    finally:
-        daemon.wake._armed = False
+    calls = []
+    monkeypatch.setattr(daemon.wake, "armed", lambda: True)
+    monkeypatch.setattr(daemon.wake, "pause", lambda reason: calls.append(("pause", reason)))
+    monkeypatch.setattr(daemon.wake, "resume", lambda reason: calls.append(("resume", reason)))
+    assert daemon.ptt.start() == {"ok": True, "recording": True}
+    assert calls == [("pause", "ptt")]
+    daemon.ptt.stop()
+    wait_idle(daemon)
+    assert calls == [("pause", "ptt"), ("resume", "ptt")]
+    assert daemon.asked == ["bonjour"]
+    assert daemon._always_busy is False
+
+
+def test_a_wake_turn_in_flight_still_refuses_the_key(daemon, monkeypatch):
+    # The ear heard its name and holds the slot: the key must not start a
+    # second capture, and the ear is not paused under its own turn.
+    config.update({"listen": {"ptt": True}})
+    paused = []
+    monkeypatch.setattr(daemon.wake, "armed", lambda: True)
+    monkeypatch.setattr(daemon.wake, "pause", paused.append)
+    assert daemon.begin_wake_turn() is True
+    daemon.set_state("idle")  # the slot alone must be enough to refuse
+    assert daemon.ptt.start() == {
+        "ok": False,
+        "error": "a turn is already in progress",
+    }
+    assert paused == []
+    daemon.end_wake_turn()
+
+
+def test_a_paused_ear_drops_a_wake_that_lands_mid_hold(daemon, monkeypatch):
+    # A wake event already on its way when the key went down finds the PTT
+    # turn: it is dropped, not started on top of the capture.
+    config.update({"listen": {"ptt": True}})
+    daemon.ptt.start()
+    sent = []
+    monkeypatch.setattr(daemon.wake, "_send", sent.append)
+    daemon.wake._on_wake({"model": "alexa", "score": 0.9})
+    assert sent == [{"op": "drop"}]
+    assert daemon._turn_owner == "ptt"
+    daemon.ptt.stop()
+    wait_idle(daemon)
 
 
 def test_start_refuses_while_another_turn_holds_the_slot(daemon):
@@ -306,6 +354,43 @@ def test_the_key_is_bound_for_press_and_release():
     assert "release=true" in text and "non_consuming=true" in text
     assert "'/opt/my plugin/omikomorebi-ctl' ptt start" in text
     assert "'/opt/my plugin/omikomorebi-ctl' ptt stop" in text
+
+
+@pytest.mark.parametrize("lua", ["lua5.4", "lua", "luajit"])
+def test_the_script_is_valid_lua_for_a_non_ascii_path_and_key(lua, tmp_path):
+    # `json.dumps` used to write `é` as `\u00e9`, which Lua 5.4/5.5 rejects,
+    # so a plugin under /home/clément never got its key. Load the chunk in a
+    # real Lua against a stub `hl` and check what reaches `hl.exec_cmd`.
+    import shutil
+    import subprocess
+
+    binary = shutil.which(lua)
+    if binary is None:
+        pytest.skip(f"{lua} is not installed")
+    ctl = '/home/clément/omi "q"\\x/omikomorebi-ctl'
+    probe = tmp_path / "probe.lua"
+    probe.write_text(
+        "local seen = {}\n"
+        "hl = {unbind = function(k) seen[#seen + 1] = 'unbind ' .. k end,\n"
+        "      bind = function(k, f, o) seen[#seen + 1] = 'bind ' .. k; f() end,\n"
+        "      exec_cmd = function(c) seen[#seen + 1] = 'exec ' .. c end}\n"
+        + hotkey.script(ctl, "SUPER, é")
+        + "\nio.write(table.concat(seen, '\\n'))\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [binary, str(probe)], capture_output=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    lines = result.stdout.decode("utf-8").splitlines()
+    assert lines[0] == "unbind SUPER, é"
+    assert "exec " + shlex.quote(ctl) + " ptt start" in lines
+
+
+def test_lua_strings_escape_quotes_backslashes_and_control_bytes():
+    assert hotkey._lua_str('a"b\\c') == '"a\\"b\\\\c"'
+    assert hotkey._lua_str("x\ny\x7f") == '"x\\010y\\127"'
+    assert hotkey._lua_str("clément") == '"clément"'
 
 
 def test_the_ctl_path_is_the_checkouts_own_binary():

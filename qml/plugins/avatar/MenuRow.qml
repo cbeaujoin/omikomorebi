@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.Commons as Commons
 
 // One row of Omi's right-click menu.
 //
@@ -40,7 +41,8 @@ Item {
     text: root.label
     color: root.active ? root.foreground
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-    font.pixelSize: 12
+    font.family: Commons.Style.fontFamily
+    font.pixelSize: Commons.Style.fontPx(12 / 12)
   }
 
   Text {
@@ -52,13 +54,34 @@ Item {
     color: root.active
       ? Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.2)
-    font.pixelSize: 10
+    font.family: Commons.Style.fontFamily
+    font.pixelSize: Commons.Style.fontPx(10 / 12)
   }
 
   HoverHandler {
     id: hover
     enabled: root.active
   }
+
+  Rectangle {
+    anchors.fill: parent
+    radius: 6
+    color: "transparent"
+    border.width: 2
+    border.color: root.accent
+    visible: root.activeFocus
+  }
+
+  // A menu row is a control: Tab reaches it, Return/Enter/Space picks it,
+  // and a screen reader reads its label and its shortcut.
+  activeFocusOnTab: root.active
+  Keys.onReturnPressed: root.picked()
+  Keys.onEnterPressed: root.picked()
+  Keys.onSpacePressed: root.picked()
+  Accessible.role: Accessible.Button
+  Accessible.name: root.label
+  Accessible.description: root.hint
+  Accessible.onPressAction: root.picked()
 
   MouseArea {
     anchors.fill: parent

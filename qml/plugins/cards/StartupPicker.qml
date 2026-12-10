@@ -10,7 +10,8 @@ Column {
   property var dialect: null
   width: parent.width
   spacing: host.dialect.rowGap
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: host.dialect; 
             label: "visible"
@@ -27,6 +28,7 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Visible: the character is on the desktop when the shell starts. Hidden: summon it from the bar widget or with omikomorebi-ctl toggle."
         }}

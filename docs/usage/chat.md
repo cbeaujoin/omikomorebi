@@ -119,9 +119,13 @@ already have in the workspace is left untouched. The plugin owns that one
 file, not your global OpenCode configuration.
 
 The same setting decides how a **headless** agent is launched. The default
-adds no permission flag, so Claude, Codex, Copilot, Cursor and the rest keep
+adds no allow-all flag, so Claude, Codex, Copilot, Cursor and the rest keep
 their own approval policy and an unapproved tool call is denied rather than
-silently allowed; turning ask-before-acting off is what adds the allow-all
+silently allowed. Claude goes one step further: its permission prompts come to
+the same Allow / Always / Deny card as OpenCode's (`--permission-prompt-tool`
+pointed at the plugin's `approve_mcp.py`); a card left unanswered for three
+minutes is a denial, and *always* lasts until **new session**. Turning
+ask-before-acting off is what adds the allow-all
 flags (`--auto-approve`, `--permission-mode auto`, `--yolo`, …). The chat
 text reaches the agent on its stdin — or through a private `0600` file for the
 one agent that cannot read a pipe — so it never shows up in `ps`.
@@ -145,8 +149,10 @@ directory OpenCode and other agents scan:
   later release adds appears without an Omi update.
 - **`mocchi`** — optional: the Omarchy community's desktop triage workflow
   (symptom → short answer plus a ready-to-post report). **Settings → Agent →
-  Skills → install** adds it *files only* — `omarchy plugin add` without
-  `--enable`, so no bar icon and no greeting — and links its skill.
+  Skills → install** opens Omarchy's `omarchy plugin add` in a terminal: it
+  shows the repo URL and Omarchy's "only add repos you trust" warning and waits
+  for your yes. Answer no when it offers to enable the widget to keep it *files
+  only* (no bar icon, no greeting); the terminal then links its skill.
   `omarchy plugin update` keeps it current; **unlink** removes only the link.
 
 Links are symlinks, never copies, and a removed plugin's dangling link heals on

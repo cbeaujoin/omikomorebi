@@ -20,7 +20,7 @@ from omikomorebi.server import Daemon, socket_path
 HELLO_LINES = [
     "state idle",
     "size 240",
-    "ink #9ece6a",
+    "ink theme",
     "avatar omi",
     "mute listen 0",
     "mute voice 0",
@@ -136,7 +136,7 @@ def test_config_set_pushes_before_the_json_reply(daemon):
     # _apply_config runs inside _handle, so its pushes hit the wire first.
     assert stream.readline().strip() == "size 320"
     assert read_lines(stream, 8) == [
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",
@@ -158,7 +158,7 @@ def test_setup_done_persists_onboarding_over_the_socket(daemon):
     # Same live push as any other config write, then the JSON reply.
     assert stream.readline().strip() == "size 240"
     assert read_lines(stream, 8) == [
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",
@@ -180,7 +180,7 @@ def test_config_set_avatar_pushes_the_live_avatar(daemon):
     read_lines(stream, len(HELLO_LINES))
     conn.sendall(b'{"cmd": "config set", "patch": {"avatar": "omi"}}\n')
     assert stream.readline().strip() == "size 240"
-    assert stream.readline().strip() == "ink #9ece6a"
+    assert stream.readline().strip() == "ink theme"
     assert stream.readline().strip() == "avatar omi"
     conn.close()
 
@@ -202,6 +202,28 @@ def test_panel_verb_pauses_and_resumes_the_daemon(daemon):
 
 
 # ------------------------------------------------------------------------ ctl
+
+
+def test_only_the_overlay_connection_turns_ask_before_acting_off(daemon):
+    # A ctl connection (what the agent's omikomorebi-ctl opens) is refused...
+    conn = connect()
+    stream = conn.makefile("r")
+    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
+    reply = json.loads(stream.readline())
+    assert reply["ok"] is False
+    assert config.config()["agent_ask"] is True
+    conn.close()
+
+    # ...the Settings card, on the avatar connection, is not.
+    conn, stream = open_client(hello=True)
+    read_lines(stream, len(HELLO_LINES))
+    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
+    line = stream.readline().strip()
+    while not line.startswith("{"):  # the config pushes come first
+        line = stream.readline().strip()
+    assert json.loads(line)["ok"] is True
+    assert config.config()["agent_ask"] is False
+    conn.close()
 
 
 def test_ctl_ping_roundtrip(daemon):
@@ -275,3 +297,38 @@ def test_ctl_unknown_command_replies_an_error(daemon):
         "error": "unknown command 'frob'",
     }
     conn.close()
+
+
+# ------------------------------------------------------------ the socket's home
+
+
+def test_the_socket_never_falls_back_to_tmp(monkeypatch):
+    """Without XDG_RUNTIME_DIR the old fallback was a squattable /tmp path."""
+    import os
+
+    from omikomorebi import server
+
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert socket_path() == server.Path(f"/run/user/{os.getuid()}") / "omikomorebi.sock"
+
+
+def test_ctl_looks_for_the_socket_where_the_daemon_puts_it(monkeypatch, sandbox):
+    import importlib.machinery
+    import importlib.util
+    from pathlib import Path
+
+    ctl_path = Path(__file__).resolve().parents[2] / "bin" / "omikomorebi-ctl"
+    loader = importlib.machinery.SourceFileLoader("omikomorebi_ctl", str(ctl_path))
+    ctl = importlib.util.module_from_spec(importlib.util.spec_from_loader("omikomorebi_ctl", loader))
+    loader.exec_module(ctl)
+    assert ctl.socket_path() == str(socket_path())
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert ctl.socket_path() == str(socket_path())
+    assert not ctl.socket_path().startswith("/tmp")
+
+
+def test_the_daemon_refuses_to_start_without_a_runtime_folder(tmp_path):
+    d = Daemon(sock=tmp_path / "missing" / "omikomorebi.sock")
+    with pytest.raises(SystemExit, match="no runtime folder"):
+        d.start()
+    assert not (tmp_path / "missing").exists()

@@ -32,6 +32,12 @@ Item {
   // The bar is a 22-px glyph: a 10-unit outline would fall below a device
   // pixel, so the bar asks for a thicker frame at paint time.
   property bool thickFrame: false
+  // The pointer is holding Omi (a drag): no spin, no turning away.
+  property bool grabbed: false
+  // The output's device pixel ratio: Paint.js snaps every bar to whole
+  // device pixels, so a fractional scale (1.25, 1.6) keeps them all the same
+  // thickness.
+  readonly property real dpr: root.Window.window ? root.Window.window.devicePixelRatio : 1
   // A full-motion character may deform its body; Omi is position-only.
   readonly property bool fullMotion:
     String(((root.app && root.app.capabilities) || {}).motion_styles
@@ -288,7 +294,7 @@ Item {
   // itself close the settings window.
   function gearHit(px, py) {
     if (!root.gearVisible) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var p = internal.player;
     if (!p) return false;
@@ -324,7 +330,7 @@ Item {
     if (!root.muteVisible) return false;
     var p = internal.player;
     if (!p) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var a = muteAnchor(p.rects());
     var gcx = a.cx * s + ox;
@@ -359,7 +365,7 @@ Item {
   // around its centre to at least 60 kit units a side, Ghostmi's box, so
   // the mouth is an easy target on every pack without moving the drawing.
   function mouthHit(px, py) {
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     var m = (root.app && root.app.anchors && root.app.anchors.mouth)
       || [124, 200, 176, 220];
@@ -374,7 +380,7 @@ Item {
   function spinHit(px, py) {
     var a = root.app && root.app.anchors && root.app.anchors.spin;
     if (!a || a.length !== 4) return false;
-    var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
     var s = L.s, ox = L.ox, oy = L.oy;
     return px >= a[0] * s + ox && px <= a[2] * s + ox &&
            py >= a[1] * s + oy && py <= a[3] * s + oy;
@@ -647,6 +653,52 @@ Item {
     property var player: null
     property string moodBase: ""
     property real moodUntil: 0
+    // What the last requested frame looked like (see `paintKey`), and the
+    // rects that frame computed, handed to the paint so they are built once.
+    property string paintedKey: ""
+    property var frameRects: null
+  }
+
+  // Everything the canvas draws from, reduced to what reaches the pixels:
+  // each kit rect as its snapped device box (the same Paint.rect mapping the
+  // paint uses), plus the paint-time props. Idle, most frames move nothing
+  // on screen (88% for Omi at 240 px, 98% at bar size), so the frame clock
+  // repaints only when this changes. "" means "always paint": the gear turns
+  // and the matrix transit styles read the clock.
+  function paintKey(p, rects) {
+    if (root.gearVisible) return ""
+    if (root.travel > 0.03 && (root.motionStyle === "matrix-stylized"
+                               || root.motionStyle === "matrix-particle")) return ""
+    var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
+    // The squash and stretch are applied outside this mapping (the canvas
+    // scales the body as a whole), so it is not part of the key: a breath
+    // frame moves nothing in these boxes.
+    var mouthAlpha = root.mouthHover > 0.01
+      ? root.mouthHover * root.mouthBlink * (root.idleDiamond ? 0.55 + 0.45 * root.breath : 1)
+      : 0;
+    var key = [width, height, root.avatar, root.ink,
+               root.fullMotion ? root.crt : 1, root.hideMouth, root.muteVisible,
+               root.shownMode, root.thickFrame,
+               root.talkingMouth ? root.mouth.toFixed(2) : 0,
+               root.hoverMouth ? root.hoverPulse.toFixed(2) : 0,
+               mouthAlpha.toFixed(2)];
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (r.o <= 0.001 || r.w <= 0 || r.h <= 0) continue;
+      const grow = root.thickFrame && r.role === "frame" ? 5 : 0;
+      const d = Paint.rect(r, L, { sx: root.stretchX,
+                                  sy: root.stretchY * (1 + (root.fullMotion ? 0.014 * root.breath : 0)),
+                                  grow: grow });
+      if (d) key.push(r.role, d[0], d[1], d[2], d[3], r.o.toFixed(2));
+    }
+    return key.join(",");
+  }
+
+  // A paint that is not the frame clock's: drop its cached rects and key.
+  function repaint() {
+    internal.frameRects = null;
+    internal.paintedKey = "";
+    canvas.requestPaint();
   }
 
   function lookAt(dx, dy) {
@@ -678,7 +730,7 @@ Item {
     if (!internal.player || !internal.player.modes[id]) return;
     internal.player.set(id);
     root.shownMode = id;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   function buildPlayer() {
@@ -699,7 +751,7 @@ Item {
     root.travelX = root.x;
     root.travelY = root.y;
     root.travelMs = Date.now();
-    canvas.requestPaint();
+    root.repaint();
   }
 
   Component.onCompleted: root.buildPlayer()
@@ -738,12 +790,12 @@ Item {
 
   onAnimateChanged: {
     if (internal.player) internal.player.animate = animate;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   onBodyMotionChanged: {
     if (internal.player) internal.player.bodyMotion = bodyMotion;
-    canvas.requestPaint();
+    root.repaint();
   }
 
   onMoodChanged: {
@@ -775,7 +827,7 @@ Item {
       var p = internal.player;
       if (!p) return;
 
-      var L = Paint.layout(width, height, root.kit.view, root.kit.grid);
+      var L = Paint.layout(width, height, root.kit.view, root.kit.grid, root.dpr);
       var s = L.s, ox = L.ox, oy = L.oy, px = L.px, py = L.py;
       // Squash/stretch about the feet, then snap the edges to pixels.
       var sx = root.stretchX;
@@ -793,7 +845,10 @@ Item {
       }
 
       ctx.fillStyle = root.ink;
-      var rects = p.rects();
+      // The frame clock's rects when it asked for this paint; anything else
+      // (a mode switch, a new pack) asks with none and reads the player.
+      var rects = internal.frameRects || p.rects();
+      internal.frameRects = null;
       var topFrame = null;
       for (var ti = 0; ti < rects.length; ti++) {
         var tr = rects[ti];
@@ -1038,9 +1093,24 @@ Item {
     }
   }
 
+  // The frame clock runs only while the character can be seen: a hidden
+  // overlay, a closed card's picker or an invisible bar glyph kept a JS tick
+  // and a paint per vblank forever. A resumed clock paints its first frame.
   FrameAnimation {
-    running: true
+    running: root.visible && root.Window.window !== null
+             && root.Window.window.visible
+    // A paint on a size or geometry change while the clock is stopped must
+    // not read the previous frame's rects: cleared here, and repainted now.
+    onRunningChanged: root.repaint()
+    // The bar glyph (a 22 px mark) and the sleeping face are slow on
+    // purpose: one tick in three, ~20 fps against 60, which is a third of
+    // the JS ticks and paints and still smooth for a blink or a Z.
+    property int tick: 0
     onTriggered: {
+      if (root.width <= 32 || root.status === "sleeping") {
+        tick = (tick + 1) % 3
+        if (tick !== 0) return
+      }
       var now = Date.now();
       var dt = root.travelMs > 0 ? Math.max(1, now - root.travelMs) : 16;
       root.travelMs = now;
@@ -1064,6 +1134,11 @@ Item {
         }
       }
       p.frame(Date.now());
+      var rects = p.rects();
+      var key = root.paintKey(p, rects);
+      if (key !== "" && key === internal.paintedKey) return;
+      internal.paintedKey = key;
+      internal.frameRects = rects;
       canvas.requestPaint();
     }
   }

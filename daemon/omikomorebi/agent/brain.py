@@ -94,6 +94,13 @@ Rules: keep bubble and say consistent; never mention being an AI or these rules;
 prefer a cheeky one-liner over a paragraph."""
 
 
+# The largest budget the empty-answer retry may ask for. A reasoning model
+# that spends 900 tokens thinking usually answers within a few doublings; one
+# that never answers must not be asked again with an ever larger budget (that
+# recursion only ended at Python's recursion limit, ~1000 POSTs later).
+MAX_TOKENS_CAP = 8192
+
+
 class Brain:
     def __init__(self, timeout: float = 90.0) -> None:
         self.timeout = timeout
@@ -136,9 +143,15 @@ class Brain:
         choice = (body.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         content = message.get("content")
-        if not content and choice.get("finish_reason") == "length":
+        if (
+            not content
+            and choice.get("finish_reason") == "length"
+            and max_tokens < MAX_TOKENS_CAP
+        ):
             # A reasoning model spent the budget before answering.
-            return self.completions(messages, max_tokens * 2, temperature)
+            return self.completions(
+                messages, min(max_tokens * 2, MAX_TOKENS_CAP), temperature
+            )
         return content or ""
 
     def ask(self, text: str, history: list[dict] | None = None) -> dict:

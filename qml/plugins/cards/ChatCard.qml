@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.Commons as Commons
+import "ChatText.js" as ChatText
 
 // Omi's chat panel: a second window onto Omarchy's running agent session.
 //
@@ -18,7 +19,7 @@ Item {
   property bool active: false
   // The daemon's state and listening mute: they drive the dictation button
   // and the activity line (listening / transcribing / agent working).
-  property string state: ""
+  property string daemonState: ""
   property bool muted: false
   // Always listen owns the microphone already, so the dictation button has
   // nothing to add there; it stays for "off" and for the wake word (talking
@@ -27,6 +28,14 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Errors, recording and destructive actions: the theme's urgent colour,
+  // not a fixed Tokyo Night red. The shell's font family and its [font]
+  // base-size scale (1 at the default 12 px) reach the shared controls
+  // through fontFamily/fontPx(); a design size n is drawn at fontPx(n).
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
+  function fontPx(n) { return Math.max(1, Math.round(n * root.fontScale)) }
 
   signal send(string text)
   signal closeRequested()
@@ -132,6 +141,8 @@ Item {
   // later, so without this a quick double-click sends the question twice.
   property bool sending: false
   property int sendMark: 0
+  // The last text a send took, so a refused turn can put it back.
+  property string lastDraft: ""
   Timer {
     id: sendGuard
     interval: 30000
@@ -145,32 +156,66 @@ Item {
     if (root.sending) return
     root.sending = true
     root.sendMark = root.messages.length
+    // Your own question always brings the end back.
+    root.followEnd = true
     sendGuard.restart()
     root.send(text)
   }
-  readonly property bool recording: root.active && root.state === "listening"
+  readonly property bool recording: root.active && root.daemonState === "listening"
   // Listening itself is not a blocked state: the microphone button doubles as
   // "stop", so it stays live while its own capture runs.
   readonly property bool voiceBlocked:
-    root.busy || root.state === "transcribing" ||
-    root.state === "thinking" || root.state === "speaking"
+    root.busy || root.daemonState === "transcribing" ||
+    root.daemonState === "thinking" || root.daemonState === "speaking"
   readonly property string activity: {
     if (root.notice !== "") return ""
-    if (root.state === "listening") return "listening…"
-    if (root.state === "transcribing") return "transcribing…"
-    if (root.state === "thinking" || root.busy) return "the agent is working…"
+    if (root.daemonState === "listening") return "listening…"
+    if (root.daemonState === "transcribing") return "transcribing…"
+    if (root.daemonState === "thinking" || root.busy) return "the agent is working…"
     return ""
   }
 
   function submit() {
     const text = input.text.trim()
     if (text === "" || root.sending) return
+    root.lastDraft = text
     input.text = ""
     root.sendOnce(text)
   }
 
   function scrollToEnd() {
     if (root.messages.length > 0) list.positionViewAtEnd()
+  }
+
+  // Follow the newest message only while the reader is at the end. The model
+  // is a fresh array on every poll (a reset), and the delegates size
+  // themselves after they are laid out (Markdown wraps once the width is
+  // known), so one positionViewAtEnd() landed short of the end: the chat
+  // opened with the last reply cut. Scrolling up to read back was undone by
+  // the next poll. Now the view re-pins while it follows, and a reader who
+  // scrolled up keeps the message they were on.
+  property bool followEnd: true
+  property int readIndex: -1
+
+  function noteReadPosition() {
+    root.followEnd = list.atYEnd
+      || list.contentY + list.height >= list.originY + list.contentHeight - 24
+    if (root.followEnd) {
+      root.readIndex = -1
+      return
+    }
+    // The message at the top of the view (the spacing between rows is not
+    // a row, so look a few pixels lower too).
+    let index = list.indexAt(12, list.contentY + 1)
+    if (index < 0) index = list.indexAt(12, list.contentY + 8)
+    root.readIndex = index
+  }
+
+  function keepPlace() {
+    if (root.followEnd) root.scrollToEnd()
+    else if (root.readIndex >= 0)
+      list.positionViewAtIndex(Math.min(root.readIndex, list.count - 1),
+                               ListView.Beginning)
   }
 
   onChatChanged: {
@@ -183,10 +228,46 @@ Item {
         && String(last.text || "").trim() !== ""
       if (replied || !root.busy) root.sending = false
     }
-    Qt.callLater(root.scrollToEnd)
+    Qt.callLater(root.keepPlace)
   }
-  onActiveChanged: if (active) Qt.callLater(function () { input.forceActiveFocus() })
-  onMessagesChanged: Qt.callLater(root.scrollToEnd)
+  onNoticeChanged: {
+    // A refused send (the agent is already working, no agent at all)
+    // answers with a notice and no chat change: without this the guard
+    // stays on for 30 s, Enter and Send do nothing, and the draft is lost.
+    if (root.notice === "" || !root.sending) return
+    root.sending = false
+    if (input.text === "") input.text = root.lastDraft
+  }
+  // Esc stops a live turn and leaves the chat open; with nothing running it
+  // keeps its old meaning and the card's host closes the panel (the event
+  // is not accepted then).
+  Keys.onEscapePressed: function (event) {
+    if (root.cancelIfLive()) {
+      event.accepted = true
+      return
+    }
+    // Nothing is running: a key handler accepts its event by default, so
+    // this has to be handed back for the card's host to close the panel.
+    event.accepted = false
+  }
+  // Stop the turn from the stop button, Escape or Omi's mouth. The daemon's
+  // `busy` can lag the interrupt, so the send guard is dropped here: the
+  // next message is not blocked by the card's own 30 s timer. Returns
+  // whether a turn was live.
+  function cancelIfLive() {
+    if (!(root.sending || root.busy)) return false
+    root.sending = false
+    root.cancelRequested()
+    return true
+  }
+  onActiveChanged: {
+    if (!active) return
+    // Opening the chat shows the newest message, wherever it was left.
+    root.followEnd = true
+    Qt.callLater(root.scrollToEnd)
+    Qt.callLater(function () { input.forceActiveFocus() })
+  }
+  onMessagesChanged: Qt.callLater(root.keepPlace)
 
   // The shared glyph control, themed for this panel once. `IconAction.qml`
   // carries the drawing; every usage here just names a glyph.
@@ -213,6 +294,15 @@ Item {
     border.width: 1
     border.color: Qt.rgba(button.ink.r, button.ink.g, button.ink.b,
                           button.on ? 0.22 : 0.08)
+    // A small action is a control too: Tab reaches it, Return/Enter/Space
+    // presses it, and a screen reader reads its label.
+    activeFocusOnTab: button.on
+    Keys.onReturnPressed: button.clicked()
+    Keys.onEnterPressed: button.clicked()
+    Keys.onSpacePressed: button.clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: button.label
+    Accessible.onPressAction: button.clicked()
 
     Text {
       id: textItem
@@ -220,13 +310,22 @@ Item {
       text: button.label
       color: button.on ? button.ink
                        : Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.28)
-      font.pixelSize: 9
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(9)
     }
     MouseArea {
       anchors.fill: parent
       enabled: button.on
       cursorShape: Qt.PointingHandCursor
       onClicked: button.clicked()
+    }
+    Rectangle {
+      anchors.fill: parent
+      radius: button.radius
+      color: "transparent"
+      border.width: 2
+      border.color: root.accent
+      visible: button.activeFocus
     }
   }
 
@@ -264,8 +363,12 @@ Item {
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         text: root.sessionTitle + (root.agentName !== "" ? "  ·  " + root.agentName : "")
+        // The title comes from the agent (OpenCode names its sessions):
+        // AutoText would render an <img> in it, and fetch it.
+        textFormat: Text.PlainText
         color: root.foreground
-        font.pixelSize: 13
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(13)
         font.bold: true
         elide: Text.ElideRight
       }
@@ -324,13 +427,15 @@ Item {
       height: visible ? implicitHeight : 0
       visible: root.notice !== "" || root.activity !== ""
       text: root.notice !== "" ? root.notice : root.activity
-      color: root.notice !== "" ? "#f7768e" : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-      font.pixelSize: 10
+      textFormat: Text.PlainText
+      color: root.notice !== "" ? root.urgent : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(10)
       wrapMode: Text.WordWrap
     }
 
-    // Pending permission requests: OpenCode is waiting for Allow or Deny
-    // before it can continue. They sit above the transcript, so the answer
+    // Pending permission requests: OpenCode (or a headless Claude turn) is
+    // waiting for Allow or Deny before it can continue. They sit above the transcript, so the answer
     // is always in reach.
     Column {
       id: permissionCards
@@ -352,9 +457,9 @@ Item {
           width: permissionCards.width
           height: permissionColumn.implicitHeight + 12
           radius: 6
-          color: Qt.rgba(0.94, 0.78, 0.45, 0.10)
+          color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
           border.width: 1
-          border.color: Qt.rgba(0.94, 0.78, 0.45, 0.55)
+          border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
 
           Column {
             id: permissionColumn
@@ -367,8 +472,12 @@ Item {
             Text {
               width: parent.width
               text: "The agent wants to: " + String(permissionCard.modelData.title || "")
-              color: "#f0c674"
-              font.pixelSize: 10
+              // The agent writes these: AutoText would fetch an <img> in a
+              // command line before the user has said allow or deny.
+              textFormat: Text.PlainText
+              color: root.accent
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(10)
               font.bold: true
               wrapMode: Text.WordWrap
             }
@@ -376,9 +485,11 @@ Item {
               width: parent.width
               visible: text !== ""
               text: String(permissionCard.modelData.detail || "")
+              textFormat: Text.PlainText
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
+              // A command line stays monospace, whatever the shell font.
               font.family: "monospace"
-              font.pixelSize: 9
+              font.pixelSize: root.fontPx(9)
               wrapMode: Text.WrapAnywhere
               maximumLineCount: 3
               elide: Text.ElideRight
@@ -412,7 +523,8 @@ Item {
               width: parent.width
               text: "always saves this rule for this workspace"
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-              font.pixelSize: 9
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(9)
               wrapMode: Text.WordWrap
             }
           }
@@ -434,12 +546,18 @@ Item {
       spacing: 6
       boundsBehavior: Flickable.StopAtBounds
       model: root.messages
+      // A drag, a flick or the wheel decides whether we follow the end; the
+      // content settling (or the window resizing) re-pins while we do.
+      onMovementEnded: root.noteReadPosition()
+      onContentHeightChanged: if (root.followEnd && !list.moving) Qt.callLater(root.scrollToEnd)
+      onHeightChanged: if (root.followEnd && !list.moving) Qt.callLater(root.scrollToEnd)
       // The transcript is the one part of the panel that can be long: a thin
       // bar says how much is below without a border around it.
       ScrollBar.vertical: ScrollBar {
         id: chatScroll
         policy: ScrollBar.AsNeeded
         width: 6
+        onPressedChanged: if (!pressed) root.noteReadPosition()
         anchors.right: parent.right
         contentItem: Rectangle {
           implicitWidth: 4
@@ -481,11 +599,23 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 8
-            text: row.modelData ? String(row.modelData.text) : ""
-            textFormat: row.mine ? Text.PlainText : Text.MarkdownText
+            // The user's own words and an agent's error (the daemon marks it
+            // `plain`) are shown as written. The agent's Markdown is turned
+            // into themed rich text by ChatText.js (code, tables, links in the
+            // accent; nothing it writes is ever fetched or run as markup).
+            readonly property bool plain: row.mine || !!(row.modelData && row.modelData.plain)
+            text: !row.modelData ? ""
+              : (label.plain ? String(row.modelData.text)
+                             : ChatText.toRichText(row.modelData.text, {
+                                 foreground: root.foreground.toString(),
+                                 background: root.background.toString(),
+                                 accent: root.accent.toString()
+                               }))
+            textFormat: label.plain ? Text.PlainText : Text.RichText
             wrapMode: Text.WordWrap
             color: row.mine ? root.accent : root.foreground
-            font.pixelSize: 11
+            font.family: root.fontFamily
+            font.pixelSize: root.fontPx(11)
             lineHeight: 1.15
           }
         }
@@ -544,7 +674,8 @@ Item {
             visible: copyHit.copied
             text: "✓"
             color: root.accent
-            font.pixelSize: 11
+            font.family: root.fontFamily
+            font.pixelSize: root.fontPx(11)
             font.bold: true
           }
 
@@ -571,7 +702,8 @@ Item {
                 + (root.terminalAgent !== "" ? " (" + root.terminalAgent + ")" : "")
               : "No messages yet — say hello.")
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-          font.pixelSize: 11
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(11)
           wrapMode: Text.WordWrap
           horizontalAlignment: Text.AlignHCenter
         }
@@ -596,7 +728,8 @@ Item {
                 anchors.centerIn: parent
                 text: chipRow.modelData.label
                 color: root.accent
-                font.pixelSize: 10
+                font.family: root.fontFamily
+                font.pixelSize: root.fontPx(10)
               }
               MouseArea {
                 id: chipArea
@@ -663,7 +796,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         height: 30
         color: root.foreground
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
         selectByMouse: true
         padding: 8
         placeholderText: "Message " + root.sessionTitle
@@ -692,12 +826,23 @@ Item {
         visible: !root.alwaysListening
         enabled: !root.muted && (root.recording || !root.voiceBlocked)
         opacity: enabled ? 1 : 0.4
+        function click() {
+          root.recording ? root.voiceStopRequested() : root.voiceRequested()
+        }
+        activeFocusOnTab: enabled
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+        Keys.onSpacePressed: click()
+        Accessible.role: Accessible.Button
+        Accessible.name: root.recording ? "Stop listening"
+          : (root.muted ? "Listening is muted" : "Dictate a message")
+        Accessible.onPressAction: click()
         color: root.recording
-               ? Qt.rgba(0.97, 0.46, 0.56, 0.18)
+               ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.18)
                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
         border.width: 1
         border.color: root.recording
-                      ? "#f7768e"
+                      ? root.urgent
                       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.25)
         Behavior on color { ColorAnimation { duration: 120 } }
         Behavior on border.color { ColorAnimation { duration: 120 } }
@@ -707,7 +852,7 @@ Item {
           text: "󰍬"
           font.family: Commons.Style.font.family
           font.pixelSize: Commons.Style.bar.iconFont
-          color: root.recording ? "#f7768e" : root.foreground
+          color: root.recording ? root.urgent : root.foreground
         }
 
         // A breathing ring: the state is visible even when the activity line
@@ -717,7 +862,7 @@ Item {
           radius: micBtn.radius
           color: "transparent"
           border.width: 2
-          border.color: "#f7768e"
+          border.color: root.urgent
           visible: root.recording
           SequentialAnimation on opacity {
             running: root.recording
@@ -735,8 +880,15 @@ Item {
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.recording ? root.voiceStopRequested()
-                                    : root.voiceRequested()
+          onClicked: micBtn.click()
+        }
+        Rectangle {
+          anchors.fill: parent
+          radius: micBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: micBtn.activeFocus
         }
       }
 
@@ -751,19 +903,35 @@ Item {
         height: 30
         radius: 6
         visible: root.busy
-        color: Qt.rgba(0.97, 0.46, 0.56, 0.14)
+        activeFocusOnTab: root.busy
+        Keys.onReturnPressed: root.cancelIfLive()
+        Keys.onEnterPressed: root.cancelIfLive()
+        Keys.onSpacePressed: root.cancelIfLive()
+        Accessible.role: Accessible.Button
+        Accessible.name: "Stop the turn"
+        Accessible.onPressAction: root.cancelIfLive()
+        color: Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.14)
         border.width: 1
-        border.color: "#f7768e"
+        border.color: root.urgent
         Text {
           anchors.centerIn: parent
           text: "stop"
-          color: "#f7768e"
-          font.pixelSize: 10
+          color: root.urgent
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
         }
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.cancelRequested()
+          onClicked: root.cancelIfLive()
+        }
+        Rectangle {
+          anchors.fill: parent
+          radius: stopBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: stopBtn.activeFocus
         }
       }
 
@@ -774,6 +942,13 @@ Item {
         width: 56
         height: 30
         radius: 6
+        activeFocusOnTab: true
+        Keys.onReturnPressed: root.submit()
+        Keys.onEnterPressed: root.submit()
+        Keys.onSpacePressed: root.submit()
+        Accessible.role: Accessible.Button
+        Accessible.name: "Send"
+        Accessible.onPressAction: root.submit()
         color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
         border.width: 1
         border.color: root.accent
@@ -781,12 +956,21 @@ Item {
           anchors.centerIn: parent
           text: "send"
           color: root.accent
-          font.pixelSize: 11
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(11)
         }
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
           onClicked: root.submit()
+        }
+        Rectangle {
+          anchors.fill: parent
+          radius: sendBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: sendBtn.activeFocus
         }
       }
     }

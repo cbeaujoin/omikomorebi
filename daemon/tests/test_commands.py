@@ -99,7 +99,7 @@ def test_config_set_persists_and_pushes_the_live_changes(d):
     # _apply_config pushes every live knob, size first.
     assert d.pushes[:9] == [
         "size 300",
-        "ink #9ece6a",
+        "ink theme",
         "avatar omi",
         "mute listen 0",
         "mute voice 0",
@@ -157,6 +157,47 @@ def test_config_set_refuses_the_companion_owned_keys(d):
     }
 
 
+def test_config_set_rejects_a_value_of_the_wrong_type(d):
+    """ctl stores a raw string when its argument is not JSON; that string must
+    not replace a section the readers call `.get` on."""
+    assert call(d, {"cmd": "config set", "patch": {"listen": "x"}}) == {
+        "ok": False,
+        "error": "setting 'listen' must be an object",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"muted": {"voice": "yes"}}}) == {
+        "ok": False,
+        "error": "setting 'muted.voice' must be true or false",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"size": "big"}}) == {
+        "ok": False,
+        "error": "setting 'size' must be a number",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"eyes_follow": 1}}) == {
+        "ok": False,
+        "error": "setting 'eyes_follow' must be true or false",
+    }
+    assert call(d, {"cmd": "config set", "patch": {"ink": 3}}) == {
+        "ok": False,
+        "error": "setting 'ink' must be a string",
+    }
+    assert isinstance(config.config()["listen"], dict)
+    # A whole number where a float is the default is fine (JSON from QML
+    # sends 1.0 as 1), and so is a partial section.
+    reply = call(d, {"cmd": "config set", "patch": {"kokoro": {"speed": 1}, "listen": {"seconds": 8}}})
+    assert reply["ok"] is True
+    assert reply["config"]["listen"]["seconds"] == 8
+
+
+def test_a_verb_that_raises_still_answers(d, monkeypatch):
+    """One reply per line, even on a bug: the overlay's connection must survive."""
+
+    def boom(daemon, message):
+        raise AttributeError("'str' object has no attribute 'get'")
+
+    monkeypatch.setitem(commands._VERBS, "ping", boom)
+    assert call(d, {"cmd": "ping"}) == {"ok": False, "error": "ping failed: AttributeError"}
+
+
 def test_setup_done_is_a_companion_verb_not_a_config_patch(d):
     reply = call(d, {"cmd": "setup done"})
     assert reply["ok"] is True
@@ -204,7 +245,18 @@ def test_mute_during_sleep_reports_the_effective_and_survives_the_wake(d):
     assert config.config()["muted"] == {"listen": False, "voice": True}
 
 
-def test_place_adopts_the_spot_and_echoes_it(d):
+@pytest.fixture
+def one_monitor(monkeypatch):
+    """A 1920x1080 desktop, so `place` never asks the real Hyprland."""
+    monkeypatch.setattr(
+        commands.hyprland,
+        "_json",
+        lambda *args: [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]
+        if args[0] == "monitors" else None,
+    )
+
+
+def test_place_adopts_the_spot_and_echoes_it(d, one_monitor):
     reply = call(d, {"cmd": "place", "x": 111, "y": 222})
     assert reply == {"ok": True, "x": 111, "y": 222}
     assert d.roaming.spot == (111, 222)
@@ -216,6 +268,34 @@ def test_place_rejects_non_integers(d):
         "ok": False,
         "error": "place needs integer x and y",
     }
+
+
+def test_place_keeps_the_whole_box_on_a_monitor(d, one_monitor):
+    """`place 99999 99999` used to park Omi off every screen."""
+    assert call(d, {"cmd": "place", "x": 99999, "y": 99999}) == {"ok": True, "x": 1680, "y": 840}
+    assert d.roaming.spot == (1680, 840)
+    assert "move 1680 840" in d.pushes
+    assert call(d, {"cmd": "place", "x": -50, "y": 10}) == {"ok": True, "x": 0, "y": 10}
+
+
+def test_place_uses_the_logical_size_and_the_nearest_monitor(d, monkeypatch):
+    # A 2880x1800 panel at 1.6 is 1800x1125 logical; a portrait 1080p to its
+    # right (transform 1) is 1080 wide and 1920 tall.
+    monkeypatch.setattr(
+        commands.hyprland,
+        "_json",
+        lambda *args: [
+            {"x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 1.6},
+            {"x": 1800, "y": 0, "width": 1920, "height": 1080, "scale": 1.0, "transform": 1},
+        ],
+    )
+    assert call(d, {"cmd": "place", "x": 1500, "y": 1100}) == {"ok": True, "x": 1500, "y": 885}
+    assert call(d, {"cmd": "place", "x": 5000, "y": 5000}) == {"ok": True, "x": 2640, "y": 1680}
+
+
+def test_place_is_unclamped_without_a_compositor(d, monkeypatch):
+    monkeypatch.setattr(commands.hyprland, "_json", lambda *args: None)
+    assert call(d, {"cmd": "place", "x": 5000, "y": 5000}) == {"ok": True, "x": 5000, "y": 5000}
 
 
 def test_size_clamps_to_the_160_320_window(d):
@@ -259,6 +339,43 @@ def test_cancel_sets_the_flag_and_sets_idle(d):
     assert d.state == "idle"
 
 
+def test_cancel_during_ask_stops_the_agent(d, monkeypatch):
+    # `ask` abandons its wait on cancel; the agent run behind it must stop
+    # too, or the next ask is refused while the status already says idle.
+    waiting = threading.Event()
+    stops = []
+
+    def ask(text, timeout=None, cancel=None):
+        waiting.set()
+        while not cancel():
+            time.sleep(0.01)
+        return {"ok": False, "error": "cancelled", "sent": True}
+
+    monkeypatch.setattr(commands.agentchat, "ask", ask)
+    monkeypatch.setattr(
+        commands.agentchat, "interrupt",
+        lambda: stops.append(True) or {"ok": True, "chat": True, "cancelled": True},
+    )
+    replies = []
+    worker = threading.Thread(target=lambda: replies.append(call(d, {"cmd": "ask", "text": "hi"})))
+    worker.start()
+    assert waiting.wait(2.0)
+
+    assert call(d, {"cmd": "cancel"}) == {"ok": True}
+    worker.join(2.0)
+
+    assert replies == [{"ok": False, "error": "cancelled"}]
+    assert stops == [True]
+    assert d.state == "idle"
+
+
+def test_a_finished_ask_does_not_interrupt_the_agent(d, monkeypatch):
+    stops = []
+    monkeypatch.setattr(commands.agentchat, "interrupt", lambda: stops.append(True))
+    call(d, {"cmd": "ask", "text": "hi"})
+    assert stops == []
+
+
 def test_status_reports_the_fresh_daemon(d):
     assert call(d, {"cmd": "status"}) == {
         "ok": True,
@@ -275,6 +392,7 @@ def test_status_reports_the_fresh_daemon(d):
         "motion_style": "calm",
         "position_mode": "smart_follow",
         "turns": 0,
+        "code": config.RUNNING_CODE,
     }
 
 
@@ -516,24 +634,27 @@ def test_listen_refuses_while_the_ear_is_held(d):
 def test_listen_without_a_length_uses_the_configured_one(d, monkeypatch):
     # The card's hearing check sends no `seconds`: the 2/4/8 s chosen in the
     # settings is the capture length, not a hardcoded four.
-    config.update({"listen": {"seconds": 8}})
+    config.update({"listen": {"seconds": 8, "source": "usb-mic"}})
     seen = {}
 
     from omikomorebi.voice import ear
 
-    def hear(seconds, language="", cancel=None):
+    def hear(seconds, language="", cancel=None, source=""):
         seen["seconds"] = seconds
+        seen["source"] = source
         return ""
 
     monkeypatch.setattr(ear, "hear", hear)
     assert call(d, {"cmd": "listen"}) == {"ok": False, "error": "heard nothing"}
     assert seen["seconds"] == 8
+    # The mic picked in Settings, not the system default.
+    assert seen["source"] == "usb-mic"
 
 
 def test_listen_can_be_stopped_mid_capture(d, monkeypatch):
     # The chat's mic button sends `cancel` while a capture runs: the recoder
     # stops early and the half-heard sentence never reaches the agent.
-    def stopped(seconds, language="", cancel=None):
+    def stopped(seconds, language="", cancel=None, source=""):
         d.cancel_event.set()
         assert cancel is not None and cancel() is True
         return ""
@@ -700,6 +821,19 @@ def test_tts_test_falls_back_from_matching_to_the_hearing_language(d, monkeypatc
 # ----------------------------------------------------------------------- chat
 
 
+def test_approve_relays_a_headless_permission_prompt(d, monkeypatch):
+    seen = []
+
+    def request(tool, tool_input):
+        seen.append((tool, tool_input))
+        return {"behavior": "deny", "message": "the user denied this"}
+
+    monkeypatch.setattr(commands.agentchat, "request_permission", request)
+    reply = call(d, {"cmd": "approve", "tool": "Bash", "input": {"command": "ls"}})
+    assert reply == {"ok": True, "decision": {"behavior": "deny", "message": "the user denied this"}}
+    assert seen == [("Bash", {"command": "ls"})]
+
+
 def test_chat_cancel_asks_the_agent_to_stop(d, monkeypatch):
     calls = []
 
@@ -816,8 +950,63 @@ def test_config_set_toggles_the_ask_policy(d, tmp_path):
     assert target.exists()
     assert '"action": "shell"' in target.read_text()
 
-    call(d, {"cmd": "config set", "patch": {"agent_ask": False}})
+    # Turning the guard off is the Settings card's intent (overlay=True).
+    commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+    )
     assert not target.exists()
+
+
+@pytest.mark.parametrize("value", [False, 0, "false", None])
+def test_ctl_cannot_turn_the_ask_guard_off(d, tmp_path, value):
+    # The agent drives `omikomorebi-ctl config set`; one injected line must
+    # not be able to drop its own approvals.
+    config.update({"agent_dir": str(tmp_path)})
+    call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+
+    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": value, "size": 300}})
+
+    assert reply["ok"] is False
+    assert "agent_ask" in reply["error"]
+    assert config.config()["agent_ask"] is True
+    assert config.config()["size"] != 300  # the whole patch is refused
+    assert (tmp_path / "opencode.json").exists()
+
+
+def test_a_ctl_line_cannot_claim_to_be_the_overlay(d):
+    reply = call(d, {"cmd": "config set", "_overlay": True, "patch": {"agent_ask": False}})
+    assert reply["ok"] is False
+    assert config.config()["agent_ask"] is True
+
+
+def test_ctl_can_still_turn_the_guard_back_on(d):
+    commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+    )
+    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+    assert reply["ok"] is True
+    assert config.config()["agent_ask"] is True
+
+
+def test_ctl_cannot_pick_an_agent_that_cannot_ask(d):
+    # `pi` has no approval step: picking it reaches the same end state as
+    # `agent_ask: false`, so a ctl line must not be able to.
+    reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
+    assert reply["ok"] is False
+    assert "pi" in reply["error"]
+    assert config.config()["agent"] != "pi"
+
+    # Any agent that keeps its own policy is still the model's to pick.
+    assert call(d, {"cmd": "config set", "patch": {"agent": "claude"}})["ok"] is True
+    assert config.config()["agent"] == "claude"
+
+
+def test_the_settings_card_can_pick_an_agent_that_cannot_ask(d):
+    reply = commands.handle(
+        d, json.dumps({"cmd": "config set", "patch": {"agent": "pi"}}), overlay=True
+    )
+    assert reply["ok"] is True
+    assert config.config()["agent"] == "pi"
 
 
 def test_skills_status_is_a_marked_reply(d):
@@ -901,6 +1090,56 @@ def test_wake_verbs_toggle_and_report(d, sandbox):
     assert config.config()["wakeword"]["enabled"] is False
 
     assert call(d, {"cmd": "wake", "action": "nonsense"})["ok"] is False
+
+
+def _install_builtin_wake_models(sandbox, ids=("alexa", "hey_jarvis")):
+    """An ear with only openWakeWord's built-ins: what a fresh setup has."""
+    from omikomorebi.voice import paths
+
+    install = sandbox / "data" / "omikomorebi" / "voice"
+    (install / "venv" / "bin").mkdir(parents=True)
+    (install / "venv" / "bin" / "python").write_text("")
+    (install / "wake_worker.py").write_text("")
+    paths.manifest_path().parent.mkdir(parents=True, exist_ok=True)
+    paths.manifest_path().write_text(json.dumps({
+        "version": 1,
+        "wake_models": [{"id": name, "downloaded": True} for name in ids],
+    }))
+
+
+def test_wake_on_with_the_unshipped_default_arms_an_installed_model(d, sandbox):
+    # The default model (ghostmi) is not shipped: turning the ear on must pick
+    # one that exists instead of retrying a missing model forever.
+    _install_builtin_wake_models(sandbox)
+    assert config.config()["wakeword"]["model"] == "ghostmi"
+    reply = call(d, {"cmd": "wake", "action": "on"})
+    assert reply["ok"] is True
+    assert config.config()["wakeword"]["model"] == "alexa"
+    assert reply["wake"]["model_available"] is True
+
+
+def test_the_settings_toggle_picks_an_installed_model_too(d, sandbox):
+    _install_builtin_wake_models(sandbox)
+    call(d, {"cmd": "config set", "patch": {"wakeword": {"enabled": True}}})
+    assert config.config()["wakeword"]["model"] == "alexa"
+
+
+def test_an_installed_or_explicit_wake_model_is_kept(d, sandbox):
+    _install_builtin_wake_models(sandbox)
+    config.update({"wakeword": {"model": "hey_jarvis"}})
+    call(d, {"cmd": "wake", "action": "on"})
+    assert config.config()["wakeword"]["model"] == "hey_jarvis"
+    call(d, {"cmd": "wake", "action": "off"})
+    # A patch that names a model is the user's choice, installed or not.
+    call(d, {"cmd": "config set", "patch": {
+        "wakeword": {"enabled": True, "model": "ghostmi"},
+    }})
+    assert config.config()["wakeword"]["model"] == "ghostmi"
+
+
+def test_wake_on_without_any_model_leaves_the_choice_alone(d, sandbox):
+    call(d, {"cmd": "wake", "action": "on"})
+    assert config.config()["wakeword"]["model"] == "ghostmi"
 
 
 def test_config_replies_carry_the_wake_state(d, sandbox):

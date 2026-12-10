@@ -22,7 +22,7 @@ Item {
   // The live avatar push from the daemon (the config copy can lag a ctl set).
   property string avatar: ""
   // The agents Omarchy knows, described by the daemon's config reply:
-  // {id, name, installed, drivable, default, selected}.
+  // {id, name, installed, drivable, asks, default, selected}.
   property var agents: []
   // The piper voices this machine has, described by the same reply:
   // {id: "<abs .onnx path>", text: "<stem>", current: bool}, current first.
@@ -73,6 +73,14 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Errors, recording and destructive actions: the theme's urgent colour,
+  // not a fixed Tokyo Night red. The shell's font family and its [font]
+  // base-size scale (1 at the default 12 px) reach the shared controls
+  // through fontFamily/fontPx(); a design size n is drawn at fontPx(n).
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
+  function fontPx(n) { return Math.max(1, Math.round(n * root.fontScale)) }
   // Shared pickers close themselves when this page scrolls, so a popup never
   // keeps the coordinates it had when the page was at a different offset.
   property alias pageScroll: contentScroll
@@ -250,6 +258,27 @@ Item {
       if (hit) return hit
     }
     return null
+  }
+
+  // Tab can move focus to a row that is below the section's scroll: bring
+  // it into view, the way a search jump already does.
+  function ensureVisible(item) {
+    if (!item) return
+    var p = item
+    while (p && p !== contentScroll.contentItem) p = p.parent
+    if (!p) return
+    var most = Math.max(0, contentScroll.contentHeight - contentScroll.height)
+    var y = item.mapToItem(contentColumn, 0, 0).y
+    if (y < contentScroll.contentY)
+      contentScroll.contentY = Math.max(0, y - 4)
+    else if (y + item.height > contentScroll.contentY + contentScroll.height)
+      contentScroll.contentY = Math.min(most, y + item.height - contentScroll.height + 4)
+  }
+  Connections {
+    target: root.Window.window
+    function onActiveFocusItemChanged() {
+      root.ensureVisible(root.Window.window.activeFocusItem)
+    }
   }
 
   function scrollToAnchor(anchor) {
@@ -743,7 +772,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: "Settings"
         color: root.foreground
-        font.pixelSize: 18
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(18)
         font.bold: true
       }
       Field { dialect: root; 
@@ -801,6 +831,22 @@ Item {
             readonly property bool active: root.section === modelData.id
             width: nav.width
             height: 32
+            function activate() {
+              root.section = navRow.modelData.id
+              root.clearSearch()
+            }
+            // A row is a control, not a pointer target: Tab reaches it,
+            // Return/Enter/Space picks it, and a screen reader reads it as
+            // a choice with the current section checked.
+            activeFocusOnTab: true
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+            Keys.onSpacePressed: activate()
+            Accessible.role: Accessible.Button
+            Accessible.name: String(navRow.modelData.title || "")
+            Accessible.checkable: true
+            Accessible.checked: navRow.active
+            Accessible.onPressAction: activate()
 
             Rectangle {
               anchors.fill: parent
@@ -829,7 +875,8 @@ Item {
               horizontalAlignment: Text.AlignHCenter
               text: navRow.modelData.glyph
               color: navRow.active ? root.accent : root.dimInk
-              font.pixelSize: 14
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(14)
             }
             Text {
               anchors.left: parent.left
@@ -840,17 +887,23 @@ Item {
               text: navRow.modelData.title
               elide: Text.ElideRight
               color: navRow.active ? root.foreground : root.dimInk
-              font.pixelSize: 12
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(12)
               font.weight: navRow.active ? Font.DemiBold : Font.Normal
             }
             HoverHandler { id: navHover }
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                root.section = navRow.modelData.id
-                root.clearSearch()
-              }
+              onClicked: navRow.activate()
+            }
+            Rectangle {
+              anchors.fill: parent
+              radius: 8
+              color: "transparent"
+              border.width: 2
+              border.color: root.accent
+              visible: navRow.activeFocus
             }
           }
         }
@@ -903,6 +956,15 @@ Item {
             width: contentColumn.width
             height: 30
             radius: 6
+            function activate() { root.jumpTo(resultRow.modelData) }
+            activeFocusOnTab: true
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+            Keys.onSpacePressed: activate()
+            Accessible.role: Accessible.Button
+            Accessible.name: String(resultRow.modelData.label || "")
+            Accessible.description: root.sectionTitle(String(resultRow.modelData.section || ""))
+            Accessible.onPressAction: activate()
             color: resultHover.hovered
               ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
               : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
@@ -915,7 +977,8 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: String(resultRow.modelData.label || "")
               color: root.foreground
-              font.pixelSize: 11
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(11)
               elide: Text.ElideRight
             }
             Text {
@@ -925,13 +988,22 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: root.sectionTitle(String(resultRow.modelData.section || ""))
               color: root.dimInk
-              font.pixelSize: 10
+              font.family: root.fontFamily
+              font.pixelSize: root.fontPx(10)
             }
             HoverHandler { id: resultHover }
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.jumpTo(resultRow.modelData)
+              onClicked: resultRow.activate()
+            }
+            Rectangle {
+              anchors.fill: parent
+              radius: 6
+              color: "transparent"
+              border.width: 2
+              border.color: root.accent
+              visible: resultRow.activeFocus
             }
           }
         }
@@ -968,7 +1040,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: root.accent
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: root.movementSummary
         }
         PlacementPicker { dialect: root }
@@ -993,7 +1066,8 @@ Item {
         StartupPicker { dialect: root }
 
         SectionLabel { dialect: root;  text: "Daemon service"; objectName: "sec-service"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "on"
@@ -1010,15 +1084,17 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "Installed on first load: the user unit is linked into systemd (never copied, so updates keep it current) and omikomorebi-ctl is linked into ~/.local/bin. Off disables and stops it now; this card keeps working, and on — or omikomorebi-wire on — starts it again."
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
+          text: "Installed on first load: the user unit is linked into systemd (never copied, so updates keep it current) and omikomorebi-ctl and omikomorebi-wire are linked into ~/.local/bin. Off disables and stops it now; this card keeps working, and on — or omikomorebi-wire on — starts it again."
         }
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
           visible: root.serviceNote !== ""
-          color: "#f7768e"
-          font.pixelSize: 10
+          color: root.urgent
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: root.serviceNote
         }
 
@@ -1031,7 +1107,8 @@ Item {
         visible: root.query === "" && root.section === "voice"
 
         SectionLabel { dialect: root;  text: "Mutes"; objectName: "sec-mutes"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "mute listening"
@@ -1054,7 +1131,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "The standing switches for the ears and the mouth. Sleeping and music hold the matching keys temporarily; those holds release on wake / when the music stops."
                 + (root.listeningOn ? ""
                    : " Listening is off: mute listening has nothing to hold until Always listen or a wake word is on.")
@@ -1107,7 +1185,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "The record button opens the microphone for the chosen seconds, transcribes what it hears with voxtype and sends it to Omi as a turn; the cog beside it opens the voxtype app."
         }
         LanguagePicker { dialect: root; mode: "hearing"; openDown: true }
@@ -1115,7 +1194,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "The choice is written into voxtype's active engine ("
                 + String(root.voxtypeLanguage.engine || "whisper")
                 + ") for our capture only; voxtype's own settings stay untouched."
@@ -1130,7 +1210,8 @@ Item {
                 && String(root.cfg("listen.language", "")) !== "en"
           wrapMode: Text.WordWrap
           color: root.accent
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "voxtype is using " + String(root.voxtype.model || "an English-only model")
                 + ", which can only transcribe English. Install a multilingual "
                 + "model (`voxtype info models`; `base` replaces `base.en`) and "
@@ -1165,7 +1246,8 @@ Item {
         visible: root.query === "" && root.section === "media"
 
         SectionLabel { dialect: root;  text: "Music"; objectName: "sec-music"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "auto-mute voice"
@@ -1182,7 +1264,8 @@ Item {
         }
 
         SectionLabel { dialect: root;  text: "Fullscreen & video"; objectName: "sec-video"; width: parent.width }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root; 
             label: "hide in fullscreen/video"
@@ -1195,8 +1278,9 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
-          text: "A playing MPRIS player gives the character the party face; a video player or a real fullscreen window (not a maximized or tiled one) hides it until it ends."
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
+          text: "A playing MPRIS player gives the character the party face; a video (not a song in mpv or vlc) or a real fullscreen window (not a maximized or tiled one) hides it until it ends."
         }
       }
 
@@ -1215,7 +1299,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "This shapes the agent's answer before it reaches the bubble or any voice. It does not switch TTS engines; a voice provider may still pronounce it with its own language."
         }
 
@@ -1226,7 +1311,8 @@ Item {
           placeholderText: "~/.local/share/omikomorebi/agent"
           onEditingFinished: root.patch(root.nested("agent_dir", text.trim()))
         }
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: root;  label: "new session"; onClicked: root.chatReset() }
         }
@@ -1234,7 +1320,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
 
@@ -1256,7 +1343,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "Pick an animation; the character plays it on the desktop, not in this window."
         }
         Picker { dialect: root; 
@@ -1275,7 +1363,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: Animations.label(root.activeAvatar, root.previewMode)
         }
         PlayBtn { dialect: root; 
@@ -1288,7 +1377,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "The play button runs the selected animation three times on the character, with a short gap between; while it plays, the same button stops it and returns the character to its current face. The character is one colour: the ink chosen in Look."
         }
       }
@@ -1303,7 +1393,8 @@ Item {
         Text {
           width: parent.width
           color: root.foreground
-          font.pixelSize: 13
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(13)
           font.bold: true
           text: "Omikomorebi" + (root.version !== "" ? "  " + root.version : "")
         }
@@ -1311,7 +1402,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
                 + "  ·  MIT  ·  Ghostmi + Omi"
         }
@@ -1325,7 +1417,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: root.foreground
-          font.pixelSize: 11
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(11)
           text: root.activeCharacter + "  ·  "
                 + String(((Kits.apps[root.activeAvatar] || {}).license) || "")
         }
@@ -1333,7 +1426,8 @@ Item {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
           text: "Ghostmi is an original MIT character: its silhouette and the >_ "
                 + "prompt face are inspired by the Ghostty mascot (Ghostty is MIT; "
                 + "the mascot is a Ghostty trademark), and no Ghostty image, frame "
@@ -1401,10 +1495,14 @@ Item {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.margins: 16
-      height: 28
+      // As tall as its wrapped lines: a fixed two-line box cut the third
+      // line off at the card edge when the text wraps narrower (fractional
+      // scale, a wider font).
+      height: implicitHeight
       wrapMode: Text.WordWrap
       color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
-      font.pixelSize: 10
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(10)
       text: "Hover the character to breathe. Click the mouth to toggle the chat; " +
             "click the hem to spin it. Right-click: menu. Right-drag / wheel: resize. " +
             "Middle-click: mute. Left-drag: move. Ctrl+left-drag: precise move."
@@ -1464,7 +1562,8 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Press the key or mouse button to hold"
       }
       Text {
@@ -1472,7 +1571,8 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
-        font.pixelSize: 10
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(10)
         text: "Hold a modifier too if the chord needs one. A click on a side button is the easiest mouse choice."
       }
     }
@@ -1483,7 +1583,8 @@ Item {
       anchors.bottomMargin: 48
       text: "cancel"
       color: root.accent
-      font.pixelSize: 11
+      font.family: root.fontFamily
+      font.pixelSize: root.fontPx(11)
       MouseArea {
         anchors.fill: parent
         anchors.margins: -8

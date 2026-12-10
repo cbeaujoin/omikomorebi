@@ -55,9 +55,21 @@ ECHO_TAIL = 0.25
 BUBBLE_SPEAK_POLL = 1.0
 
 
+def runtime_dir() -> Path:
+    """The session's private runtime folder, where the socket lives.
+
+    Never `/tmp`: that fallback was world-writable, so another local user
+    could create `/tmp/omikomorebi.sock` first and either block the daemon
+    (its unlink fails) or answer ctl's requests. Without XDG_RUNTIME_DIR (a
+    bare ssh or cron shell) this is logind's own per-user folder, which is
+    what the variable names in a normal session.
+    """
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    return Path(run) if run else Path(f"/run/user/{os.getuid()}")
+
+
 def socket_path() -> Path:
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    return Path(run) / SOCKET_NAME
+    return runtime_dir() / SOCKET_NAME
 
 
 class Daemon:
@@ -112,6 +124,9 @@ class Daemon:
         # Scoping by connection means hiding the overlay cannot leave the
         # pause behind just because the bar is still connected.
         self.panels: dict[int, set[str]] = {}
+        # Client threads write `panels` while the loop threads read it; an
+        # unlocked read raised "dictionary changed size during iteration".
+        self._panels_lock = threading.Lock()
         self.media = "none"
         self.vanish = False
         self._always_busy = False
@@ -136,6 +151,11 @@ class Daemon:
         if not config.config_path().exists():
             config.update({"onboarded": False})
         self.stats.configure(config.config())  # the tool's gate, not a setting
+        if not self.socket_path.parent.is_dir():
+            raise SystemExit(
+                f"omikomorebi: no runtime folder at {self.socket_path.parent}; "
+                "run the daemon in a login session (XDG_RUNTIME_DIR)"
+            )
         try:
             self.socket_path.unlink()
         except FileNotFoundError:
@@ -197,11 +217,19 @@ class Daemon:
             # The key is Hyprland's, not a config file: a stopped daemon must
             # not leave F8 running ctl commands into a dead socket.
             self.ptt.shutdown()
-            if self.state_path:
-                try:
-                    write(self.state_path, "offline")
-                except OSError:
-                    pass
+            # The bar keeps drawing the user's character while the daemon is
+            # down: mirror "offline" with the configured avatar and ink, not
+            # the state file's bare defaults (Ghostmi in the theme accent).
+            self.state = "offline"
+            self.bubble = ""
+            # No daemon is left to answer it, so a pending permission goes
+            # with the state: the bar must stop pulsing for an answer that
+            # can no longer be given until the next start.
+            self.permission_pending = False
+            try:
+                self._mirror()
+            except OSError:
+                pass
             try:
                 self.socket_path.unlink()
             except FileNotFoundError:
@@ -275,7 +303,7 @@ class Daemon:
                                 daemon=True,
                             ).start()
                             continue
-                        self._reply(conn, self._handle(line))
+                        self._reply(conn, self._handle(line, overlay=True))
                         continue
                     self._avatar_verb(line)
                     if line == "bye":
@@ -313,7 +341,8 @@ class Daemon:
         )
 
     def _answer(self, conn: socket.socket, line: str) -> None:
-        self._reply(conn, self._handle(line))
+        # Only the avatar connection hands lines to a thread.
+        self._reply(conn, self._handle(line, overlay=True))
 
     def _avatar_verb(self, line: str) -> None:
         if line == "poke":
@@ -438,10 +467,15 @@ class Daemon:
     @property
     def panel_open(self) -> bool:
         """Whether an overlay panel is up (the settings card pauses Omi)."""
-        return any(self.panels.values())
+        return any(self._panel_sets())
+
+    def _panel_sets(self) -> list[frozenset[str]]:
+        """A consistent copy of every connection's open panels."""
+        with self._panels_lock:
+            return [frozenset(names) for names in self.panels.values()]
 
     def has_panel(self, name: str) -> bool:
-        return any(name in names for names in self.panels.values())
+        return any(name in names for names in self._panel_sets())
 
     # Panels that close the ears. The chat is deliberately not here: it is
     # the conversation surface, and a hands-free mode must keep working while
@@ -453,7 +487,7 @@ class Daemon:
         """Whether an open panel should keep the ears shut."""
         return any(
             self.EAR_BLOCKING_PANELS.intersection(names)
-            for names in self.panels.values()
+            for names in self._panel_sets()
         )
 
     # ------------------------------------------------------------------ wake
@@ -579,13 +613,20 @@ class Daemon:
             model = str((settings.get("wakeword") or {}).get("model") or "")
             text = self._strip_wake(text, model)
             if text:
-                print(f"omikomorebi: wake heard {text!r}", flush=True)
+                # Shape only, like _speak: the journal outlives `forget` and
+                # is readable by wheel/adm/systemd-journal members.
+                print(f"omikomorebi: wake heard {len(text)} chars", flush=True)
             if not text or text.lower() in ear.NOISE:
                 self.set_state("idle")
                 return {"ok": True, "heard": ""}
             return self.ask(text)
         finally:
             self.release_turn("wake")
+
+    def overlay_connected(self) -> bool:
+        """Whether any overlay is listening: pushes with no reader are waste."""
+        with self._lock:
+            return bool(self._clients)
 
     def movement_allowed(self) -> bool:
         """Idle, no bubble, no panel: the roaming policy's gate."""
@@ -596,13 +637,14 @@ class Daemon:
         restarts the dwell."""
         was_open = self.panel_open
         owner = threading.get_ident()
-        names = self.panels.setdefault(owner, set())
-        if open:
-            names.add(name)
-        else:
-            names.discard(name)
-            if not names:
-                self.panels.pop(owner, None)
+        with self._panels_lock:
+            names = self.panels.setdefault(owner, set())
+            if open:
+                names.add(name)
+            else:
+                names.discard(name)
+                if not names:
+                    self.panels.pop(owner, None)
         if not self.panel_open:
             self.roaming.defer()
         if self.panel_open != was_open:
@@ -611,7 +653,9 @@ class Daemon:
 
     def clear_panels(self) -> None:
         """Forget the panels this connection opened (called on disconnect)."""
-        if self.panels.pop(threading.get_ident(), None) is None:
+        with self._panels_lock:
+            dropped = self.panels.pop(threading.get_ident(), None)
+        if dropped is None:
             return
         if not self.panel_open:
             self.roaming.defer()
@@ -743,8 +787,8 @@ class Daemon:
 
     # --------------------------------------------------------------------- ctl
 
-    def _handle(self, line: str) -> dict:
-        return commands.handle(self, line)
+    def _handle(self, line: str, overlay: bool = False) -> dict:
+        return commands.handle(self, line, overlay=overlay)
 
     # --------------------------------------------------------------------- ask
 
@@ -761,7 +805,12 @@ class Daemon:
             self.cancel_event.clear()
         self.set_state("listening")
         try:
-            text = ear.hear(seconds, language, cancel=self.cancel_event.is_set)
+            text = ear.hear(
+                seconds,
+                language,
+                cancel=self.cancel_event.is_set,
+                source=str(listen.get("source") or ""),
+            )
         except Exception as error:  # noqa: BLE001 - reported to the caller
             self.set_state("error")
             self.set_bubble("I cannot hear: " + str(error)[:180])
@@ -795,6 +844,12 @@ class Daemon:
             cancel=self.cancel_event.is_set,
         )
         if self.cancel_event.is_set() or reply.get("error") == "cancelled":
+            if reply.get("error") == "cancelled":
+                # The wait was abandoned, not the turn: the agent is still
+                # running and its session is still busy, so the next ask would
+                # be refused ("already working") while the status says idle.
+                # Stop it the way the chat's own stop button does.
+                agentchat.interrupt()
             self.set_state("idle")
             return {"ok": False, "error": "cancelled"}
         if not reply.get("ok"):
@@ -862,8 +917,12 @@ class Daemon:
             self.show_mood(omi["mood"])
         for action in omi["actions"]:
             if action["type"] == "move":
-                self.roaming.on_move(action["x"], action["y"])
-                self.push(f"move {action['x']} {action['y']}")
+                # The same rule as `place`: the agent names a spot too, and
+                # "move to 99999 99999" must not park Omi off every screen.
+                size = config.normalize_size(settings.get("size"))
+                x, y = hyprland.clamp_to_monitors(action["x"], action["y"], size)
+                self.roaming.on_move(x, y)
+                self.push(f"move {x} {y}")
         self.set_bubble(omi["bubble"])
         # The agent may have put Omi to sleep during the turn ("omi go to
         # sleep"); the sleeping expression keeps that state instead of

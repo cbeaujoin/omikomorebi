@@ -153,6 +153,32 @@ function checkPaint(fail) {
   for (const value of plain.concat(thick)) {
     if (!Number.isInteger(value)) fail("Paint: mapped edges must be whole pixels");
   }
+
+  // At a fractional scale every edge is a whole *device* pixel, so every
+  // bar of the same kit width is the same device width (logical snapping
+  // gave 14 and 15 px bars at 1.6).
+  const bar = { x: 40, y: 10, w: grid, h: grid, role: "frame" };
+  for (const dpr of [1.25, 1.5, 1.6, 2]) {
+    for (const px of [160, 200, 240, 280, 320]) {
+      const l = Paint.layout(px, px, view, grid, dpr);
+      const widths = new Set();
+      for (let step = 0; step < 12; step++) {
+        const d = Paint.rect({ ...bar, x: bar.x + step * grid, y: bar.y + step * grid }, l, {});
+        for (const v of d) {
+          if (Math.abs(v * dpr - Math.round(v * dpr)) > 1e-9)
+            fail(`Paint: an edge at dpr ${dpr}, ${px} px is not a whole device pixel`);
+        }
+        widths.add(Math.round((d[2] - d[0]) * dpr));
+        widths.add(Math.round((d[3] - d[1]) * dpr));
+      }
+      if (widths.size !== 1)
+        fail(`Paint: bars at dpr ${dpr}, ${px} px come out ${[...widths].join("/")} device px`);
+    }
+  }
+  const tiny = Paint.layout(22, 22, view, grid, 1.6);
+  const hair = Paint.rect(frame, tiny, { sx: 1, sy: 0.01 });
+  if (!hair || Math.round((hair[3] - hair[1]) * 1.6) < 1)
+    fail("Paint: at dpr 1.6 a frame piece collapsed below one device pixel");
 }
 
 function check(fail, warn) {

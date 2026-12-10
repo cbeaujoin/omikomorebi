@@ -111,7 +111,31 @@ def test_state_is_mirrored_to_the_state_file(tmp_path):
     assert payload["state"] == "thinking"
     assert payload["bubble"] == "thinking"
     assert payload["avatar"] == "omi"
-    assert payload["ink"] == "#9ece6a"
+    assert payload["ink"] == "theme"
+    # The bubble is the agent's reply: private, like the transcript.
+    assert state_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_stopping_mirrors_offline_with_the_chosen_character(tmp_path):
+    # The bar draws whatever the state file names; a stop must not swap the
+    # user's character and ink for the file's defaults.
+    config.update({"avatar": "ghostmi", "ink": "#ff8800"})
+    state_file = tmp_path / "state.json"
+    daemon = Daemon(sock=tmp_path / "s.sock", state=state_file)
+    daemon.push = lambda line: None
+    daemon.set_bubble("thinking")
+    daemon.set_state("thinking")
+    daemon.set_permission_pending(True)
+    config.update({"avatar": "omi", "ink": "#123456"})
+    daemon.stop()
+    payload = json.loads(state_file.read_text())
+    assert payload["state"] == "offline"
+    assert payload["bubble"] == ""
+    assert payload["avatar"] == "omi"
+    assert payload["ink"] == "#123456"
+    # A permission the dead daemon could still answer front is not left
+    # pulsing on the bar.
+    assert payload["permission"] is False
 
 
 # --------------------------------------------------------------- sleep tuck
@@ -176,7 +200,7 @@ def test_editing_settings_keeps_a_sleeping_omi_asleep(d, monkeypatch):
     assert d.state == "sleeping"
     assert d.effective_muted() == {"listen": True, "voice": True}
     assert d.pushes[before:] == [
-        "size 300", "ink #9ece6a", "avatar omi",
+        "size 300", "ink theme", "avatar omi",
         "mute listen 1", "mute voice 1",  # live-apply while the sleep holds
         "motion calm", "motionon 1", "always 0", "musicmode party",
     ]
@@ -371,6 +395,18 @@ def test_bubble_seconds_matches_the_overlay_read_pause():
     assert bubble_seconds("") == 2.2
     assert bubble_seconds("hello") == 2.475
     assert bubble_seconds("x" * 1000) == 15.0
+
+
+def test_a_delivered_move_is_kept_on_a_monitor(d, monkeypatch):
+    # The agent also names a spot ("omi move to ..."): the same clamp as
+    # `place`, so a wild coordinate cannot park him off every screen.
+    monkeypatch.setattr(
+        hyprland,
+        "_json",
+        lambda *args: [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}],
+    )
+    d._deliver({"actions": [{"type": "move", "x": 99999, "y": 99999}]})
+    assert "move 1680 840" in d.pushes
 
 
 def test_a_spoken_reply_keeps_its_bubble_until_the_voice_ends(d, monkeypatch):
@@ -654,3 +690,100 @@ def test_the_bubble_is_the_envelope_not_its_detail(d, monkeypatch):
     d.set_state("thinking")
     loops.permission_step(d)
     assert d.bubble == "short."
+# ------------------------------------------------------------- loops survive
+
+
+def _run_loop(loop, d, monkeypatch, until, timeout=2.0):
+    """Run one background loop on a thread until `until()` holds, then stop it."""
+    monkeypatch.setattr(loops, "RETRY_SECONDS", 0.01)
+    thread = threading.Thread(target=loop, args=(d,), daemon=True)
+    thread.start()
+    deadline = time.time() + timeout
+    while time.time() < deadline and not until():
+        time.sleep(0.01)
+    d.stop_event.set()
+    thread.join(2.0)
+    return until()
+
+
+def test_the_gaze_loop_survives_an_error(d, monkeypatch, capsys):
+    """One transient failure used to end eye tracking for the session."""
+    calls = []
+
+    def cursor():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("torn hyprctl reply")
+        return (10, 20)
+
+    monkeypatch.setattr(hyprland, "cursor", cursor)
+    # The gaze only reads for a connected overlay; the other tests here do
+    # not need one, so the two loop tests opt in.
+    monkeypatch.setattr(d, "overlay_connected", lambda: True)
+    assert _run_loop(loops.gaze_loop, d, monkeypatch, lambda: "pointer 10 20" in d.pushes)
+    out = capsys.readouterr().out
+    assert out.count("gaze failed (torn hyprctl reply); retrying") == 1
+    assert "gaze recovered" in out
+
+
+def test_the_desktop_loop_survives_a_roaming_error(d, monkeypatch):
+    """`roaming.decide` ran outside the try: an exception there killed roaming."""
+    calls = []
+
+    def decide(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyError("monitors")
+        return None
+
+    monkeypatch.setattr(d.roaming, "decide", decide)
+    # The desktop loop reads only when a tick could move him and someone is
+    # there to see it.
+    monkeypatch.setattr(d, "movement_allowed", lambda: True)
+    monkeypatch.setattr(d, "overlay_connected", lambda: True)
+    assert _run_loop(loops.desktop_loop, d, monkeypatch, lambda: len(calls) >= 2)
+
+
+def test_the_activity_loop_survives_an_error(d, monkeypatch):
+    """The sleep timer lives in this loop; it must outlive one bad tick."""
+    calls = []
+
+    def rest_step(now):
+        calls.append(now)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(d, "rest_step", rest_step)
+    monkeypatch.setattr(d.stop_event, "wait", lambda seconds=None: time.sleep(0.01))
+    assert _run_loop(loops.activity_loop, d, monkeypatch, lambda: len(calls) >= 2)
+
+
+def test_panels_can_change_while_the_loops_read_them(d):
+    """Client threads open and close panels while the loops ask about them."""
+    stop = threading.Event()
+    errors = []
+
+    def churn(name):
+        while not stop.is_set():
+            d.set_panel(name, True)
+            d.set_panel(name, False)
+            d.clear_panels()
+
+    def read():
+        try:
+            while not stop.is_set():
+                d.panel_open
+                d.has_panel("settings")
+                d.ear_panel_open()
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=churn, args=(n,)) for n in ("settings", "menu", "chat")]
+    threads += [threading.Thread(target=read) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    time.sleep(0.5)
+    stop.set()
+    for thread in threads:
+        thread.join()
+    assert errors == []

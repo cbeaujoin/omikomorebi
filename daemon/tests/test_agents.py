@@ -149,7 +149,7 @@ def test_overlay_without_a_command_only_renames(menu):
     _write_overlay([{"id": "claude", "name": "Claude Pro"}])
     by_id = _roster_by_id()
     assert by_id["claude"].name == "Claude Pro"
-    assert by_id["claude"].headless == ("claude", "-p", "{prompt}")
+    assert by_id["claude"].headless == ("claude", "-p", "--no-session-persistence", "{prompt}")
     assert by_id["claude"].custom is True
 
 
@@ -357,6 +357,24 @@ def test_catalogue_with_an_empty_setting_adopts(monkeypatch, menu):
     assert by_id["opencode"]["selected"] is True
 
 
+def test_catalogue_says_which_agents_cannot_ask(monkeypatch, menu):
+    monkeypatch.setattr(agents, "default_agent", lambda: "")
+    rows = {row["id"]: row for row in agents.catalogue("")}
+    assert rows["pi"]["asks"] is False
+    assert rows["claude"]["asks"] is True
+    assert rows["opencode"]["asks"] is True
+    for agent_id, row in rows.items():
+        assert row["asks"] is (agent_id not in agents.NO_APPROVAL), agent_id
+
+
+def test_an_agent_that_cannot_ask_has_no_flags_to_withhold():
+    # NO_APPROVAL is the "nothing to remove" half of an empty ALLOW_ALL; an
+    # agent with bypass flags does have an approval step to keep.
+    for agent_id in agents.NO_APPROVAL:
+        assert agent_id in agents.CAPABILITIES, agent_id
+        assert agents.ALLOW_ALL.get(agent_id) == (), agent_id
+
+
 def test_catalogue_without_a_default_selects_nothing(monkeypatch, menu):
     monkeypatch.setattr(agents, "default_agent", lambda: "")
     rows = agents.catalogue("")
@@ -381,10 +399,38 @@ def test_headless_keeps_approvals_unless_the_user_opts_out(menu):
         if not flags:
             assert allowed == spec, agent.id
             continue
-        # The bypass flags land before the prompt token, never after it.
-        assert allowed[:-1] == spec[:-1] + flags, agent.id
-        assert allowed[-1].startswith("{prompt}"), agent.id
+        # The bypass flags land before the prompt token (and before the
+        # option that owns it), never after it.
+        owned = 2 if spec[-1] == "{prompt_file}" and spec[-2].startswith("-") else 1
+        assert allowed == spec[:-owned] + flags + spec[-owned:], agent.id
     assert checked > 0
+
+
+@pytest.mark.parametrize("agent_id", sorted(agents.CAPABILITIES))
+def test_allow_all_flags_never_split_an_option_from_its_value(monkeypatch, agent_id):
+    # Not every adapter is in the fixture menu (muse is not), so build the
+    # row from the table itself.
+    spec = agents.CAPABILITIES[agent_id]
+    monkeypatch.setattr(
+        agents, "get", lambda wanted: agents.Agent(id=agent_id, name=agent_id, headless=spec)
+    )
+    argv = agents.headless(agent_id, ask=False)
+    if "{prompt_file}" in spec:
+        option = spec[spec.index("{prompt_file}") - 1]
+        if option.startswith("-"):
+            assert argv[argv.index("{prompt_file}") - 1] == option, argv
+    flags = agents.ALLOW_ALL.get(agent_id, ())
+    assert set(flags) <= set(argv)
+
+
+def test_muse_keeps_prompt_file_next_to_its_path(monkeypatch):
+    monkeypatch.setattr(
+        agents, "get",
+        lambda wanted: agents.Agent(id="muse", name="Muse", headless=agents.CAPABILITIES["muse"]),
+    )
+    assert agents.headless("muse", ask=False) == (
+        "muse", "exec", "--approval-mode", "never", "--prompt-file", "{prompt_file}",
+    )
 
 
 
@@ -421,20 +467,27 @@ def test_every_menu_agent_is_drivable_or_reasoned(monkeypatch):
 
     Every row is either in the adapter table or in INTERACTIVE_ONLY with a
     written reason, and nothing in either table is an agent Omarchy no longer
-    ships (the `gemini` alias died with its CLI).
+    ships (the `gemini` alias died with its CLI). An agent Omarchy retired
+    upstream (RETIRED_UPSTREAM) may be present or absent, so the suite passes
+    on the releases before and after the retirement.
     """
     monkeypatch.delenv("OMARCHY_PATH", raising=False)
     menu_ids = {a.id for a in agents.roster() if not a.custom}
     implemented = set(agents.CAPABILITIES) | agents._SERVICE
     reasoned = set(agents.INTERACTIVE_ONLY)
+    retired = set(agents.RETIRED_UPSTREAM)
 
     assert not (implemented & reasoned), (
         "an agent cannot be both drivable and interactive-only: "
         f"{sorted(implemented & reasoned)}"
     )
-    assert not (menu_ids - implemented - reasoned), (
+    assert not (retired & (implemented | reasoned)), (
+        "a retired agent cannot also be drivable or interactive-only: "
+        f"{sorted(retired & (implemented | reasoned))}"
+    )
+    assert not (menu_ids - implemented - reasoned - retired), (
         "new Omarchy agent(s) missing from agents.py: "
-        f"{sorted(menu_ids - implemented - reasoned)}"
+        f"{sorted(menu_ids - implemented - reasoned - retired)}"
     )
     assert not ((implemented | reasoned) - menu_ids), (
         "agents.py lists agents Omarchy no longer ships: "

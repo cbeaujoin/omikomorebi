@@ -33,6 +33,18 @@ Item {
   opacity: enabled ? 1 : 0.38
   onEnabledChanged: if (!enabled) popup.close()
 
+  // The picker is one control: Tab reaches it, Up/Down move the list,
+  // Return/Enter picks, typing jumps by prefix, and a screen reader reads
+  // it as a combo box with the current text.
+  activeFocusOnTab: host.enabled
+  Accessible.role: Accessible.ComboBox
+  Accessible.name: host.currentText
+  Accessible.description: host.tip
+  Accessible.onPressAction: {
+    host.forceActiveFocus()
+    popup.open()
+  }
+
   function placePopup() {
     var win = host.window
     if (!win) {
@@ -102,7 +114,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       text: host.currentText
       color: host.dialect.foreground
-      font.pixelSize: 11
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(11)
       elide: Text.ElideRight
     }
     Text {
@@ -112,7 +125,8 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       text: "v"
       color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-      font.pixelSize: 9
+      font.family: host.dialect.fontFamily
+      font.pixelSize: host.dialect.fontPx(9)
     }
     MouseArea {
       anchors.fill: parent
@@ -122,6 +136,14 @@ Item {
         host.forceActiveFocus()
         popup.opened ? popup.close() : popup.open()
       }
+    }
+    Rectangle {
+      anchors.fill: parent
+      radius: 6
+      color: "transparent"
+      border.width: 2
+      border.color: host.dialect.accent
+      visible: host.activeFocus
     }
   }
 
@@ -138,7 +160,16 @@ Item {
       return
     }
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      // `activate` closes the popup itself.
       activate(list.currentIndex)
+      event.accepted = true
+      return
+    }
+    if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+      var step = event.key === Qt.Key_Down ? 1 : -1
+      var next = Math.max(0, Math.min(list.count - 1, list.currentIndex + step))
+      list.currentIndex = next
+      list.positionViewAtIndex(next, ListView.Contain)
       event.accepted = true
       return
     }
@@ -185,6 +216,9 @@ Item {
         required property var modelData
         width: list.width
         height: 26
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: modelData ? String(modelData.text || "") : ""
+        Accessible.checked: row.index === list.currentIndex
         Rectangle {
           anchors.fill: parent
           radius: 5
@@ -201,8 +235,12 @@ Item {
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
           text: row.modelData ? String(row.modelData.text || "") : ""
-          color: row.index === list.currentIndex ? host.dialect.accent : host.dialect.foreground
-          font.pixelSize: 11
+          // The row's tint marks the current entry; the text stays readable
+          // (an accent label read as disabled on a low-chroma theme).
+          color: host.dialect.foreground
+          font.bold: row.index === list.currentIndex
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(11)
           elide: Text.ElideRight
         }
         HoverHandler { id: hover }

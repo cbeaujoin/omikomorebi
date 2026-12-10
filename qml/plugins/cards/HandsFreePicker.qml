@@ -52,7 +52,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: {
             if (host.dialect.wakeModelOptions().length === 0)
               return "No wake model is installed: run `omikomorebi-wire voice setup` in a terminal, then reopen this card. Always listen and push to talk work without one."
@@ -126,7 +127,8 @@ Column {
           visible: host.dialect.pttOn
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Press “record”, then press the key or mouse button you want to hold (F8, ALT + F8, side button). F9 and Right Alt stay the system's dictation keys."
         }
         Text {
@@ -135,7 +137,8 @@ Column {
                 && host.dialect.ptt.bound === false
           wrapMode: Text.WordWrap
           color: host.dialect.accent
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Another binding already owns " + String(host.dialect.ptt.key || host.dialect.pttKeyLabel())
                 + ", so Omi left it alone. Pick a free key."
         }
@@ -193,7 +196,8 @@ Column {
               horizontalAlignment: Text.AlignRight
               text: Number(wakeThreshold.value).toFixed(2)
               color: host.dialect.foreground
-              font.pixelSize: 10
+              font.family: host.dialect.fontFamily
+              font.pixelSize: host.dialect.fontPx(10)
             }
           }
           Row {
@@ -215,21 +219,24 @@ Column {
               horizontalAlignment: Text.AlignRight
               text: Math.round(wakeSilence.value) + " ms"
               color: host.dialect.foreground
-              font.pixelSize: 10
+              font.family: host.dialect.fontFamily
+              font.pixelSize: host.dialect.fontPx(10)
             }
           }
           Text {
             width: parent.width
             wrapMode: Text.WordWrap
             color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-            font.pixelSize: 10
+            font.family: host.dialect.fontFamily
+            font.pixelSize: host.dialect.fontPx(10)
             text: "Threshold is the score a phrase must reach; silence is how long a pause ends the command."
           }
           Text {
             width: parent.width
             wrapMode: Text.WordWrap
             color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-            font.pixelSize: 10
+            font.family: host.dialect.fontFamily
+            font.pixelSize: host.dialect.fontPx(10)
             text: {
               var info = host.dialect.wake || ({})
               if (info.detail)
@@ -247,7 +254,8 @@ Column {
                      && host.dialect.wakeTest.samples !== undefined
             wrapMode: Text.WordWrap
             color: Qt.rgba(host.dialect.accent.r, host.dialect.accent.g, host.dialect.accent.b, 0.75)
-            font.pixelSize: 10
+            font.family: host.dialect.fontFamily
+            font.pixelSize: host.dialect.fontPx(10)
             text: {
               var t = host.dialect.wakeTest || ({})
               var base = (t.samples || 0) + " samples · median "

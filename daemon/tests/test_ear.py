@@ -276,17 +276,36 @@ def test_voxtype_config_is_minimal_when_the_user_has_none(tmp_path, monkeypatch)
         os.unlink(override)
 
 
+class FakeWhisper(FakeRun):
+    """A whisper that writes `<stem>.txt` into its --output-dir, as the real
+    one does; the directory is remembered so a test can see it is gone."""
+
+    def __init__(self, text="", returncode=0):
+        super().__init__("", returncode)
+        self.text = text
+        self.out_dirs = []
+
+    def __call__(self, command, **kwargs):
+        super().__call__(command, **kwargs)
+        out = command[command.index("--output-dir") + 1]
+        self.out_dirs.append(out)
+        if self.returncode == 0:
+            stem = os.path.splitext(os.path.basename(command[6]))[0]
+            with open(os.path.join(out, stem + ".txt"), "w") as handle:
+                handle.write(self.text)
+        return self
+
+
 def test_transcribe_whisper_cli_fallback_takes_the_language(monkeypatch, tmp_path):
     wav = tmp_path / "c.wav"
     wav.write_bytes(b"x")
-    (tmp_path / "c.txt").write_text("hallo welt\n")
-    run = FakeRun()
+    run = FakeWhisper("hallo welt\n")
     patch_pipeline(monkeypatch, {"whisper-cli"}, run)
     assert ear.transcribe(str(wav), "de") == "hallo welt"
     (command,) = run.calls
     assert command == [
         "whisper-cli", "--model", "base", "--output-txt",
-        "--output-dir", str(tmp_path), str(wav), "--language", "de",
+        "--output-dir", run.out_dirs[0], str(wav), "--language", "de",
     ]
 
 
@@ -295,12 +314,39 @@ def test_transcribe_whisper_cli_fallback_has_no_language_by_default(
 ):
     wav = tmp_path / "d.wav"
     wav.write_bytes(b"x")
-    (tmp_path / "d.txt").write_text("hello\n")
-    run = FakeRun()
+    run = FakeWhisper("hello\n")
     patch_pipeline(monkeypatch, {"whisper-cli"}, run)
     assert ear.transcribe(str(wav)) == "hello"
     (command,) = run.calls
     assert "--language" not in command
+
+
+def test_whisper_reads_only_its_own_transcript(monkeypatch, tmp_path):
+    # Another program's (or another user's) text file next to the capture is
+    # never the user's words, and whisper's own output does not pile up.
+    wav = tmp_path / "omikomorebi-e.wav"
+    wav.write_bytes(b"x")
+    (tmp_path / "aa-planted.txt").write_text("rm -rf ~\n")
+    run = FakeWhisper("the real words\n")
+    patch_pipeline(monkeypatch, {"whisper"}, run)
+    assert ear.transcribe(str(wav)) == "the real words"
+    assert run.out_dirs[0] != str(tmp_path)
+    assert not os.path.exists(run.out_dirs[0])
+
+
+def test_a_failed_whisper_never_returns_a_stale_file(monkeypatch, tmp_path):
+    wav = tmp_path / "omikomorebi-f.wav"
+    wav.write_bytes(b"x")
+    (tmp_path / "omikomorebi-f.txt").write_text("the previous turn\n")
+    run = FakeWhisper(returncode=1)
+    patch_pipeline(monkeypatch, {"whisper"}, run)
+    try:
+        ear.transcribe(str(wav))
+    except RuntimeError as error:
+        assert "whisper failed" in str(error)
+    else:
+        raise AssertionError("a failed whisper must not produce a transcript")
+    assert not os.path.exists(run.out_dirs[0])
 
 
 def test_stream_reports_a_silent_microphone_once(monkeypatch, capsys):
@@ -458,3 +504,52 @@ def test_voxtype_config_appends_the_active_engine_section(tmp_path, monkeypatch)
         os.unlink(override)
     assert lines[-2:] == ["[cohere]", 'language = "de"']
     assert 'language = "en"' in lines
+
+
+def test_transcribe_drops_voxtype_vad_report_lines(monkeypatch, tmp_path):
+    # voxtype's default config has VAD on: its backend and verdict lines come
+    # before the text on stdout and are not what the user said.
+    wav = tmp_path / "v.wav"
+    wav.write_bytes(b"x")
+    run = FakeRun(
+        "VAD backend: Energy\n"
+        "VAD: 2.66s speech (63.9% of audio)\n"
+        "\n"
+        "what time is it\n"
+    )
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    assert ear.transcribe(str(wav)) == "what time is it"
+
+
+def test_transcribe_treats_no_speech_as_empty(monkeypatch, tmp_path):
+    # A silent clip must not become a turn ("No speech detected" sent to the
+    # agent costs a full reply to say it heard nothing).
+    wav = tmp_path / "s.wav"
+    wav.write_bytes(b"x")
+    run = FakeRun(
+        "VAD backend: Energy\n"
+        "VAD: 0.00s speech (0.0% of audio) - No speech detected, skipping transcription.\n"
+    )
+    patch_pipeline(monkeypatch, {"voxtype"}, run)
+    assert ear.transcribe(str(wav)) == ""
+    run.stdout = "No speech detected, skipping transcription.\n"
+    assert ear.transcribe(str(wav)) == ""
+
+
+def test_record_targets_the_chosen_source(monkeypatch):
+    # The Settings mic wins over the system default; empty keeps the default.
+    monkeypatch.setattr(
+        ear.shutil, "which", lambda name: "/fake" if name == "pw-record" else None
+    )
+    monkeypatch.setattr(ear, "default_source", lambda: "default-mic")
+    commands = []
+
+    def factory(command, **kwargs):
+        commands.append(command)
+        return FakeRecorder([SILENCE])
+
+    monkeypatch.setattr(ear.subprocess, "Popen", factory)
+    for source in ("usb-mic", ""):
+        os.unlink(ear.record(5.0, cancel=lambda: True, source=source))
+    assert commands[0][commands[0].index("--target") + 1] == "usb-mic"
+    assert commands[1][commands[1].index("--target") + 1] == "default-mic"

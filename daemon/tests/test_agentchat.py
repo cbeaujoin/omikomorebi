@@ -15,6 +15,7 @@ import pytest
 
 from omikomorebi import config
 from omikomorebi.agent import agentchat, agents
+from omikomorebi.server import socket_path as server_socket_path
 
 
 @pytest.fixture(autouse=True)
@@ -106,6 +107,15 @@ def test_opencode_creates_omi_its_own_session_in_the_workspace(workspace, monkey
     assert state["session"] == "ses_omi"
 
 
+def test_the_transcript_is_private(workspace):
+    """chat.json keeps every user turn verbatim: 0600 in a 0700 folder."""
+    agentchat._save({"agent": "", "session": "", "messages": [{"role": "user", "text": "hi"}]})
+    path = agentchat._state_path()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert [p.name for p in path.parent.iterdir()] == ["chat.json"]
+
+
 def test_opencode_reuses_the_remembered_session(workspace, monkeypatch):
     client = FakeOpencode()
     monkeypatch.setattr(agentchat, "_request", client)
@@ -189,6 +199,53 @@ def test_headless_agent_runs_in_the_workspace_and_keeps_the_transcript(
     ]
 
 
+def test_the_transcript_stores_the_users_words_not_the_contract(workspace, menu, monkeypatch):
+    config.update({"agent": "claude"})
+    prompts = []
+
+    def run(argv, cwd=None, *args, **kwargs):
+        prompts.append(kwargs.get("stdin_text") or "")
+        return Finished(stdout="answer\n")
+
+    monkeypatch.setattr(agentchat, "_run_command", run)
+    agentchat.send("first")
+    _wait_idle("claude")
+    agentchat.send("second")
+    _wait_idle("claude")
+
+    stored = json.loads(agentchat._state_path().read_text())["messages"]
+    assert [m["text"] for m in stored if m["role"] == "user"] == ["first", "second"]
+    assert agentchat.PROTOCOL_START not in agentchat._state_path().read_text()
+    # The agent still gets the contract on every headless turn, once.
+    for prompt in prompts:
+        assert prompt.count(agentchat.PROTOCOL_START) == 1
+        assert prompt.index(agentchat.PROTOCOL_START) > prompt.find("User: first")
+
+
+def test_an_old_transcript_with_the_contract_still_reads_clean(workspace, menu, monkeypatch):
+    # chat.json written before the contract left the transcript.
+    config.update({"agent": "claude"})
+    agentchat._save({
+        "agent": "claude", "session": "", "instructed": "",
+        "messages": [
+            {"role": "user", "text": agentchat._with_protocol("old question"), "id": "m1"},
+            {"role": "assistant", "text": "old answer", "id": "m2"},
+        ],
+    })
+    prompts = []
+    monkeypatch.setattr(
+        agentchat, "_run_command",
+        lambda argv, cwd=None, *a, **kw: prompts.append(kw.get("stdin_text")) or Finished(stdout="ok\n"),
+    )
+    agentchat.send("new")
+    _wait_idle("claude")
+
+    assert "User: old question" in prompts[0]
+    assert prompts[0].count(agentchat.PROTOCOL_START) == 1
+    texts = [m["text"] for m in agentchat.history(30, True)["messages"]]
+    assert texts == ["old question", "old answer", "new", "ok"]
+
+
 def test_headless_context_replays_the_recent_turns(workspace, menu, monkeypatch):
     config.update({"agent": "claude"})
     prompts = []
@@ -237,12 +294,129 @@ def test_the_prompt_reaches_an_agent_that_only_takes_a_file(workspace, menu, mon
 def test_bypass_flags_need_an_explicit_opt_out(workspace, menu, monkeypatch):
     config.update({"agent": "claude"})
     seen = _capture_headless(monkeypatch)
-    assert seen == ["claude", "-p"]
+    # Ask before acting: no bypass flag, and the prompts go to Omi's card.
+    assert seen[:3] == ["claude", "-p", "--no-session-persistence"]
+    assert seen[seen.index("--permission-prompt-tool") + 1] == agentchat.APPROVE_TOOL
+    assert "--permission-mode" not in seen
 
     config.update({"agent_ask": False})
     assert _capture_headless(monkeypatch) == [
-        "claude", "-p", "--permission-mode", "auto"
+        "claude", "-p", "--no-session-persistence", "--permission-mode", "auto"
     ]
+
+
+def test_claude_gets_omis_approval_tool_only_while_asking(workspace, menu, monkeypatch):
+    config.update({"agent": "claude"})
+    argv = _capture_headless(monkeypatch)
+    servers = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
+    server = servers["omikomorebi"]
+    assert server["args"][0] == str(agentchat.APPROVE_SCRIPT)
+    assert Path(server["args"][0]).is_file()
+    assert server["args"][1:] == ["--socket", str(server_socket_path())]
+
+    config.update({"agent_ask": False})
+    assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
+
+
+def test_other_headless_agents_get_no_approval_tool(workspace, menu, monkeypatch):
+    config.update({"agent": "codex"})
+    assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
+
+
+def _hold_a_claude_run(monkeypatch):
+    """A fake running claude turn: request_permission needs one to ask."""
+    monkeypatch.setitem(agentchat._PROCS, "claude", object())
+    config.update({"agent": "claude"})
+
+
+def _ask_in_background(tool, tool_input, **kwargs):
+    out = []
+    thread = threading.Thread(
+        target=lambda: out.append(agentchat.request_permission(tool, tool_input, **kwargs))
+    )
+    thread.start()
+    deadline = time.time() + 2
+    while not agentchat._PENDING and time.time() < deadline and thread.is_alive():
+        time.sleep(0.01)
+    return thread, out
+
+
+def test_a_claude_request_shows_on_the_card_and_once_allows_it(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, out = _ask_in_background("Bash", {"command": "touch hello.txt"})
+
+    rows = agentchat.history(30, True)["permissions"]
+    assert [(row["title"], row["detail"]) for row in rows] == [("Run a command", "touch hello.txt")]
+
+    reply = agentchat.reply_permission(rows[0]["id"], "once")
+    thread.join(2)
+    assert reply["ok"] is True
+    assert out == [{"behavior": "allow", "updatedInput": {"command": "touch hello.txt"}}]
+    assert agentchat.history(30, True)["permissions"] == []
+
+
+def test_reject_and_silence_deny(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, out = _ask_in_background("Write", {"file_path": "/tmp/x", "content": "y"})
+    request_id = agentchat.history(30, True)["permissions"][0]["id"]
+    agentchat.reply_permission(request_id, "reject")
+    thread.join(2)
+    assert out[0]["behavior"] == "deny"
+
+    assert agentchat.request_permission("Write", {"file_path": "/tmp/x"}, timeout=0.05) == {
+        "behavior": "deny", "message": "the user did not answer in time",
+    }
+
+
+def test_always_allows_the_same_command_again_until_reset(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, _ = _ask_in_background("Bash", {"command": "ls"})
+    agentchat.reply_permission(agentchat.history(30, True)["permissions"][0]["id"], "always")
+    thread.join(2)
+
+    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=0.05)["behavior"] == "allow"
+    # Another command is another question.
+    assert agentchat.request_permission("Bash", {"command": "rm -rf x"}, timeout=0.05)["behavior"] == "deny"
+
+    agentchat.reset()
+    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=0.05)["behavior"] == "deny"
+
+
+def test_no_run_means_no_card(workspace, menu):
+    config.update({"agent": "claude"})
+    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=5)["behavior"] == "deny"
+    assert agentchat._PENDING == {}
+
+
+def test_stopping_the_run_denies_its_open_request(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    monkeypatch.setattr(agentchat, "_stop_process", lambda process, grace=0.3: None)
+    thread, out = _ask_in_background("Bash", {"command": "sleep 100"})
+    agentchat.interrupt()
+    thread.join(2)
+    assert out[0]["behavior"] == "deny"
+
+
+def test_the_watcher_sees_a_claude_request(workspace, menu, monkeypatch):
+    # The bar cue, the bubble hold and the notification read this probe:
+    # a Claude request must be in it, not only OpenCode's.
+    _hold_a_claude_run(monkeypatch)
+    thread, _ = _ask_in_background("Bash", {"command": "ls"})
+    info = agentchat.watch()
+    assert info["ok"] is True
+    assert [row["title"] for row in info["permissions"]] == ["Run a command"]
+    agentchat.reply_permission(info["permissions"][0]["id"], "once")
+    thread.join(2)
+    assert agentchat.watch()["permissions"] == []
+
+
+def test_a_stale_claude_answer_resolves_quietly(workspace, menu, monkeypatch):
+    # Answered twice, timed out, or the run ended: the click still clears
+    # the row instead of failing with "unknown permission request".
+    _hold_a_claude_run(monkeypatch)
+    reply = agentchat.reply_permission("omi" + "0" * 16, "once")
+    assert reply["ok"] is True and reply["resolved"] is True
+    assert reply["permissions"] == []
 
 
 def _capture_headless(monkeypatch):
@@ -285,6 +459,30 @@ def test_a_failed_run_still_answers_with_its_error(workspace, menu, monkeypatch)
 
     history = agentchat.history(30, True)
     assert history["messages"][-1]["text"] == "boom"
+    # An error is shown as written, not as Markdown.
+    assert history["messages"][-1]["plain"] is True
+
+
+def test_an_answer_is_markdown_and_an_error_is_plain(workspace, menu, monkeypatch):
+    config.update({"agent": "pi"})
+    replies = iter([
+        Finished(stdout="**done**\n"),
+        Finished(stderr="cannot read ~/a or ~/b", returncode=1),
+        Finished(returncode=3),
+    ])
+    monkeypatch.setattr(
+        agentchat, "_run_command", lambda argv, cwd=None, *a, **k: next(replies)
+    )
+    for text in ("one", "two", "three"):
+        agentchat.send(text)
+        _wait_idle("pi")
+
+    answers = [m for m in agentchat.history(30, True)["messages"] if m["role"] == "assistant"]
+    assert [(m["text"], m["plain"]) for m in answers] == [
+        ("**done**", False),
+        ("cannot read ~/a or ~/b", True),
+        ("Pi exited with status 3", True),
+    ]
 
 
 def test_switching_agents_starts_a_fresh_transcript(workspace, monkeypatch):

@@ -56,21 +56,12 @@ Column {
     width: parent.width
     wrapMode: Text.WordWrap
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: host.dialect.positionHelp
   }
 
   SectionLabel { dialect: host.dialect; text: "Roaming"; objectName: "sec-roaming" }
-  // Smart follow has no clock and no roaming choice; its full rule is already
-  // in "Where it sits" above, so this section only points back to it.
-  Text {
-    width: parent.width
-    wrapMode: Text.WordWrap
-    visible: host.dialect.placementMode === "smart_follow"
-    color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-    font.pixelSize: 10
-    text: "Cursor-steered — see “Where it sits” above. There is no clock."
-  }
   Flow {
     visible: host.dialect.placementMode !== "smart_follow"
     width: parent.width
@@ -117,15 +108,21 @@ Column {
     wrapMode: Text.WordWrap
     visible: host.dialect.placementRoams(host.dialect.placementMode)
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: host.dialect.moveHelp
   }
+  // Smart follow has no clock and no roaming choice; its full rule is already
+  // in "Where it sits" above, so this section only points back to it. Manual
+  // gets its own one-liner. One note for both: a second copy above the
+  // buttons printed the smart-follow line twice.
   Text {
     width: parent.width
     wrapMode: Text.WordWrap
     visible: !host.dialect.placementRoams(host.dialect.placementMode)
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.55)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: host.dialect.placementMode === "smart_follow"
       ? "Cursor-steered — see “Where it sits” above. There is no clock."
       : "Manual: only you move him; there is no second spot."
@@ -138,7 +135,8 @@ Column {
     objectName: "sec-follow"
     visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
   }
-  Row {
+  Flow {
+    width: parent.width
     spacing: 6
     visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
     ChoiceBtn { dialect: host.dialect;
@@ -157,7 +155,8 @@ Column {
     wrapMode: Text.WordWrap
     visible: host.dialect.placementFollowsWindows(host.dialect.placementMode)
     color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
     text: host.dialect.followHelp
   }
 }

@@ -563,9 +563,140 @@ def test_sleep_with_no_room_keeps_him_where_he_is():
     assert common.empty_corner(s, BOX, (10, 10)) is None
 
 
+# Workspace 5 is shown and empty; the window on workspace 2 is mapped and not
+# hidden (that is how Hyprland reports it) but it is not on screen.
+SHOWN_5 = {**MONITOR, "activeWorkspace": {"id": 5, "name": "5"},
+           "specialWorkspace": {"id": 0, "name": ""}}
+
+
+def off_screen_window():
+    return win("c:9", "elsewhere", [0, 0], [1920, 1080], workspace={"id": 2, "name": "2"})
+
+
+def test_windows_on_hidden_workspaces_are_not_obstacles():
+    from omikomorebi.desktop import hyprland
+
+    hidden = off_screen_window()
+    shown = win("c:2", "here", [0, 0], [400, 400], workspace={"id": 5, "name": "5"})
+    pinned = win("c:3", "pinned", [0, 0], [10, 10], workspace={"id": 1}, pinned=True)
+    special = win("c:4", "scratch", [0, 0], [10, 10], workspace={"id": -98})
+    s = snap(clients=[hidden, shown, pinned, special],
+             monitors=[{**SHOWN_5, "specialWorkspace": {"id": -98}}])
+    kept = hyprland.visible_clients(s, s["monitors"][0])
+    assert [c["address"] for c in kept] == ["c:2", "c:3", "c:4"]
+
+
+def test_without_workspace_data_every_mapped_window_counts():
+    from omikomorebi.desktop import hyprland
+
+    s = snap(clients=[off_screen_window()])
+    assert len(hyprland.visible_clients(s, MONITOR)) == 1
+
+
+def test_whitespace_sees_an_empty_workspace_as_free():
+    s = snap(clients=[off_screen_window()], monitors=[SHOWN_5])
+    # The live repro: with the full-screen window on workspace 2 counted, no
+    # gap fit and this fell back to the screen corners. Now the whole screen
+    # is one gap, exactly as if the window did not exist.
+    empty = placement.candidates(snap(monitors=[SHOWN_5]), BOX, "whitespace", (900, 500))
+    assert placement.candidates(s, BOX, "whitespace", (900, 500)) == empty == [(900, 500)]
+
+
+def test_sleep_tuck_ignores_windows_on_hidden_workspaces():
+    s = snap(clients=[win("c:1", "A", [0, 0], [400, 400], workspace={"id": 2})],
+             monitors=[SHOWN_5])
+    assert common.empty_corner(s, BOX, (900, 500)) == (8, 56)
+
+
 def test_clamp_keeps_the_box_on_screen():
-    assert common.clamp((-500, -500), 0, 0, 1920, 1080, BOX) == (8, 52)
-    assert common.clamp((5000, 5000), 0, 0, 1920, 1080, BOX) == (1672, 832)
+    # The helpers take the work area: MONITOR without `reserved` keeps the
+    # old 52 px strip, i.e. the area starts 44 px down (52 - EDGE).
+    assert common.clamp((-500, -500), 0, 44, 1920, 1036, BOX) == (8, 52)
+    assert common.clamp((5000, 5000), 0, 44, 1920, 1036, BOX) == (1672, 832)
+
+
+# ------------------------------------------------------- reserved area
+
+def test_work_area_uses_the_reserved_zones():
+    from omikomorebi.desktop import hyprland
+
+    assert hyprland.work_area({**MONITOR, "reserved": [0, 22, 0, 0]}) == (0, 22, 1920, 1058)
+    assert hyprland.work_area({**MONITOR, "reserved": [40, 0, 0, 60]}) == (40, 0, 1880, 1020)
+    # No field: the old fixed bar strip.
+    assert hyprland.work_area(MONITOR) == (0, 44, 1920, 1036)
+    assert hyprland.work_area({**MONITOR, "reserved": "junk"}) == (0, 44, 1920, 1036)
+
+
+def test_a_thin_bar_frees_the_strip_under_it():
+    thin = {**MONITOR, "reserved": [0, 22, 0, 0]}
+    assert placement.candidates(snap(monitors=[thin]), BOX, "screen_corners") == [
+        (8, 34), (1672, 34), (1672, 832), (8, 832),
+    ]
+
+
+def test_a_bottom_bar_is_avoided():
+    bottom = {**MONITOR, "reserved": [0, 0, 0, 40]}
+    corners = placement.candidates(snap(monitors=[bottom]), BOX, "screen_corners")
+    assert corners == [(8, 12), (1672, 12), (1672, 792), (8, 792)]
+    assert placement.follow(snap(monitors=[bottom]), BOX, "screen_corners") == (8, 12)
+    # The sleep tuck and the floor stay above it too.
+    assert common.empty_corner(snap(monitors=[bottom]), BOX, (8, 12)) == (1672, 792)
+
+
+def test_a_side_bar_is_avoided():
+    side = {**MONITOR, "reserved": [60, 0, 0, 0]}
+    for x, _ in placement.candidates(snap(monitors=[side]), BOX, "screen_perimeter"):
+        assert x >= 68
+
+
+# ------------------------------------------------------- fractional scale
+
+# hyprctl reports physical pixels; windows and the cursor are logical. The
+# XPS this was found on: 2880x1800 at 1.6, so 1800x1125 on screen.
+SCALED = {
+    "name": "eDP-1", "x": 0, "y": 0, "width": 2880, "height": 1800,
+    "scale": 1.6, "transform": 0, "focused": True,
+}
+
+
+def test_logical_size_divides_by_the_scale():
+    from omikomorebi.desktop import hyprland
+
+    assert hyprland.logical_size(SCALED) == (1800, 1125)
+    assert hyprland.logical_size(MONITOR) == (1920, 1080)
+    assert hyprland.logical_size({**SCALED, "scale": 0}) == (2880, 1800)
+
+
+def test_logical_size_swaps_the_sides_of_a_rotated_monitor():
+    from omikomorebi.desktop import hyprland
+
+    portrait = {**MONITOR, "transform": 1}
+    assert hyprland.logical_size(portrait) == (1080, 1920)
+    assert hyprland.logical_size({**MONITOR, "transform": 2}) == (1920, 1080)
+    assert hyprland.logical_size({**SCALED, "transform": 3}) == (1125, 1800)
+
+
+def test_screen_corners_stay_on_a_scaled_screen():
+    s = snap(monitors=[SCALED])
+    assert placement.candidates(s, BOX, "screen_corners") == [
+        (8, 56), (1552, 56), (1552, 877), (8, 877),
+    ]
+
+
+def test_every_place_stays_on_a_scaled_screen():
+    s = snap(window(), [win("c:1", "A", [400, 400], [800, 400])], monitors=[SCALED])
+    for mode in ("smart_follow", "window_corners", "window_perimeter",
+                 "screen_corners", "screen_perimeter", "whitespace"):
+        for x, y in placement.candidates(s, BOX, mode):
+            assert x + BOX <= 1800 and y + BOX <= 1125, (mode, x, y)
+        spot = placement.follow(s, BOX, mode, (8, 56), (900, 500))
+        assert spot is not None
+        assert spot[0] + BOX <= 1800 and spot[1] + BOX <= 1125, (mode, spot)
+
+
+def test_sleep_tucks_on_a_scaled_screen():
+    s = snap(monitors=[SCALED])
+    assert common.empty_corner(s, BOX, (8, 56)) == (1552, 877)
 
 
 # -------------------------------------------------------------------- roaming
@@ -622,6 +753,30 @@ def test_a_monitor_change_follows_any_placement():
     move = m.decide(s, settings(position_mode="screen_corners"), 100.0, True)
     assert move is not None
     assert move.reason == "follow:monitor"
+
+
+def test_a_spot_left_off_every_monitor_comes_back_without_a_window():
+    # The pointer was on the removed output, so the focused monitor holds no
+    # active window: smart follow has no candidate, and the box must still
+    # come back onto the screen on its own.
+    m = primed(spot=(2500, 400))
+    move = m.decide(snap(), settings(), 100.0, True)
+    assert move is not None
+    assert move.reason == "follow:monitor"
+    assert move.spot is not None
+    assert move.spot[0] + BOX <= 1920 and move.spot[1] + BOX <= 1080
+
+
+def test_a_spot_left_off_every_monitor_is_brought_back():
+    # The output Omi was placed on was removed: the focused monitor is the
+    # same one Roaming knew, but the spot is outside every monitor now.
+    m = primed(spot=(2500, 400))
+    s = window_snap()
+    move = m.decide(s, settings(), 100.0, True)
+    assert move is not None
+    assert move.reason == "follow:monitor"
+    assert move.spot is not None
+    assert move.spot[0] + BOX <= 1920 and move.spot[1] + BOX <= 1080
 
 
 def test_the_dwell_roams_to_the_next_stop():

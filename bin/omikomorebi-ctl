@@ -1,12 +1,15 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """omikomorebi-ctl: the one CLI everything else talks to.
 
     omikomorebi-ctl ask "what is the time?"
     omikomorebi-ctl say "put the kettle on"
-    omikomorebi-ctl status | cancel | reset | backend
+    omikomorebi-ctl status | cancel | reset | forget | backend
+    omikomorebi-ctl listen [seconds]        (one capture through Omi's ear)
     omikomorebi-ctl set idle        (force a state, for debugging)
     omikomorebi-ctl config [set <key> <value>]   (read or change a setting)
     omikomorebi-ctl place <x> <y>                (put Omi at a screen point)
+    omikomorebi-ctl size <pixels>                (160–320, the character's box)
+    omikomorebi-ctl mute [listen|unlisten|voice|unvoice|all|none|status]
     omikomorebi-ctl toggle | show | hide    (the overlay, via the shell host)
     omikomorebi-ctl chat                    (summon Omi into the chat)
     omikomorebi-ctl settings [section]      (look, behavior, agent, …)
@@ -16,8 +19,13 @@
     omikomorebi-ctl wake [on|off|status|test|stop]   (the hands-free wake word)
     omikomorebi-ctl ptt [start|stop|status]   (hold-to-talk key, key-up sends)
     omikomorebi-ctl --loopback ask "…"   (no daemon: ask the model directly)
+    omikomorebi-ctl --version    (the plugin version, without the daemon)
 
 Every command is one JSON line to the bridge daemon and one JSON line back.
+
+The interpreter is the system one on purpose, like the daemon's: through
+`/usr/bin/env`, a mise shim on PATH refuses to run in any folder whose
+mise.toml is not trusted, and the plugin folder ships one.
 """
 
 import json
@@ -32,8 +40,20 @@ PLUGIN = Path(__file__).resolve().parents[1]
 PLUGIN_ID = "io.github.cbeaujoin.omikomorebi"
 
 
+def plugin_version() -> str:
+    """The version in manifest.json, read next to this script (no daemon)."""
+    try:
+        manifest = json.loads((PLUGIN / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    return str(manifest.get("version") or "")
+
+
 def socket_path() -> str:
-    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omikomorebi.sock")
+    # The daemon's own rule (server.runtime_dir): the session's runtime folder,
+    # logind's /run/user/<uid> without the variable, never a shared /tmp.
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(run, "omikomorebi.sock")
 
 
 def call(payload: dict) -> dict:
@@ -126,6 +146,12 @@ def main(argv: list[str]) -> int:
     if cmd in ("help", "-h", "--help"):
         print(__doc__.strip())
         return 0
+    if cmd in ("--version", "-v", "version"):
+        # The manifest is the one source of truth (the daemon reads the same
+        # file for the onboarding version), so this needs no socket.
+        version = plugin_version()
+        print("omikomorebi " + (version or "(version unknown)"))
+        return 0
     if cmd == "ask":
         prompt = " ".join(rest).strip()
         if not prompt:
@@ -202,7 +228,10 @@ def main(argv: list[str]) -> int:
     if cmd == "mute":
         target = (rest[0] if rest else "status").strip()
         if target == "status":
-            return show(call({"cmd": "status"}))
+            # The status reply leads with the state, which show() would print
+            # instead of the mutes this asks for.
+            reply = call({"cmd": "status"})
+            return show({"ok": True, "muted": reply["muted"]} if reply.get("ok") else reply)
         if target == "listen":
             return show(call({"cmd": "mute", "listen": True}))
         if target == "unlisten":
@@ -227,7 +256,8 @@ def main(argv: list[str]) -> int:
         if provider == "on":
             provider = "piper"
         if provider == "status":
-            return show(call({"cmd": "status"}))
+            reply = call({"cmd": "status"})
+            return show({"ok": True, "tts": reply.get("tts", "off")} if reply.get("ok") else reply)
         if provider == "test":
             return show(call({"cmd": "tts test"}))
         return show(call({"cmd": "tts", "provider": provider}))
@@ -320,6 +350,10 @@ def main(argv: list[str]) -> int:
             )
         return 0
     if cmd == "skills":
+        # `--json` may come anywhere (the help, the docs and the skill put it
+        # first); it is a flag, not the action.
+        json_out = "--json" in rest
+        rest = [a for a in rest if a != "--json"]
         action = (rest[0] if rest else "status").strip()
         if action not in ("status", "heal", "install", "link", "unlink"):
             raise SystemExit(
@@ -332,7 +366,7 @@ def main(argv: list[str]) -> int:
                 raise SystemExit(f"usage: omikomorebi-ctl skills {action} <id>")
             payload["id"] = rest[1]
         reply = call(payload)
-        if "--json" in rest:
+        if json_out:
             print(json.dumps(reply, indent=2))
             return 0 if reply.get("ok") else 1
         return show(reply)

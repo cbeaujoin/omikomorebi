@@ -3,6 +3,122 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 1.1.0 — 2026-12-10
+
+The *community review* release: seventy-nine changes from @dragosol's review
+of 1.0.0 — the wire, the placement, the voice path, a private-file pass, the
+chat's own Markdown, the cards at a fractional scale, and a gate that fails on
+a new `qmllint` warning.
+
+- **A switched-off service stays off, and an update reaches it.** The summon,
+  the bar click and the boot fallback go through `omikomorebi-wire start`,
+  which returns early while `off` is recorded — `disable` alone never blocked
+  `systemctl start`. The unit is linked, never copied, by every install path;
+  because `disable` unlinks a unit that `systemctl link` created, `off` puts
+  the definition back, so it stops and disables the service without
+  uninstalling it. `omikomorebi-wire` is linked next to the CLI, `uninstall`
+  stops the service and removes every link before `omarchy plugin remove`, and
+  a daemon still running code from before an update restarts on the next shell
+  load. Both helpers run with the system python, not a mise shim, which
+  refuses a folder whose `mise.toml` is untrusted, and `omikomorebi-ctl
+  --version` prints the plugin version from `manifest.json` with no daemon.
+
+- **Omi stays on the screen he is on, at the right size.** Monitors are
+  measured in logical pixels (a 2880×1800 output at 1.6 is 1800×1125), a
+  rotated output swaps its sides, and the placement avoids the monitor's real
+  `reserved` zones instead of a fixed 52 px bar. The overlay follows him to
+  the monitor he is on, so a card opens beside him there; the drag and the
+  wheel stay in that screen's frame; windows on workspaces that are not shown
+  stop being obstacles; a placed spot is clamped onto a monitor; and an output
+  removed under him re-places him and brings the layer surface back. A stopped
+  daemon keeps your character in the offline state file, and the bar keeps
+  reading it until the daemon creates it.
+
+- **The ear uses the microphone you chose.** Push to talk and the chat's mic
+  read `listen.source`; voxtype's VAD report lines are dropped and "no speech
+  detected" is an empty capture; an armed wake ear is paused for a PTT hold
+  instead of refusing the key; the whisper fallback reads its own private
+  transcript; and turning the ear on arms an installed model when the stored
+  one is missing. The push-to-talk Lua is written with UTF-8 literals, so a
+  non-ASCII home path no longer drops the bind.
+
+- **Agents: one turn at a time, and prompts on the card.** Cancel stops the
+  run it abandoned, not only the wait. Claude's headless prompts land on the
+  chat card through a small MCP tool; an agent with no approval step (`pi`) is
+  named as such in Settings and cannot be picked from a ctl line, and only the
+  Settings card can turn ask-before-acting off — the CLI the model is taught
+  to use cannot. `muse` gets its allow flags before `--prompt-file`, the
+  no-agent brain caps its empty-answer retry at 8192 tokens, `claude -p` no
+  longer leaves a session file per turn, and the live-menu test accepts the
+  agents Omarchy retired.
+
+- **Mocchi's install follows the terminal it opened.** The row used to keep
+  offering install for a pack whose checkout had already landed, because the
+  answer Omarchy asks for is given in a terminal the card does not see. It now
+  waits three minutes, reading the skill rows every two seconds (a plain
+  `status`, never the install verb, which would open a terminal each time), and
+  links the pack with `link` as soon as it is installed — also when that
+  terminal was closed right after the clone, and with skills off, since the
+  user asked for that pack. Installed ends the wait, so a link that fails is
+  reported once instead of retried; three minutes without the pack brings the
+  install button back.
+
+- **The chat renders what the agent wrote, as itself.** Replies go through the
+  plugin's own Markdown renderer (code, tables and links in the theme),
+  everything HTML-escaped first: an image is shown as a link and never
+  fetched, `~~pair~~` is the only strikethrough, a home path stays a path,
+  and an agent's error is shown as written. The chat opens at the newest
+  message and stops yanking a reader who scrolled up; the popped-out window
+  survives video; and the companion contract no longer rides in `chat.json`.
+  A refused send (the agent is already working) clears the card's guard and
+  puts the draft back; Escape interrupts a live turn and leaves the chat open
+  (with nothing running it closes the chat), and closing the panel with the
+  close button or the mouth leaves the turn running, so its reply still
+  bubbles.
+
+- **The desktop is read once, not four times a second.** Hyprland is queried
+  over its IPC socket instead of one `hyprctl` per gaze tick; the idle loops
+  do not read at all when nothing can move or nobody is there to see it; the
+  avatar ticks only while visible and repaints only when its pixels change;
+  the Pocket worker stops flooding the journal; a video player playing a song
+  is music, not video; the bar glyph and the sleeping face run at 20 fps
+  instead of every vblank; and a background loop retries after an error
+  instead of stopping for the session (`Daemon.panels` is locked).
+
+- **The cards follow your theme, at any scale, from the keyboard.** The ink
+  defaults to the theme accent (a stored choice is never rewritten); a
+  `config set` value of the wrong type is refused, and a section already
+  stored as one keeps its defaults, with serialised writes and a temp file per
+  save. The urgent colour, the shell font and the device-pixel snapping
+  follow at 1.6, and every text in the cards follows the shell font and the
+  base size; rows and help text stop clipping (the wizard pages scroll); a
+  selected chip stays readable on every theme; the roaming note prints once;
+  and the chat and settings cards stay out of the bar. Every control takes
+  Tab and Return/Space and describes itself to a screen reader — the section
+  rows, search results, character cards, the pickers (Up/Down move them too),
+  the chat's actions and its mic, stop and send buttons, and Omi's right-click
+  menu, which takes the keyboard only while it is open; Tab scrolls a long
+  settings section to the focused row. The wake test's start and stop are
+  callable again, a speech bubble takes the click that opens the chat, a held
+  Omi keeps the whole screen's input, and the wheel adds up its deltas before
+  resizing him. The card window declares its own pointer shape (over a window
+  border Hyprland's resize grab still wins: see troubleshooting).
+
+- **Private by default, and the gate fails on a new warning.** The socket
+  lives in the runtime dir, never `/tmp`; config, state and chat are `0600` in
+  `0700` folders; wake transcripts stay out of the journal; an agent reply can
+  never fetch an image; the Mocchi install is confirmed in a terminal by the
+  user, and the README's install line leaves Omarchy's own trust and enable
+  questions in place (no `--yes`); and the MIT licence carries its standard
+  liability clause. `qmllint`
+  fails on any warning not in the committed baseline (a binding to a property
+  that does not exist can never enter it), the baseline is measured on Omarchy
+  4.6, Ghostmi's generated JSON is one rect per line, and the architecture
+  and security docs were brought in line with the code.
+
+Thanks to @dragosol, whose review of 1.0.0 produced the proposals and the
+patches behind most of this list.
+
 ## 1.0.1 — 2026-12-09
 
 The *ask before acting* release: a pending permission is noticed everywhere,

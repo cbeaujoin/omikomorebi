@@ -5,6 +5,9 @@ overlay runs `omikomorebi-wire auto`, and this makes the plugin whole:
 
   * `~/.local/bin/omikomorebi-ctl` -> the plugin's own CLI, so the documented
     keybinding works without a PATH edit.
+  * `~/.local/bin/omikomorebi-wire` -> this helper, so the `omikomorebi-wire
+    off|status|voice setup` that the README, Settings and the notifications
+    name is a command the user can actually type.
   * a systemd user unit *linked* from the plugin folder (never copied), so
     `omarchy plugin update` keeps it current and the daemon starts at login.
 
@@ -22,8 +25,9 @@ engine (docs/voice/tts/tts-pocket.md): CPU torch from PyTorch's own index into
 that same venv, and a pinned, license-checked model/tokenizer/voice catalog.
 Nothing is ever installed into the plugin folder or the system Python.
 
-Failures are reported to the shell log and, once per login session, as a
-desktop notification with the one command that fixes them.
+Failures are printed to stderr. A wiring failure (`auto`, `on`, `off`,
+which the shell runs where nobody sees stderr) is also shown once per login
+session as a desktop notification with the one command that fixes it.
 """
 
 from __future__ import annotations
@@ -32,16 +36,21 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
 
+from .. import config
+from ..agent import skills
+
 # daemon/omikomorebi/setup/wire.py -> the plugin folder.
 PLUGIN = Path(__file__).resolve().parents[3]
 UNIT = PLUGIN / "systemd" / "omikomorebi.service"
 CTL = PLUGIN / "bin" / "omikomorebi-ctl"
+WIRE = PLUGIN / "bin" / "omikomorebi-wire"
 SERVICE = "omikomorebi"
 
 
@@ -73,6 +82,18 @@ def user_unit() -> Path:
 
 def ctl_link() -> Path:
     return _bin_home() / "omikomorebi-ctl"
+
+
+def wire_link() -> Path:
+    return _bin_home() / "omikomorebi-wire"
+
+
+def wants_link() -> Path:
+    """What `enable` adds; on a linked unit it points straight at the plugin."""
+    return (
+        _config_home() / "systemd" / "user" / "graphical-session.target.wants"
+        / f"{SERVICE}.service"
+    )
 
 
 def off_marker() -> Path:
@@ -117,28 +138,51 @@ def _last_line(result: subprocess.CompletedProcess) -> str:
 # ------------------------------------------------------------------- the links
 
 
-def ensure_ctl_link() -> str | None:
-    """Point `omikomorebi-ctl` at this plugin; never replace a real file."""
-    link = ctl_link()
+def _ensure_bin_link(link: Path, source: Path) -> str | None:
+    """Point `link` at the plugin's `source`; never replace a real file."""
     if link.is_symlink():
         target = Path(os.readlink(link))
-        if target == CTL:
+        if target == source:
             return None
-        # A link we made earlier can dangle after the plugin moved. Only
-        # relink when the dead target is ours; someone else's link is theirs.
-        if not target.exists() and str(target).startswith(str(PLUGIN)):
+        # A link we made earlier dangles once the plugin moves: a reinstall
+        # at another path, or a switch between a dev checkout and the
+        # marketplace folder. A dead link to some plugin's same-named
+        # `bin/` command is one of ours, wherever that plugin was, and so is
+        # a dead link into this plugin folder (is_relative_to, not a string
+        # prefix: `…/omikomorebi-old` is not `…/omikomorebi`). A live link,
+        # or a dead one to anything else, is the user's.
+        ours = (
+            target.parts[-2:] == source.parts[-2:]
+            or target.is_relative_to(PLUGIN)
+        )
+        if not target.exists() and ours:
             link.unlink()
-            link.symlink_to(CTL)
+            link.symlink_to(source)
             return None
         return f"{link} points at {target}; leaving it alone"
     if link.exists():
         return f"{link} is a real file; leaving it alone"
     try:
         link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(CTL)
+        link.symlink_to(source)
     except OSError as error:
         return f"cannot link {link}: {error}"
     return None
+
+
+def ensure_ctl_link() -> str | None:
+    """Point `omikomorebi-ctl` at this plugin; never replace a real file."""
+    return _ensure_bin_link(ctl_link(), CTL)
+
+
+def ensure_wire_link() -> str | None:
+    """Point `omikomorebi-wire` at this plugin, the same way as the CLI."""
+    return _ensure_bin_link(wire_link(), WIRE)
+
+
+def ensure_bin_links() -> list[str]:
+    """Both commands the docs tell the user to type; one problem per link."""
+    return [p for p in (ensure_ctl_link(), ensure_wire_link()) if p]
 
 
 def _clean_dead_unit() -> None:
@@ -1014,21 +1058,81 @@ def pocket_remove() -> int:
 # -------------------------------------------------------------------- the verbs
 
 
+def _daemon_status(timeout: float = 1.0) -> dict | None:
+    """The running daemon's `status` reply, or None when nothing answers."""
+    # The daemon's own rule (server.runtime_dir): the session's runtime
+    # folder, never a shared /tmp.
+    run_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(timeout)
+    try:
+        client.connect(os.path.join(run_dir, "omikomorebi.sock"))
+        client.sendall(b'{"cmd": "status"}\n')
+        line = client.makefile("r", encoding="utf-8").readline()
+        reply = json.loads(line) if line else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    return reply if isinstance(reply, dict) else None
+
+
+def restart_if_stale() -> str | None:
+    """Restart a daemon still running the code from before an update.
+
+    `omarchy plugin update` changes the folder and nothing else; this runs on
+    the next shell load (`auto`). A daemon that does not answer is starting
+    or stopped, and systemd owns that; one that answers without `code` is
+    from a release before the fingerprint existed, so it is stale too.
+    """
+    reply = _daemon_status()
+    if not reply or not reply.get("ok"):
+        return None
+    if reply.get("code") == config.code_fingerprint():
+        return None
+    restarted = _systemctl("try-restart", SERVICE)
+    if restarted.returncode != 0:
+        return f"cannot restart the service: {_first_line(restarted)}"
+    return None
+
+
+def refresh_workers() -> list[str]:
+    """Re-copy a provisioned voice worker whose plugin source changed.
+
+    `voice setup` copies the workers into the data dir once, so without
+    this an update never reaches them. Only a worker that is already there
+    is refreshed: a machine without the voice stack gains nothing.
+    """
+    root = voice_root()
+    refreshed = []
+    for name, source in WORKER_SOURCES.items():
+        dest = root / name
+        if not dest.is_file() or not source.is_file():
+            continue
+        try:
+            if _sha256(dest) == _sha256(source):
+                continue
+            shutil.copyfile(source, dest)
+        except OSError:
+            continue
+        refreshed.append(name)
+    return refreshed
+
+
 def _installed_unit() -> bool:
     return user_unit().exists() or user_unit().is_symlink()
 
 
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
-    problems = []
-    problem = ensure_ctl_link()
-    if problem:
-        problems.append(problem)
+    problems = ensure_bin_links()
+    # Workers first: a restart below then spawns the new ones.
+    refresh_workers()
     if not off_marker().exists():
-        problem = ensure_unit()
+        problem = ensure_unit() or restart_if_stale()
         if problem:
             problems.append(problem)
-    return _report(problems)
+    return _report_wiring(problems)
 
 
 def on() -> int:
@@ -1037,8 +1141,27 @@ def on() -> int:
     except FileNotFoundError:
         pass
     except OSError as error:
-        return _report([f"cannot clear the off marker: {error}"])
+        return _report_wiring([f"cannot clear the off marker: {error}"])
     return auto()
+
+
+def start() -> int:
+    """Start the service for a summon, unless the user switched it off.
+
+    The overlay's open() and the bar click used to run `systemctl --user
+    start` themselves, so the next summon (or the boot fallback after a shell
+    restart) undid Settings → Daemon service → off: `disable` never blocks
+    `start`. This verb is the one place that knows about the marker. It is
+    quiet on purpose: a summon is not a wiring failure worth a notification.
+    """
+    if off_marker().exists():
+        return 0
+    started = _systemctl("start", SERVICE)
+    if started.returncode != 0:
+        print(f"omikomorebi-wire: cannot start the service: {_first_line(started)}",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 def off() -> int:
@@ -1047,16 +1170,81 @@ def off() -> int:
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("The user asked the service not to start.\n")
     except OSError as error:
-        return _report([f"cannot record the off marker: {error}"])
-    problems = []
-    problem = ensure_ctl_link()
-    if problem:
-        problems.append(problem)
+        return _report_wiring(
+            [f"cannot record the off marker: {error}"],
+            "Omikomorebi could not stop its service",
+        )
+    problems = ensure_bin_links()
     if _installed_unit():
         stopped = _systemctl("disable", "--now", SERVICE)
         if stopped.returncode != 0:
             problems.append(f"cannot stop the service: {_first_line(stopped)}")
+        # `disable` also undoes a unit that `systemctl link` created (that
+        # is its documented undo), so the definition disappears. Put it
+        # back: off stops and disables the service, it does not uninstall
+        # it, and `on` enables the linked unit again.
+        if not user_unit().exists():
+            relinked = _systemctl("link", str(UNIT))
+            if relinked.returncode != 0:
+                problems.append(f"cannot keep the service: {_first_line(relinked)}")
+            _systemctl("daemon-reload")
+    return _report_wiring(problems, "Omikomorebi could not stop its service")
+
+
+def _points_into_plugin(link: Path) -> bool:
+    """A link this plugin made: its target lies inside the plugin folder."""
+    if not link.is_symlink():
+        return False
+    return Path(os.readlink(link)).is_relative_to(PLUGIN)
+
+
+def unwire(only_dead: bool = False) -> list[str]:
+    """Remove the links that point into this plugin folder; return them.
+
+    Never a real file and never a link to anywhere else. With `only_dead`,
+    only links whose target is already gone (the folder was removed).
+    """
+    removed = []
+    for link in (ctl_link(), wire_link(), wants_link(), user_unit(), skills.link_for(skills.OWN)):
+        if not _points_into_plugin(link):
+            continue
+        if only_dead and link.exists():
+            continue
+        try:
+            link.unlink()
+        except OSError:
+            continue
+        removed.append(str(link))
+    if any(path.startswith(str(user_unit().parent)) for path in removed):
+        try:
+            _systemctl("daemon-reload")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return removed
+
+
+def uninstall() -> int:
+    """Undo the first-load wiring, to run *before* `omarchy plugin remove`.
+
+    `omarchy plugin remove` only unloads the QML and deletes the folder: it
+    does not stop the user service, which would keep running from deleted
+    files (PTT key bound, mic open, Hyprland polled) until logout, and it
+    leaves the CLI, unit, wants and skill links dangling. Settings, state and
+    the agent workspace are kept.
+    """
+    problems = []
+    if _installed_unit():
+        stopped = _systemctl("disable", "--now", SERVICE)
+        if stopped.returncode != 0:
+            problems.append(f"cannot stop the service: {_first_line(stopped)}")
+    for path in unwire():
+        print(f"omikomorebi-wire: removed {path}", file=sys.stderr)
     return _report(problems)
+
+
+def plugin_removed() -> bool:
+    """The plugin folder is gone: `omarchy plugin remove` ran under us."""
+    return not (PLUGIN / "manifest.json").exists()
 
 
 def _enabled_state() -> tuple[bool, bool]:
@@ -1078,6 +1266,7 @@ def status() -> dict:
     target = ""
     if link.is_symlink():
         target = str(Path(os.readlink(link)))
+    helper = wire_link()
     unit = user_unit()
     return {
         "ok": True,
@@ -1090,6 +1279,8 @@ def status() -> dict:
         "unitManual": unit.exists() and not unit.is_symlink(),
         "ctl": str(link),
         "ctlTarget": target,
+        "wire": str(helper),
+        "wireTarget": str(Path(os.readlink(helper))) if helper.is_symlink() else "",
     }
 
 
@@ -1137,12 +1328,27 @@ def wakeword_list() -> int:
 
 
 def _report(problems: list[str]) -> int:
+    """Print the problems for the terminal the verb was typed in.
+
+    The voice, Pocket and wake-word verbs only ever run from a terminal (the
+    cards say "run … in a terminal"), so stderr is where the user looks. They
+    must not raise the service notification: its title would be wrong, and
+    it would use up the once-per-login marker that a real wiring failure
+    later in the session needs.
+    """
     for problem in problems:
         print(f"omikomorebi-wire: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def _report_wiring(
+    problems: list[str], summary: str = "Omikomorebi could not start its service"
+) -> int:
+    """`auto`/`on`/`off`: also notify, because the shell runs them unseen."""
+    code = _report(problems)
     if problems:
-        _warn_once("Omikomorebi could not start its service", problems[0])
-        return 1
-    return 0
+        _warn_once(summary, problems[0])
+    return code
 
 
 def _warn_once(summary: str, detail: str) -> None:
@@ -1172,6 +1378,10 @@ def main(argv: list[str] | None = None) -> int:
         return on()
     if command == "off":
         return off()
+    if command == "uninstall":
+        return uninstall()
+    if command == "start":
+        return start()
     if command == "status":
         info = status()
         if "--json" in args:
@@ -1184,6 +1394,8 @@ def main(argv: list[str] | None = None) -> int:
                   + (" (your own copy)" if info["unitManual"] else ""))
             print(f"ctl:     {info['ctl']}"
                   + (f" -> {info['ctlTarget']}" if info["ctlTarget"] else ""))
+            print(f"wire:    {info['wire']}"
+                  + (f" -> {info['wireTarget']}" if info["wireTarget"] else ""))
         return 0
     if command == "voice":
         action = args[1] if len(args) > 1 else "status"
@@ -1297,7 +1509,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     print(
-        "usage: omikomorebi-wire [auto|on|off|status [--json]|voice ...|wakeword ...]",
+        "usage: omikomorebi-wire [auto|on|off|uninstall|status [--json]|voice ...|wakeword ...]",
         file=sys.stderr,
     )
     return 2

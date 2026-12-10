@@ -45,7 +45,8 @@ def test_defaults_when_no_file(sandbox):
     assert "world_dwell" not in settings
     assert "position" not in settings
     assert "motion" not in settings
-    assert settings["ink"] == "#9ece6a"
+    # The ink follows the theme until the user picks one.
+    assert settings["ink"] == "theme"
     assert settings["media"]["animation"] == "party"
     assert settings["media"]["hide_video"] is True
     # The chat agent follows Omarchy's default until the user picks one; the
@@ -70,6 +71,14 @@ def test_an_unknown_avatar_falls_back_to_the_default(sandbox):
     assert config.config()["avatar"] == "omi"
 
 
+def test_a_stored_ink_survives_the_theme_default(sandbox):
+    # 1.0.0 defaulted to the Omarchy preset and every config write stores the
+    # whole merged dict, so existing users keep their green; only a fresh
+    # install follows the theme.
+    write_stored({"ink": "#9ece6a"})
+    assert config.config()["ink"] == "#9ece6a"
+
+
 def test_stored_overrides(sandbox):
     config.update({"size": 320, "ink": "#9ECE6A"})
     settings = config.config()
@@ -91,6 +100,17 @@ def test_broken_file_falls_back_to_defaults(sandbox):
     path.write_text("{not json")
     assert config.config()["tts"] == "off"
     assert config.config()["size"] == 240
+
+
+def test_a_section_stored_as_a_scalar_keeps_its_defaults(sandbox):
+    """A config.json saved with `"listen": "x"` (before `config set` checked
+    types) must not hand a string to the readers that call `.get`."""
+    write_stored({"listen": "x", "muted": None, "media": [1], "ink": "theme"})
+    settings = config.config()
+    assert settings["listen"] == config.DEFAULTS["listen"]
+    assert settings["muted"] == config.DEFAULTS["muted"]
+    assert settings["media"] == config.DEFAULTS["media"]
+    assert settings["ink"] == "theme"  # the rest of the file is kept
 
 
 def test_update_deep_merges_and_persists(sandbox):
@@ -319,6 +339,62 @@ def test_save_leaves_no_temporary_file(sandbox):
     config.update({"size": 300})
     assert path.exists()
     assert not path.with_name(path.name + ".tmp").exists()
+    assert sorted(p.name for p in path.parent.iterdir()) == ["config.json"]
+
+
+def test_concurrent_updates_never_lose_a_setting(sandbox):
+    """Every connection is a thread: two writers on different keys must both
+    land, and neither may ever read a torn file and fall back to defaults."""
+    import threading
+
+    config.update({"ink": "theme"})
+    errors = []
+    torn = []
+
+    def writer(key, values):
+        try:
+            for value in values:
+                config.update({key: value})
+                if config.config()["ink"] != "theme":
+                    torn.append(key)
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=writer, args=("size", [160, 200, 240, 280] * 50)),
+        threading.Thread(target=writer, args=("sleep_after", [0, 5, 15, 30] * 50)),
+        threading.Thread(target=writer, args=("eyes_follow", [True, False] * 100)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert torn == []
+    final = config.config()
+    assert (final["ink"], final["size"], final["sleep_after"], final["eyes_follow"]) == (
+        "theme", 280, 30, False,
+    )
+    assert sorted(p.name for p in config.config_path().parent.iterdir()) == ["config.json"]
+
+
+def test_the_config_is_private(sandbox):
+    """0600 in a 0700 folder: not readable by other users even with a 0755 home."""
+    config.update({"size": 300})
+    path = config.config_path()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_a_folder_from_an_older_build_is_tightened(sandbox):
+    path = config.config_path()
+    path.parent.mkdir(parents=True)
+    path.parent.chmod(0o755)
+    path.write_text("{}")
+    path.chmod(0o644)
+    config.update({"size": 300})
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
 
 
 def test_kokoro_is_an_accepted_provider_and_its_knobs_are_bounded(sandbox):

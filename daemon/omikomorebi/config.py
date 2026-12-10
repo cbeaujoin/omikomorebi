@@ -22,10 +22,13 @@ switches the transit between animated and instant.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import threading
 from pathlib import Path
 
+from . import private
 from .desktop import avatars
 
 DEFAULT_MODEL = str(Path.home() / ".local/share/piper/voices/en_US-lessac-medium.onnx")
@@ -70,12 +73,48 @@ def plugin_version() -> str:
 ONBOARDING_VERSION = plugin_version()
 
 
+def code_fingerprint(root: Path = PLUGIN_ROOT) -> str:
+    """A hash of the code a daemon runs: its Python and the voice workers.
+
+    `omarchy plugin update` fast-forwards the folder and restarts nothing, so
+    a daemon that started on the old files keeps serving the new QML.
+    `omikomorebi-wire auto` compares this with what the running daemon
+    reports in `status` and restarts it when they differ. The workers are in
+    it because the daemon spawns them and holds them for its whole life.
+    """
+    digest = hashlib.sha256()
+    files = [
+        *(root / "daemon").glob("omikomorebi/**/*.py"),
+        root / "daemon" / "run.py",
+        *(root / "tools" / "voice").glob("**/*_worker.py"),
+    ]
+    for path in sorted(files):
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        digest.update(str(path.relative_to(root)).encode() + b"\0" + data + b"\0")
+    return digest.hexdigest()[:16]
+
+
+# What this process loaded; a later edit on disk does not change it.
+RUNNING_CODE = code_fingerprint()
+
+
 def normalize_size(value, fallback: int = 240) -> int:
     try:
         size = int(round(float(value)))
     except (TypeError, ValueError):
         return fallback
     return max(SIZE_MIN, min(SIZE_MAX, size))
+
+
+# Every socket connection runs on its own thread, and update() is a
+# read-modify-write: without one lock around it, two writers (a Settings patch
+# and the chat thread adopting the default agent, a keybind's ctl during a
+# slider drag) lose each other's change. Re-entrant, so set_provider() and
+# update() can share it with save().
+_LOCK = threading.RLock()
 
 
 def config_path() -> Path:
@@ -149,7 +188,10 @@ DEFAULTS = {
         "hide_video": True,  # hide for video and fullscreen windows
         "animation": "party",  # the kit face while music plays
     },
-    "ink": "#9ece6a",  # the Omarchy preset; "theme" follows the shell accent
+    # "theme" follows the shell accent, as the README promises ("drawn in your
+    # theme"); "#9ece6a" is the Omarchy preset, one click away in Look > Ink.
+    # A stored ink is never rewritten, so this only changes fresh installs.
+    "ink": "theme",
     "piper": {"model": DEFAULT_MODEL, "length_scale": 1.0, "volume": 1.0},
     # The Kokoro-ONNX provider (docs/voice/tts/tts-kokoro-onnx.md): a worker process, so
     # none of these are read until the provider registers. The block exists
@@ -309,6 +351,11 @@ def config() -> dict:
     for key, value in _migrate(raw).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
+        elif isinstance(merged.get(key), dict):
+            # A section stored as anything but an object (a hand edit, or a
+            # write from before `config set` checked types) keeps its
+            # defaults: every reader calls `.get` on it.
+            continue
         else:
             merged[key] = value
     # An existing install predates the wizard, so it was onboarded once — but
@@ -402,38 +449,41 @@ def save(settings: dict) -> None:
     # Nothing reaches disk with a provider on and replies silenced, even if a
     # caller bypassed update()/set_provider().
     _couple_voice(settings)
-    path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(settings, indent=2) + "\n")
-    os.replace(tmp, path)
+    # `private.write_text` gives the write its own 0600 temp file and moves it
+    # into place; the lock is the same one update()/set_provider() hold
+    # (re-entrant), so a direct caller of save() cannot interleave with a
+    # read-modify-write either.
+    with _LOCK:
+        private.write_text(config_path(), json.dumps(settings, indent=2) + "\n")
 
 
 def update(patch: dict) -> dict:
     """Deep-merge a patch into the stored config (dicts merge, values replace)."""
-    current = config()
     if "size" in patch:
         patch = dict(patch)
         patch["size"] = normalize_size(patch["size"])
-    for key, value in patch.items():
-        if isinstance(value, dict) and isinstance(current.get(key), dict):
-            current[key].update(value)
-        else:
-            current[key] = value
-    _couple_voice(current, provider_wins=_provider_selected(patch))
-    save(current)
+    with _LOCK:
+        current = config()
+        for key, value in patch.items():
+            if isinstance(value, dict) and isinstance(current.get(key), dict):
+                current[key].update(value)
+            else:
+                current[key] = value
+        _couple_voice(current, provider_wins=_provider_selected(patch))
+        save(current)
     return current
 
 
 def set_provider(name: str) -> dict:
     if name not in TTS_PROVIDERS:
         raise ValueError(f"unknown tts provider {name!r}")
-    current = config()
-    current["tts"] = name
-    # Selecting a provider is the explicit opposite of muting replies: it
-    # turns speaking back on instead of silencing the newly chosen engine.
-    _couple_voice(current, provider_wins=True)
-    save(current)
+    with _LOCK:
+        current = config()
+        current["tts"] = name
+        # Selecting a provider is the explicit opposite of muting replies: it
+        # turns speaking back on instead of silencing the newly chosen engine.
+        _couple_voice(current, provider_wins=True)
+        save(current)
     return current
 
 

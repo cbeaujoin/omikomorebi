@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://omarchy.org"><img src="https://img.shields.io/badge/Omarchy-shell_plugin-2f6fed?style=flat-square" alt="Omarchy plugin"></a>
-  <img src="https://img.shields.io/badge/version-1.0.1-blue?style=flat-square" alt="Version 1.0.1">
+  <img src="https://img.shields.io/badge/version-1.1.0-blue?style=flat-square" alt="Version 1.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
   <a href="THIRD_PARTY.md"><img src="https://img.shields.io/badge/Omi-design_reserved-orange?style=flat-square" alt="Omi design license note"></a>
   <a href="#how-to-contribute"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
@@ -31,11 +31,13 @@
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable --yes
+omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable
 ```
 
-That is the whole install. On the first shell load the plugin wires itself: it
-links `omikomorebi-ctl` into `~/.local/bin`, links its systemd user unit into
+That is the whole install. Omarchy shows what the plugin is, asks you to trust the
+repository, and asks where its bar icon goes; answer there. On the first shell
+load the plugin wires itself: it
+links `omikomorebi-ctl` and `omikomorebi-wire` into `~/.local/bin`, links its systemd user unit into
 `~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
 keeps it current), then enables and starts the daemon. A unit file you already
 have at that path is enabled but never overwritten.
@@ -57,15 +59,20 @@ omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'
 omarchy plugin update io.github.cbeaujoin.omikomorebi
 ```
 
-Remove:
+The next time the shell loads the plugin, the wiring sees that the running
+daemon was started from older code and restarts it, and refreshes any voice
+worker you provisioned.
+
+Remove: undo the wiring first (it stops the service and removes the CLI,
+unit and skill links), then remove the plugin:
 
 ```sh
+~/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/bin/omikomorebi-wire uninstall
 omarchy plugin remove io.github.cbeaujoin.omikomorebi
-systemctl --user disable --now omikomorebi
-rm -f ~/.config/systemd/user/omikomorebi.service \
-      ~/.local/bin/omikomorebi-ctl
-systemctl --user daemon-reload
 ```
+
+If you removed the plugin first, the daemon notices within about 10 seconds,
+stops, and drops the links that pointed into the deleted folder.
 
 Your settings, state, and the character's agent workspace are left in place. To
 remove those too:
@@ -320,11 +327,13 @@ row wakes him.
 
 ### Media
 
-A playing MPRIS player gives Omi the `party` face. A video player, or a
-**real** fullscreen window, makes him step aside until it ends; a maximized or
-tiled window that merely fills the monitor does not — he stays on top of it
-(smart follow parks him in the top middle). Two toggles auto-mute voice and/or
-listening while music plays; another turns the fullscreen/video vanishing off.
+A playing MPRIS player gives Omi the `party` face. A video player showing a
+video (a video file, or a stream in a window; mpv or vlc playing a song is
+music), or a **real** fullscreen window, makes him step aside until it ends;
+a maximized or tiled window that merely fills the monitor does not — he stays
+on top of it (smart follow parks him in the top middle). Two toggles auto-mute
+voice and/or listening while music plays; another turns the
+fullscreen/video vanishing off.
 
 More detail: [chat and skills](docs/usage/chat.md),
 [settings](docs/usage/settings.md), [placement](docs/usage/placement.md), and

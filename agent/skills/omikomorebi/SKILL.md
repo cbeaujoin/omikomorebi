@@ -68,9 +68,10 @@ starts a fresh one and clears the voice turns with it.
 - **Ask before acting** (Settings → Agent) writes the workspace's
   `opencode.json` with ask rules for shell, edits, web access, outside folders
   and subagents. Off leaves your own OpenCode permissions alone.
-- Headless adapters start with each agent's unattended flags; the panel's
-  **terminal** button hands the draft to `omarchy agent prompt` when the chosen
-  agent has no headless mode.
+- Headless adapters keep each agent's own approval policy: its unattended
+  (allow-all) flags are passed only when **Ask before acting** is off. The
+  panel's **terminal** button opens an empty interactive session of the chosen
+  agent and leaves the draft on the clipboard.
 - When Omarchy has a default agent and this plugin has no choice yet, it adopts
   the default once — only if that agent is installed. **follow Omarchy's
   default** clears the pin.
@@ -79,8 +80,8 @@ starts a fresh one and clears the voice turns with it.
 
 The plugin links its own skill and any installed skill pack into
 `~/.agents/skills` (never copies; it heals its own links on start). Settings →
-Agent → Skills shows the state and installs **Mocchi's** triage skill (files
-only, no bar icon) when it is missing. `omikomorebi-ctl skills` prints the
+Agent → Skills shows the state and, when **Mocchi's** triage skill is missing,
+opens Omarchy's `plugin add` in a terminal for the user to confirm. `omikomorebi-ctl skills` prints the
 same. For desktop help, prefer the `omarchy` skill; crashes are
 `diagnose-crash`; symptom → report triage is `mocchi` when present.
 

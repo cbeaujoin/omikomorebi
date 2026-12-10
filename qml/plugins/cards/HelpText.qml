@@ -11,5 +11,6 @@ Text {
     width: parent ? parent.width : 0
     wrapMode: Text.WordWrap
     color: host.dialect.muted
-    font.pixelSize: 10
+    font.family: host.dialect.fontFamily
+    font.pixelSize: host.dialect.fontPx(10)
 }

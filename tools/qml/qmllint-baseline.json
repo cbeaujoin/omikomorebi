@@ -1,0 +1,134 @@
+[
+  {
+    "file": "BarWidget.qml",
+    "id": "missing-property",
+    "message": "Member \"barForeground\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "BarWidget.qml",
+    "id": "missing-property",
+    "message": "Member \"hideTooltip\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "BarWidget.qml",
+    "id": "missing-property",
+    "message": "Member \"run\" not found on type \"QObject\"",
+    "count": 2
+  },
+  {
+    "file": "BarWidget.qml",
+    "id": "missing-property",
+    "message": "Member \"showTooltip\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "Overlay.qml",
+    "id": "uncreatable-type",
+    "message": "Type PanelWindow is not creatable.",
+    "count": 1
+  },
+  {
+    "file": "Overlay.qml",
+    "id": "unqualified",
+    "message": "unknown grouped property scope margins.",
+    "count": 1
+  },
+  {
+    "file": "Overlay.qml",
+    "id": "unresolved-type",
+    "message": "Type margins is used but it is not resolved",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/avatar/OmiAvatar.qml",
+    "id": "unqualified",
+    "message": "Unqualified access",
+    "count": 2
+  },
+  {
+    "file": "qml/plugins/cards/ChatCard.qml",
+    "id": "missing-property",
+    "message": "Member \"family\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/ChatCard.qml",
+    "id": "missing-property",
+    "message": "Member \"iconFont\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/Picker.qml",
+    "id": "missing-property",
+    "message": "Member \"window\" not found on type \"Picker\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/SettingsCard.qml",
+    "id": "missing-property",
+    "message": "Member \"family\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/SettingsCard.qml",
+    "id": "missing-property",
+    "message": "Member \"iconFont\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/SettingsCard.qml",
+    "id": "unqualified",
+    "message": "Unqualified access",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/cards/SettingsCard.qml",
+    "id": "unused-imports",
+    "message": "Unused import",
+    "count": 2
+  },
+  {
+    "file": "qml/plugins/cards/SetupCard.qml",
+    "id": "unused-imports",
+    "message": "Unused import",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/CardShell.qml",
+    "id": "uncreatable-type",
+    "message": "Type PanelWindow is not creatable.",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/CardShell.qml",
+    "id": "unqualified",
+    "message": "unknown grouped property scope margins.",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/CardShell.qml",
+    "id": "unresolved-type",
+    "message": "Type margins is used but it is not resolved",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/Client.qml",
+    "id": "missing-property",
+    "message": "Member \"connected\" not found on type \"QObject\"",
+    "count": 2
+  },
+  {
+    "file": "qml/plugins/Client.qml",
+    "id": "missing-property",
+    "message": "Member \"flush\" not found on type \"QObject\"",
+    "count": 1
+  },
+  {
+    "file": "qml/plugins/Client.qml",
+    "id": "missing-property",
+    "message": "Member \"write\" not found on type \"QObject\"",
+    "count": 1
+  }
+]

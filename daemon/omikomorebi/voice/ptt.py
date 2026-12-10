@@ -4,7 +4,8 @@ A fourth hands-free mode next to off / wake word / always listen. voxtype is
 still the transcriber, but its own hotkeys and config are untouched: the key
 belongs to Omi (``desktop.hotkey``) and the audio goes through ``ear`` like a
 chat microphone. One capture at a time: while a PTT turn is running the wake
-and always-listen loops stand down through the shared busy slot.
+and always-listen loops stand down through the shared busy slot, and an armed
+wake ear is paused for the hold (reason `ptt`) rather than refusing the key.
 """
 
 from __future__ import annotations
@@ -62,12 +63,10 @@ class PushToTalk:
             return {"ok": False, "error": "listening is muted"}
         if self.daemon.ear_panel_open():
             return {"ok": False, "error": "the ear panel owns the microphone"}
-        # One turn at a time: the wake ear owns the microphone when armed, and
-        # a chat listen or an agent turn (thinking/speaking) is already under
-        # way. Talking over either would have two captures or two agent asks
-        # race on the same session.
-        if self.daemon.wake.armed():
-            return {"ok": False, "error": "the wake ear owns the microphone"}
+        # One turn at a time: a wake turn, a chat listen or an agent turn
+        # (thinking/speaking) may already be under way. Talking over any of
+        # them would have two captures or two agent asks race on the same
+        # session. A merely armed wake ear is not a turn: it is paused below.
         if self.daemon._always_busy:
             return {"ok": False, "error": "a turn is already in progress"}
         if self.daemon.state not in ("idle", "error"):
@@ -77,6 +76,13 @@ class PushToTalk:
                 return {"ok": True, "recording": True}
             if not self.daemon.hold_turn("ptt"):
                 return {"ok": False, "error": "a turn is already in progress"}
+            # `wake on` leaves `listen.ptt` (and so the key) in place, so both
+            # can be live. The key is the explicit act: the ear stops scoring
+            # for the hold — the phrase said into PTT cannot also wake it —
+            # and `_run` resumes it on the way out. The slot taken above
+            # already keeps a wake turn from starting.
+            if self.daemon.wake.armed():
+                self.daemon.wake.pause("ptt")
             self._stop = threading.Event()
             self.daemon.set_state("listening")
             self._thread = threading.Thread(
@@ -108,6 +114,7 @@ class PushToTalk:
             path = ear.record(
                 MAX_SECONDS,
                 lambda: stop.is_set() or self.daemon.cancel_event.is_set(),
+                source=str(listen.get("source") or ""),
             )
             if self.daemon.cancel_event.is_set():
                 self.daemon.cancel_event.clear()
@@ -135,6 +142,7 @@ class PushToTalk:
                 elif self.daemon.state in ("listening", "transcribing"):
                     self.daemon.set_state("idle")
             finally:
+                self.daemon.wake.resume("ptt")
                 self.daemon.release_turn("ptt")
 
     def tick(self, force: bool = False) -> None:

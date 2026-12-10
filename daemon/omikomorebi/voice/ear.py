@@ -29,7 +29,13 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PREFIX = (
     "Loading audio file:", "Audio format:", "Processing", "Zero samples",
     "Error:", "WARNING", "INFO", "DEBUG", "using local whisper",
+    # voxtype's VAD is on by default and reports on stdout before the text.
+    "VAD backend:", "VAD:", "Using Whisper VAD", "Whisper VAD unavailable",
+    "Unknown VAD backend",
 )
+# voxtype's VAD verdict on a silent clip: nothing was transcribed, so the
+# whole capture is empty rather than a sentence for the agent.
+NO_SPEECH = "No speech detected"
 
 # Whisper-family silence hallucinations; ignored rather than shown as speech.
 NOISE = {"", "you", "thank you", "thanks", "thank you.", "subtitles by", "."}
@@ -75,12 +81,15 @@ def default_source() -> str:
     return ""
 
 
-def record(seconds: float = 4.0, cancel=None) -> str:
+def record(seconds: float = 4.0, cancel=None, source: str = "") -> str:
     """Record up to `seconds` of 16 kHz mono audio into a temp WAV.
 
     `cancel` is polled a few times a second; when it returns true the
     recorder stops early and whatever was captured is kept — the chat's
     microphone button uses that to make a second click end the capture.
+    `source` is the microphone picked in Settings (`listen.source`); empty
+    means the system default, as for `stream`. Only pipewire's `pw-record`
+    can target it: the `arecord` fallback records the ALSA default.
     """
     fd, path = tempfile.mkstemp(prefix="omikomorebi-", suffix=".wav")
     os.close(fd)
@@ -89,7 +98,7 @@ def record(seconds: float = 4.0, cancel=None) -> str:
             "pw-record", "--rate", "16000", "--channels", "1",
             "--format", "s16",
         ]
-        source = default_source()
+        source = source or default_source()
         if source:
             command += ["--target", source]
         command.append(path)
@@ -391,6 +400,8 @@ def transcribe(path: str, language: str = "") -> str:
             lines = []
             for raw in (result.stdout or "").splitlines():
                 line = ANSI.sub("", raw).strip()
+                if NO_SPEECH in line:
+                    return ""
                 if not line or line.startswith(LOG_PREFIX) or re.match(r"^\d{4}-", line):
                     continue
                 lines.append(line)
@@ -398,21 +409,31 @@ def transcribe(path: str, language: str = "") -> str:
             return "" if text.lower() in NOISE else text
         for binary in ("whisper", "whisper-cli"):
             if shutil.which(binary):
-                command = [
-                    binary, "--model", "base", "--output-txt", "--output-dir",
-                    os.path.dirname(path), path,
-                ]
-                if language:
-                    command += ["--language", language]
-                result = subprocess.run(
-                    command, capture_output=True, text=True, timeout=300,
-                )
-                for name in os.listdir(os.path.dirname(path)):
-                    if name.endswith(".txt"):
-                        text = open(os.path.join(os.path.dirname(path), name)).read().strip()
-                        return "" if text.lower() in NOISE else text
-                if result.returncode != 0:
-                    raise RuntimeError("whisper failed")
+                # A private output directory, and only the file named after
+                # this capture: the capture lives in the shared temp dir, and
+                # "the first .txt in it" was any other program's (or user's)
+                # file, or the last turn's transcript, never cleaned up.
+                with tempfile.TemporaryDirectory(prefix="omikomorebi-whisper-") as out:
+                    command = [
+                        binary, "--model", "base", "--output-txt", "--output-dir",
+                        out, path,
+                    ]
+                    if language:
+                        command += ["--language", language]
+                    result = subprocess.run(
+                        command, capture_output=True, text=True, timeout=300,
+                    )
+                    if result.returncode != 0:
+                        raise RuntimeError("whisper failed")
+                    stem = os.path.splitext(os.path.basename(path))[0]
+                    try:
+                        with open(
+                            os.path.join(out, stem + ".txt"), encoding="utf-8"
+                        ) as handle:
+                            text = handle.read().strip()
+                    except OSError:
+                        continue
+                return "" if text.lower() in NOISE else text
         endpoint = os.environ.get("WHISPER_API_BASE", "").rstrip("/")
         key = os.environ.get("WHISPER_API_KEY", "")
         if endpoint and key:
@@ -451,8 +472,10 @@ def transcribe(path: str, language: str = "") -> str:
                 pass
 
 
-def hear(seconds: float = 4.0, language: str = "", cancel=None) -> str:
-    path = record(seconds, cancel)
+def hear(
+    seconds: float = 4.0, language: str = "", cancel=None, source: str = ""
+) -> str:
+    path = record(seconds, cancel, source=source)
     try:
         # A cancelled capture is not a transcription job: the caller wants the
         # turn dropped, not half a sentence sent to the agent.

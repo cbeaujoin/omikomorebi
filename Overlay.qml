@@ -29,6 +29,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons as Commons
 import "vendor/avatars/kits.js" as Kits
@@ -90,7 +91,7 @@ Item {
     // user service. The helper is idempotent and respects `service-off`, so a
     // shell restart re-checks it without ever fighting the user.
     const wire = Qt.resolvedUrl("bin/omikomorebi-wire").toString().replace(/^file:\/\//, "")
-    Quickshell.execDetached(["python3", wire, "auto"])
+    Quickshell.execDetached([wire, "auto"])
   }
 
   Timer {
@@ -111,6 +112,11 @@ Item {
   // drags Omi the spring is off: the pointer leads, the body follows.
   property real omiX: 1100
   property real omiY: 520
+  // Where Omi is headed, without the spring: the latest `move` or drag
+  // position. The overlay's screen follows this, not the eased omiX/omiY, so
+  // a move to another monitor switches the surface once instead of mid-flight.
+  property real spotX: 1100
+  property real spotY: 520
   property bool grabbed: false
   // Motion personalities: the spring that carries Omi between perches, the
   // gooey stretch under a drag, and the squash on landing.
@@ -222,6 +228,8 @@ Item {
   property bool crtBusy: false
 
   function moveOmi(x, y) {
+    root.spotX = x
+    root.spotY = y
     if (client.motion === "teleport" && client.motionOn && !root.grabbed
         && root.fullMotion) {
       root.crtTarget = [x, y]
@@ -276,8 +284,9 @@ Item {
     id: demoOutTimer
     interval: 220
     onTriggered: {
-      const room = root.demoX + 240 + root.omiSize <= root.screenW - 8
-      const target = Math.max(8, Math.min(root.screenW - root.omiSize - 8,
+      const right = root.screenX + root.screenW
+      const room = root.demoX + 240 + root.omiSize <= right - 8
+      const target = Math.max(root.screenX + 8, Math.min(right - root.omiSize - 8,
         root.demoX + (room ? 240 : -240)))
       if (client.motion === "rolling") omi.roll(target - root.omiX)
       root.moveOmi(target, root.omiY)
@@ -373,6 +382,10 @@ Item {
   readonly property color fg: Commons.Color.foreground
   readonly property color bg: Commons.Color.background
   readonly property color acc: Commons.Color.accent
+  // The cards' error/recording colour and the shell's font, read once here.
+  readonly property color urg: Commons.Color.urgent
+  readonly property string fontFamily: Commons.Style.fontFamily
+  readonly property real fontScale: Commons.Style.fontScale
 
   readonly property color inkColor: {
     const value = String(client.ink || "theme")
@@ -430,7 +443,9 @@ Item {
     if (client) client.wanted = true
     // A previous Quit stopped the daemon to free its memory; summoning Omi
     // brings it back (the unit is a user service, so this needs no password).
-    Quickshell.execDetached(["systemctl", "--user", "start", "omikomorebi"])
+    // The helper owns the rule: Settings → Daemon service → off stays off.
+    const wire = Qt.resolvedUrl("bin/omikomorebi-wire").toString().replace(/^file:\/\//, "")
+    Quickshell.execDetached([wire, "start"])
     if (args.settings === true) {
       setupOpen = false
       settingsOpen = true
@@ -472,7 +487,10 @@ Item {
   }
 
   function closeChat() {
-    // Closing the panel neither revives an expired reply nor ends a live one.
+    // Closing the panel leaves a live turn alone: the reply still bubbles and
+    // the bar still cues it. Only Escape stops it, through the card's own
+    // handler (the docked card) or the popout's shortcut, which cancel
+    // before the panel closes.
     chatOpen = false
     chatPopout = false
   }
@@ -615,19 +633,92 @@ Item {
 
   // ------------------------------------------------------------------- panel
 
-  // The fixed screen frame, shared by Omi and the bubble. Keep this off
-  // `win.screen`: the window binds its screen to this, so reading it back
-  // would be a binding loop.
-  readonly property var screenInfo:
-    Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  // The screen frame, shared by Omi, the bubble and the cards: the monitor
+  // Omi is on. The daemon places him on the focused monitor in global
+  // coordinates, so the overlay goes where he is instead of staying on the
+  // first screen (where a spot on monitor 2 was off its surface, and he
+  // vanished). The screen holding his box's centre wins; between screens of
+  // different sizes, the nearest. Keep this off `win.screen`: the window
+  // binds its screen to this, so reading it back would be a binding loop.
+  readonly property var screenInfo: {
+    const screens = Quickshell.screens
+    if (screens.length === 0) return null
+    const cx = root.spotX + root.omiSize / 2
+    const cy = root.spotY + root.omiSize / 2
+    let best = screens[0]
+    let bestDistance = Infinity
+    for (let i = 0; i < screens.length; i++) {
+      const s = screens[i]
+      const dx = Math.max(s.x - cx, 0, cx - (s.x + s.width))
+      const dy = Math.max(s.y - cy, 0, cy - (s.y + s.height))
+      const distance = dx * dx + dy * dy
+      if (distance < bestDistance) {
+        best = s
+        bestDistance = distance
+      }
+    }
+    return best
+  }
   readonly property int screenX: screenInfo ? screenInfo.x : 0
   readonly property int screenY: screenInfo ? screenInfo.y : 0
   readonly property int screenW: screenInfo && screenInfo.width > 0 ? screenInfo.width : 1920
   readonly property int screenH: screenInfo && screenInfo.height > 0 ? screenInfo.height : 1080
 
+  // The bars' exclusive zones on this screen, {top, right, bottom, left} in
+  // logical px: Hyprland's own monitor record (`reserved` is [left, top,
+  // right, bottom]), the same numbers the daemon places Omi inside. Without
+  // it, the old fixed 52 px top strip.
+  readonly property var screenMonitor: screenInfo ? Hyprland.monitorFor(screenInfo) : null
+  readonly property var screenInsets: {
+    const ipc = root.screenMonitor ? root.screenMonitor.lastIpcObject : null
+    const r = ipc ? ipc.reserved : null
+    if (!r || r.length !== 4) return {top: 52, right: 0, bottom: 0, left: 0}
+    return {top: r[1], right: r[2], bottom: r[3], left: r[0]}
+  }
+  // A bar can be moved, resized or hidden while the shell runs, and the
+  // monitor record is only re-read on request: refresh it as a card opens.
+  readonly property bool anyCardOpen: root.chatOpen || root.settingsOpen || root.setupOpen
+  onAnyCardOpenChanged: {
+    if (root.anyCardOpen) Hyprland.refreshMonitors()
+  }
+
   // Omi on screen, in the same local frame the panel margins use.
-  readonly property int omiLocalX: root.omiX - root.screenX
-  readonly property int omiLocalY: root.omiY - root.screenY
+  // Clamped to the screen frame: a spot can be outside this screen (a pushed
+  // move from the monitor that was just removed), and drawing it there would
+  // make Omi and his cards invisible until the daemon re-places him.
+  readonly property int omiLocalX: Math.max(
+    0, Math.min(root.screenW - root.omiSize, root.omiX - root.screenX))
+  readonly property int omiLocalY: Math.max(
+    0, Math.min(root.screenH - root.omiSize, root.omiY - root.screenY))
+
+  // An output that leaves takes the layer surface with it, and a window whose
+  // screen vanished is not recreated on the screen that now holds Omi: a
+  // short hide remaps it (the window itself stays alive and connected).
+  // Only a spot outside every remaining screen triggers this (the output it
+  // was on is gone), so plugging a monitor in never flashes the overlay.
+  property bool screenPulse: true
+  function checkScreens() {
+    const screens = Quickshell.screens
+    if (screens.length === 0) return
+    const cx = root.spotX + root.omiSize / 2
+    const cy = root.spotY + root.omiSize / 2
+    for (let i = 0; i < screens.length; i++) {
+      const s = screens[i]
+      if (cx >= s.x && cx < s.x + s.width && cy >= s.y && cy < s.y + s.height)
+        return
+    }
+    root.screenPulse = false
+    screenPulseTimer.restart()
+  }
+  Timer {
+    id: screenPulseTimer
+    interval: 150
+    onTriggered: root.screenPulse = true
+  }
+  Connections {
+    target: Quickshell
+    function onScreensChanged() { root.checkScreens() }
+  }
 
   // Panel layout. Where the chat, settings, and About cards sit relative to
   // Omi is pure math on Omi's box and the screen: it lives in
@@ -641,6 +732,7 @@ Item {
     omiSize: root.omiSize,
     screenW: root.screenW,
     screenH: root.screenH,
+    insets: root.screenInsets,
     chatOpen: root.chatOpen && !root.chatPopout,
     settingsOpen: root.settingsOpen
   })
@@ -665,36 +757,53 @@ Item {
 
   PanelWindow {
     id: win
-    visible: root.opened && !client.vanish
+    visible: root.opened && !client.vanish && root.screenPulse
     screen: root.screenInfo
     color: "transparent"
 
     WlrLayershell.namespace: "omikomorebi"
     WlrLayershell.layer: WlrLayer.Overlay
+    // Only the menu needs keys: it takes the surface's focus while it is
+    // open, and releases it (back to the window that had it) on close.
+    WlrLayershell.keyboardFocus: root.menuOpen
+      ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     // Full screen, always: the surface must not move while the pointer does.
     anchors { top: true; bottom: true; left: true; right: true }
     margins { top: 0; bottom: 0; left: 0; right: 0 }
 
-    // Input over Omi only. The bubble is display-only, so it never needs the
-    // mask; keeping the mask on the character also keeps the mouth and the
-    // menu reachable when the bubble flips below or beside it. Everywhere else
-    // stays click-through. While the menu is open the mask is the whole
-    // screen, so its dismissal area sees every outside click.
+    // Input over Omi, plus the speech bubble while it shows: a click on the
+    // bubble opens the chat (`pressBubble` below), and `BubbleLayout` always
+    // places it outside Omi's box, so a mask on the character alone sent that
+    // click to the window underneath. The bubble sits beside the box, so
+    // the mouth and the menu stay reachable. Everywhere else stays
+    // click-through. While the menu is open the mask is the whole screen, so
+    // its dismissal area sees every outside click.
+    //
+    // While a button is held on Omi (a drag, a right-drag resize) the mask is
+    // the whole screen too. A drag moves the box, and the input region has to
+    // reach the compositor before it follows: with continuous motion the
+    // pointer crossed the edge of the region it pressed in and stopped
+    // reporting motion, so Omi was left behind about half a box from where
+    // the drag started. A whole-screen mask for the hold keeps every motion
+    // and the release on this surface, whatever the compositor's grab rules.
+    readonly property bool wholeScreenInput: root.menuOpen || pointer.pressed
     mask: Region {
-      x: root.menuOpen ? 0 : omi.x
-      y: root.menuOpen ? 0 : omi.y
-      width: root.menuOpen ? win.width : omi.width
-      height: root.menuOpen ? win.height : omi.height
+      x: win.wholeScreenInput ? 0 : omi.x
+      y: win.wholeScreenInput ? 0 : omi.y
+      width: win.wholeScreenInput ? win.width : omi.width
+      height: win.wholeScreenInput ? win.height : omi.height
+
+      Region { item: root.bubbleShown ? bubble : null }
     }
 
     OmiAvatar {
       id: omi
       width: root.omiSize
       height: root.omiSize
-      x: root.omiX - root.screenX
-      y: root.omiY - root.screenY
+      x: root.omiLocalX
+      y: root.omiLocalY
       ink: root.inkColor
       avatar: root.avatar
       turnEnabled: root.avatarTurn
@@ -709,6 +818,7 @@ Item {
       listeningMode: client.alwaysListening
       ambient: root.settingsOpen ? "settings" : ""
       hovered: pointer.containsMouse && pointer.overOmi
+      grabbed: root.grabbed
       gooFactor: root.motion.goo
       gooMax: root.motion.gooMax
       squashX: root.motion.squashX
@@ -798,8 +908,11 @@ Item {
           if (dx === 0 && dy === 0) return
           // mouse.x/y are screen coordinates (the surface is full screen and
           // fixed), so this is the pointer's own motion: 1:1, no feedback.
-          root.omiX = Math.max(0, Math.min(root.screenW - root.omiSize, root.omiX + dx))
-          root.omiY = Math.max(0, Math.min(root.screenH - root.omiSize, root.omiY + dy))
+          // omiX/omiY are global: clamp to this screen's frame, not to 0.
+          root.omiX = Math.max(root.screenX, Math.min(root.screenX + root.screenW - root.omiSize, root.omiX + dx))
+          root.omiY = Math.max(root.screenY, Math.min(root.screenY + root.screenH - root.omiSize, root.omiY + dy))
+          root.spotX = root.omiX
+          root.spotY = root.omiY
           if (!precise) omi.grabMove(dx, dy)
           travelled += Math.abs(dx) + Math.abs(dy)
         } else if (button === Qt.RightButton) {
@@ -889,10 +1002,18 @@ Item {
         button = Qt.NoButton
       }
 
+      // Deltas add up to whole notches, and a touchpad swipe is one step
+      // (Size.wheel); a horizontal scroll is not a resize.
+      property var wheelState: ({})
       onWheel: function (wheel) {
         if (!overOmi) return
-        root.applySize(Size.next(root.omiSize,
-          wheel.angleDelta.y > 0 ? 1 : -1))
+        const turn = Size.wheel(wheelState, wheel.angleDelta.y, wheel.phase)
+        wheelState = turn.state
+        if (turn.steps === 0) return
+        let size = root.omiSize
+        for (let i = 0; i < Math.abs(turn.steps); i++)
+          size = Size.next(size, turn.steps)
+        root.applySize(size)
       }
     }
 
@@ -927,7 +1048,8 @@ Item {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Commons.Color.foreground
-        font.pixelSize: 12
+        font.family: Commons.Style.fontFamily
+        font.pixelSize: Commons.Style.fontPx(12 / 12)
       }
     }
 
@@ -945,6 +1067,7 @@ Item {
       omiSize: root.omiSize
       avoid: root.bubbleBlockers
       model: root.menuModel()
+      onDismissed: root.menuOpen = false
       foreground: root.fg
       accent: root.acc
       background: root.bg
@@ -1032,6 +1155,8 @@ Item {
   CardShell {
     id: settings
     namespace: "omikomorebi-settings"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.settingsOpen
     hostOpen: root.opened
     vanished: client.vanish
@@ -1073,14 +1198,17 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onCloseRequested: root.settingsOpen = false
       onPatch: function (value) { client.setConfig(value) }
       onMute: function (value) { client.setMuted(value.listen, value.voice) }
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
-      onWakeTestRequested: client.wakeTest()
-      onWakeTestStopRequested: client.wakeTestStop()
+      onWakeTestRequested: client.startWakeTest()
+      onWakeTestStopRequested: client.stopWakeTest()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onCancelRequested: client.cancel()
       onChatReset: client.chatReset()
@@ -1115,6 +1243,8 @@ Item {
   CardShell {
     id: setupPanel
     namespace: "omikomorebi-setup"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.setupOpen
     hostOpen: root.opened
     vanished: client.vanish
@@ -1152,12 +1282,15 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onPatch: function (value) { client.setConfig(value) }
       onSizeRequested: function (px) { root.applySize(px) }
       onTestVoice: client.testVoice()
-      onWakeTestRequested: client.wakeTest()
-      onWakeTestStopRequested: client.wakeTestStop()
+      onWakeTestRequested: client.startWakeTest()
+      onWakeTestStopRequested: client.stopWakeTest()
       onTestListen: client.send(JSON.stringify({cmd: "listen"}))
       onCancelRequested: client.cancel()
       onDemoMotion: root.demoMotion()
@@ -1196,6 +1329,8 @@ Item {
   CardShell {
     id: chatPanel
     namespace: "omikomorebi-chat"
+    // The cards open beside Omi, so on his screen.
+    screen: root.screenInfo
     open: root.chatOpen && !root.chatPopout
     hostOpen: root.opened
     vanished: client.vanish
@@ -1212,7 +1347,7 @@ Item {
       chat: client.chat
       skills: client.skills
       notice: client.chatNotice
-      state: client.omiState
+      daemonState: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
@@ -1220,6 +1355,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()
@@ -1237,15 +1375,18 @@ Item {
   }
 
   // The same conversation as a normal window; created only while popped out,
-  // so no hidden window lingers behind the shell.
+  // so no hidden window lingers behind the shell. It does not step aside for
+  // video like the overlay-layer surfaces: it is an ordinary window under any
+  // fullscreen one, and unloading it destroyed the typed draft, the scroll
+  // and the window's place whenever any player looked like video.
   LazyLoader {
-    active: root.chatOpen && root.chatPopout && root.opened && !client.vanish
+    active: root.chatOpen && root.chatPopout && root.opened
 
     ChatWindow {
       chat: client.chat
       skills: client.skills
       notice: client.chatNotice
-      state: client.omiState
+      daemonState: client.omiState
       muted: client.mutedListen
       alwaysListening: client.alwaysListening
       terminalAvailable: root.terminalAvailable
@@ -1253,6 +1394,9 @@ Item {
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background
+      urgent: root.urg
+      fontFamily: root.fontFamily
+      fontScale: root.fontScale
 
       onSend: function (text) { root.sendChat(text) }
       onCancelRequested: root.cancelChat()

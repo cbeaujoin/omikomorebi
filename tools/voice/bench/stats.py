@@ -17,8 +17,10 @@ import sys
 
 
 def call(payload: dict) -> dict:
+    # The daemon's rule: never a shared /tmp (see server.runtime_dir).
     path = os.path.join(
-        os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omikomorebi.sock"
+        os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+        "omikomorebi.sock",
     )
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:

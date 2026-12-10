@@ -221,47 +221,49 @@ def test_status_names_the_four_tiers(home, omarchy_tree):
     assert info["lines"][0].startswith("skills in ")
 
 
-def _fake_omarchy(monkeypatch, *, creates: bool = True, fail: str = ""):
-    calls = []
+def _fake_terminal(monkeypatch, *, fail: bool = False):
+    opened = []
 
-    class Result:
-        returncode = 0
-        stdout = "[]"
-        stderr = ""
+    def popen(argv, **kwargs):
+        if fail:
+            raise OSError("no terminal")
+        opened.append(list(argv))
 
-    def run(argv, **kwargs):
-        calls.append(list(argv))
-        result = Result()
-        if "add" in argv:
-            if fail:
-                result.returncode = 1
-                result.stderr = fail
-                return result
-            if creates:
-                _install_mocchi(_mocchi_plugin())
-        return result
-
-    monkeypatch.setattr(skills.shutil, "which", lambda name: "/usr/bin/omarchy")
-    monkeypatch.setattr(skills.subprocess, "run", run)
-    return calls
+    monkeypatch.setattr(skills.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(skills.subprocess, "Popen", popen)
+    return opened
 
 
-def test_install_mocchi_never_enables_its_widget(home, monkeypatch):
-    calls = _fake_omarchy(monkeypatch)
+def test_install_mocchi_asks_the_user_in_a_terminal(home, monkeypatch):
+    opened = _fake_terminal(monkeypatch)
     result = skills.install_mocchi()
-    assert result["ok"] is True
-    install = [call for call in calls if "add" in call][0]
-    assert install == ["omarchy", "plugin", "add", skills.MOCCHI_URL, "--yes"]
-    assert "--enable" not in install
+    assert result["ok"] is True and result["pending"] is True
+    assert result["installed"] is False
+    assert opened[0][0] == skills.TERMINAL
+    command = opened[0][1]
+    # Omarchy's own trust warning and confirmation: never --yes, never --enable.
+    assert command.startswith(f"omarchy plugin add {skills.MOCCHI_URL} && ")
+    assert "--yes" not in command and "--enable" not in command
+    assert command.endswith(" skills link mocchi")
+    # Nothing is linked until the user has said yes in that terminal.
+    assert not (home / ".agents" / "skills" / "mocchi").exists()
+
+
+def test_install_mocchi_links_an_already_added_checkout(home, monkeypatch):
+    opened = _fake_terminal(monkeypatch)
+    _install_mocchi(_mocchi_plugin())
+    result = skills.install_mocchi()
+    assert result["ok"] is True and result["installed"] is True
+    assert opened == []
     assert (home / ".agents" / "skills" / "mocchi").is_symlink()
     assert result["enabled"] is False
 
 
-def test_install_mocchi_surfaces_the_first_stderr_line(home, monkeypatch):
-    _fake_omarchy(monkeypatch, fail="fatal: could not read from remote")
+def test_install_mocchi_reports_a_terminal_that_will_not_open(home, monkeypatch):
+    _fake_terminal(monkeypatch, fail=True)
     result = skills.install_mocchi()
     assert result["ok"] is False
-    assert result["error"] == "fatal: could not read from remote"
+    assert "no terminal" in result["error"]
 
 
 def test_install_mocchi_requires_the_omarchy_command(home):

@@ -18,7 +18,8 @@ Column {
     : ""
   width: parent.width
   spacing: host.dialect.rowGap
-        Row {
+        Flow {
+          width: parent.width
           spacing: 6
           ChoiceBtn { dialect: host.dialect; 
             label: "instant"
@@ -100,7 +101,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "Transit only; it never changes where he goes."
                 + (host.dialect.fullMotion ? " The chosen style is what he uses."
                    : " Omi is position-only: jelly, rolling, teleport, matrix and particles are disabled; switch to Ghostmi for the full set.")

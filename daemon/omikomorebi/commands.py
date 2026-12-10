@@ -16,7 +16,7 @@ import threading
 
 from . import config as configmod
 from .agent import agentchat, agents, contract, skills
-from .desktop import agentwin, avatars, clipboard
+from .desktop import agentwin, avatars, clipboard, hyprland
 from .voice import ear, probe, providers, speak, welcome
 
 
@@ -122,6 +122,54 @@ def _config_reply(settings: dict, daemon=None) -> dict:
 # only the `setup done` verb writes.
 _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 
+# The settings that loosen the agent's own guard. The agent is taught to run
+# `omikomorebi-ctl config set`, and a user who allowed that once has allowed
+# it for every key: one injected `config set agent_ask false` would delete the
+# workspace's ask rules and add the allow-all flags for every later turn. So
+# switching them *off* is a Settings-card intent (the overlay's own
+# connection), never a ctl line; switching them back on is always allowed.
+_GUARD_OFF = ("agent_ask",)
+# Writing `agent` is taught to the model too (`instructions.md`), and most
+# choices are harmless. Picking an agent with no approval step is not: it
+# reaches the same end state as `agent_ask: false`, without touching the
+# switch. So that one value is a Settings-card intent, like the switch itself.
+_GUARD_AGENTS = "agent"
+
+
+def _type_error(name: str, value, default) -> str | None:
+    """Why a patched value cannot stand where `default` stands, or None.
+
+    The readers trust the shape of DEFAULTS (`listen.get(...)`, `bool(...)`),
+    so a value of another type is refused here rather than stored: ctl falls
+    back to a raw string when its argument is not JSON, which once saved
+    `listen: "x"` and dropped every connection until the file was hand-edited.
+    A dict is checked key by key; keys DEFAULTS does not list pass through.
+    """
+    if isinstance(default, dict):
+        if not isinstance(value, dict):
+            return f"setting {name!r} must be an object"
+        for key, sub in value.items():
+            if key in default:
+                error = _type_error(f"{name}.{key}", sub, default[key])
+                if error:
+                    return error
+        return None
+    if isinstance(default, bool):
+        ok = isinstance(value, bool)
+        kind = "true or false"
+    elif isinstance(default, (int, float)):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        kind = "a number"
+    elif isinstance(default, str):
+        ok = isinstance(value, str)
+        kind = "a string"
+    elif isinstance(default, list):
+        ok = isinstance(value, list)
+        kind = "a list"
+    else:
+        return None
+    return None if ok else f"setting {name!r} must be {kind}"
+
 
 def _config_set(daemon, message: dict) -> dict:
     patch = message.get("patch")
@@ -135,8 +183,28 @@ def _config_set(daemon, message: dict) -> dict:
     read_only = sorted(key for key in patch if key in _READ_ONLY)
     if read_only:
         return {"ok": False, "error": f"setting {read_only[0]!r} is read-only"}
+    for key, value in patch.items():
+        error = _type_error(key, value, configmod.DEFAULTS[key])
+        if error:
+            return {"ok": False, "error": error}
+    if not message.get("_overlay"):
+        loosened = sorted(key for key in _GUARD_OFF if key in patch and patch[key] is not True)
+        if loosened:
+            return {
+                "ok": False,
+                "error": f"setting {loosened[0]!r} can only be turned off in Settings",
+            }
+        chosen = patch.get(_GUARD_AGENTS)
+        if isinstance(chosen, str) and chosen in agents.NO_APPROVAL:
+            return {
+                "ok": False,
+                "error": f"agent {chosen!r} cannot ask; only Settings can pick it",
+            }
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
+    if isinstance(patch.get("wakeword"), dict):
+        patch = dict(patch)
+        patch["wakeword"] = _wake_model_on_enable(daemon, patch["wakeword"])
     settings = configmod.update(patch)
     daemon._apply_config(settings)
     if "wakeword" in patch:
@@ -206,7 +274,9 @@ def _skills(daemon, message: dict) -> dict:
         if not reply["ok"]:
             reply["error"] = result.get("error", "install failed")
         else:
-            reply["note"] = "Mocchi's triage skill is installed (files only, no bar icon)"
+            reply["note"] = result.get("note") or (
+                "Mocchi's triage skill is installed (files only, no bar icon)"
+            )
     elif action in ("link", "unlink"):
         skill_id = str(message.get("id") or "").strip()
         if not skill_id:
@@ -271,6 +341,11 @@ def _place(daemon, message: dict) -> dict:
         x, y = int(message.get("x")), int(message.get("y"))
     except (TypeError, ValueError):
         return {"ok": False, "error": "place needs integer x and y"}
+    # Any caller can send any point (ctl, the agent): keep the whole box on a
+    # monitor, as the overlay's own drag does, so "place 99999 99999" cannot
+    # park Omi off every screen until something re-follows.
+    size = configmod.normalize_size(configmod.config().get("size"))
+    x, y = hyprland.clamp_to_monitors(x, y, size)
     daemon.roaming.on_move(x, y)
     # Echo the spot so an external caller (a script, a future layout
     # command) can put Omi somewhere without a drag. The overlay's own
@@ -310,6 +385,19 @@ def _chat(daemon, message: dict) -> dict:
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )
+
+
+def _approve(daemon, message: dict) -> dict:
+    """A headless agent's permission prompt (approve_mcp.py), answered on the card.
+
+    Blocks this connection until the user answers or the wait times out; the
+    reply carries Claude's allow/deny shape under `decision`.
+    """
+    tool_input = message.get("input")
+    decision = agentchat.request_permission(
+        str(message.get("tool") or ""), tool_input if isinstance(tool_input, dict) else {}
+    )
+    return {"ok": True, "decision": decision}
 
 
 def _copy(text: str) -> dict:
@@ -365,11 +453,32 @@ def _clear(daemon, message: dict) -> dict:
     return result
 
 
+def _wake_model_on_enable(daemon, wake_patch: dict) -> dict:
+    """Turning the ear on also picks an installed model if the stored one is not.
+
+    Otherwise `enabled: true` with the shipped default (`ghostmi`, not
+    downloadable yet) arms nothing and retries in the background forever. A
+    patch that names its own model is left alone.
+    """
+    if wake_patch.get("enabled") is not True or "model" in wake_patch:
+        return wake_patch
+    wanted = str((configmod.config().get("wakeword") or {}).get("model") or "")
+    model = daemon.wake.fallback_model(wanted)
+    if model is None:
+        return wake_patch
+    print(
+        f"omikomorebi: wake model {wanted!r} is not installed; using {model!r}",
+        flush=True,
+    )
+    return {**wake_patch, "model": model}
+
+
 def _wake(daemon, message: dict) -> dict:
     """The wake ear: toggle, status, and a calibration window."""
     action = str(message.get("action") or "status")
     if action in ("on", "off"):
-        settings = configmod.update({"wakeword": {"enabled": action == "on"}})
+        wake_patch = _wake_model_on_enable(daemon, {"enabled": action == "on"})
+        settings = configmod.update({"wakeword": wake_patch})
         daemon._apply_config(settings)
     elif action == "test":
         seconds = daemon.wake.begin_test()
@@ -433,6 +542,7 @@ def _status(daemon, message: dict) -> dict:
         "motion_style": settings.get("motion_style", "calm"),
         "position_mode": settings.get("position_mode", "smart_follow"),
         "turns": daemon.turns,
+        "code": configmod.RUNNING_CODE,
     }
 
 
@@ -508,6 +618,7 @@ _VERBS = {
     "mute": _mute,
     "place": _place,
     "chat": _chat,
+    "approve": _approve,
     "forget": _clear,
     "tts test": _tts_test,
     "voice": _voice,
@@ -524,18 +635,31 @@ _VERBS = {
 }
 
 
-def handle(daemon, line: str) -> dict:
-    """One ctl line in, one JSON reply out."""
+def handle(daemon, line: str, overlay: bool = False) -> dict:
+    """One ctl line in, one JSON reply out.
+
+    `overlay` is True for lines on the avatar connection (the Settings card
+    and the chat speak the ctl dialect there); a plain ctl connection, which
+    is what the agent's `omikomorebi-ctl` opens, is not.
+    """
     try:
         message = json.loads(line)
     except ValueError:
         return {"ok": False, "error": "bad json"}
     if not isinstance(message, dict):
         return {"ok": False, "error": "bad json"}
+    # Set here, never read from the line: a ctl client cannot claim it.
+    message["_overlay"] = bool(overlay)
     cmd = str(message.get("cmd") or "")
     # Dev-only verbs come from tools/voice/bench/; Omi's own table stays
     # untouched by the bench.
     verb = _VERBS.get(cmd) or probe.verb(cmd)
     if verb is None:
         return {"ok": False, "error": f"unknown command {str(message.get('cmd') or '')!r}"}
-    return verb(daemon, message)
+    # A verb that raises must still answer: the overlay shares its connection
+    # with every pushed verb, so an uncaught error here used to end it.
+    try:
+        return verb(daemon, message)
+    except Exception as error:  # noqa: BLE001 - the contract is one reply per line
+        print(f"omikomorebi: {cmd} failed: {error!r}", flush=True)
+        return {"ok": False, "error": f"{cmd} failed: {type(error).__name__}"}

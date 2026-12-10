@@ -130,6 +130,25 @@ Rectangle {
     }
   }
 
+  // Keyboard and screen readers: Tab reaches the control, Return/Enter/Space
+  // press it (as the shell's Ui/Button does), and it announces its name.
+  activeFocusOnTab: action.on
+  Keys.onReturnPressed: action.clicked()
+  Keys.onEnterPressed: action.clicked()
+  Keys.onSpacePressed: action.clicked()
+  Accessible.role: Accessible.Button
+  Accessible.name: action.hint !== "" ? action.hint : action.glyph
+  Accessible.onPressAction: action.clicked()
+  // The focus ring: drawn inside the control, so a clipping scroll area
+  // cannot cut it off.
+  Rectangle {
+    anchors.fill: parent
+    radius: action.radius
+    color: "transparent"
+    border.width: 2
+    border.color: action.accent
+    visible: action.activeFocus
+  }
   HoverHandler { id: actionHover }
   ToolTip.visible: actionHover.hovered && action.hint !== ""
   ToolTip.delay: 400

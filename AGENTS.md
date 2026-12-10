@@ -104,7 +104,8 @@ Editing the checkout does **not** change the running shell until
   copy-paste fragments for config files the host owns, grouped by the system
   that owns the destination (`integrations/hyprland/bindings.lua`,
   `integrations/omarchy/menu.jsonc`). Nothing links or writes them: `setup/wire.py`
-  installs only `bin/omikomorebi-ctl` and `systemd/omikomorebi.service`. Keep
+  installs only `bin/omikomorebi-ctl`, `bin/omikomorebi-wire` and
+  `systemd/omikomorebi.service`. Keep
   that distinction — do not fold `bin/` or `systemd/` into `integrations/`, or
   call these files "installed".
 - **No symlinks inside the plugin root.** `omarchy plugin validate` (the gate)
@@ -123,12 +124,14 @@ Editing the checkout does **not** change the running shell until
   files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) are written when the agent
   folder is the default one, or when the file already carries the managed
   header; a user-chosen workspace never gains a file it did not have, and a
-  foreign file is never replaced. The headless agents get no permission flag
-  unless *ask before acting* is off (`agents.ALLOW_ALL`), and the chat text
-  reaches them on stdin or through a `0600` file, never in argv.
+  foreign file is never replaced. The headless agents get no allow-all flag
+  unless *ask before acting* is off (`agents.ALLOW_ALL`); while it is on,
+  Claude's prompts go to the chat card through `daemon/omikomorebi/agent/approve_mcp.py`
+  (`agentchat.APPROVAL_AGENTS`). The chat text reaches them on stdin or
+  through a `0600` file, never in argv.
 - **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
-  runs `omarchy plugin add … --yes` *without* `--enable` (files only, no bar
-  icon), then links. The chat must never install it: `instructions.md` offers
+  runs `omarchy plugin add …` *without* `--yes` or `--enable` (files only, no
+  bar icon), then links. The chat must never install it: `instructions.md` offers
   the Settings → Agent → Skills row once and stops.
 - **`config.save()` is atomic** (temp file + `os.replace`). Keep it that way.
 - **Tests never touch the live machine.** `daemon/tests/conftest.py` points
@@ -166,6 +169,9 @@ Editing the checkout does **not** change the running shell until
 | Settings index | `mise run qml:settings:check` | after adding a Section or a search entry |
 | Size range | `mise run qml:size:check` | after touching `Size.js`, the slider, the wheel or the drag |
 | Speech bubble | `mise run qml:bubble:check` | after touching bubble placement |
+| Card placement | `mise run qml:panel:check` | after touching `PanelLayout.js` or the card margins |
+| Chat Markdown | `mise run qml:chat:check` | after touching `ChatText.js` or how the chat renders a reply |
+| Keyboard / a11y | `mise run qml:keyboard:check` | after touching a shared control (`ChoiceBtn`, `PlayBtn`, `RecBtn`, `IconAction`) |
 | Regenerate avatar data | `mise run vendor:avatars:build` | after editing `tools/avatars/sources/` |
 | Avatar checks | `mise run vendor:avatars:check` | after a pack/source change |
 | Preview sheets | `mise run vendor:avatars:previews` | after a visual change |
@@ -193,13 +199,30 @@ Editing the checkout does **not** change the running shell until
   (`mise run voice:bench:read --json`); do not template a nonexistent
   `{{args}}` variable into `run`.
 - `mise run install` rsyncs the checkout into the plugin directory (with
-  `--delete`), copies the systemd unit, restarts the daemon, and restarts the
-  shell. It excludes `.git`, `*.pid` and `.venv`.
+  `--delete`), drops a byte-identical unit copy this task made earlier, links
+  the unit through the plugin's own wiring, restarts the daemon, and restarts
+  the shell. It excludes `.git`, `*.pid`, `.venv` and the caches. `mise.toml`'s
+  `[env]` sets `OMIKOMOREBI_INSTALL_OVER_GIT=1`, because the development
+  loop syncs over the marketplace's checkout on purpose; the task itself still
+  refuses that for anyone who does not opt in.
 - `mise run check` is the gate that matters: tests + `omarchy plugin validate`
   + Qt 6 `qmllint` + `vendor:avatars:check` (packs, render frames, face table)
   + `qml:settings:check` (search anchors) + `qml:size:check` (the shared
-  160–320 range) + `qml:bubble:check`. Run it before saying a change is done.
-- A **new** `qmllint` warning is a regression.
+  160–320 range) + `qml:bubble:check` + `qml:chat:check` (the chat's
+  Markdown renderer: escaping, theming, no image fetch) + `qml:keyboard:check`
+  (Tab, Return/Space and accessible names on the shared controls) +
+  `qml:panel:check` (a card opens beside Omi, never under a bar). Run it
+  before saying a change is done.
+- A **new** `qmllint` warning is a regression, and the gate fails on it:
+  `tools/qml/lint.js` compares qmllint's JSON report with
+  `tools/qml/qmllint-baseline.json`. Fix the warning; after fixing known ones,
+  shrink the baseline with `mise run qml:lint:baseline`. The baseline is
+  measured on Omarchy 4.6, which is the shell tree `qs.Commons`/`qs.Ui`
+  resolve from: an older shell tree has different known warnings, so on 4.5
+  regenerate it there rather than treating the difference as regressions.
+- A binding to a property that does not exist (`Could not find property …`)
+  fails the whole QML document at load — the overlay then never creates its
+  layer surface — so the gate always fails on it, baseline or not.
 - `qmllint` must be Qt 6's binary (`/usr/lib/qt6/bin/qmllint`), which the task
   uses; the `qmllint` on `PATH` may be an unrelated stub.
 
@@ -351,8 +374,10 @@ Editing the checkout does **not** change the running shell until
 - Conventional names: `hyprland`, `placement`, `roaming`, `activity`, `avatars`.
   No "stage" or `behavior.World` leftovers.
 - QML: `pragma ComponentBehavior: Bound`, theme colours (`root.foreground`,
-  `root.accent`, `root.background`), no hard-coded panel colours; cards are
-  pure views.
+  `root.accent`, `root.background`, `root.urgent` for errors and recording),
+  no hard-coded panel colours; text takes the shell's font through the card's
+  `fontFamily` and `fontPx(n)` (n is the design size at the default 12 px
+  base); cards are pure views.
 - Comments explain a decision, not the syntax.
 - Keep the public docs in sync when a module, a setting, a pack, or a
   third-party component changes: `README.md` (landing page), `docs/`

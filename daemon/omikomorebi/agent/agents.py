@@ -71,7 +71,10 @@ class Agent:
 CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "pi": ("pi", "-p", "{prompt}"),
     "omp": ("omp", "-p", "{prompt}"),
-    "claude": ("claude", "-p", "{prompt}"),
+    # Omi keeps its own transcript and replays it, so a turn is not a session
+    # to resume: without this each one leaves a ~250 KB transcript in
+    # ~/.claude/projects and an entry in `claude --resume`.
+    "claude": ("claude", "-p", "--no-session-persistence", "{prompt}"),
     "codex": ("codex", "exec", "{prompt}"),
     "grok": ("grok", "-p", "{prompt}"),
     "copilot": ("copilot", "{prompt}"),
@@ -97,6 +100,14 @@ ALLOW_ALL: dict[str, tuple[str, ...]] = {
 # Driven through the local service API instead of an argv (see agentchat).
 _SERVICE = {"opencode"}
 
+# The drivable agents that have no approval step to keep: an empty ALLOW_ALL
+# can mean "nothing to remove" (pi) as well as "already safe by default"
+# (codex exec's read-only sandbox). These act without asking whatever
+# "Ask before acting" says, so Settings must not present them as guarded.
+NO_APPROVAL: dict[str, str] = {
+    "pi": "no permission prompts; approval gates exist only as pi extensions",
+}
+
 # The menu agents with no unattended one-shot mode this daemon can drive.
 # They are listed (and greyed) in Settings, and the chat's terminal button
 # reaches them through Omarchy's launcher. The reason is for the next
@@ -116,7 +127,14 @@ INTERACTIVE_ONLY: dict[str, str] = {
     "qwen": "interactive TUI seeded by --prompt-interactive",
 }
 # Omarchy's own migration moved commandcode and kiro-cli out of the platform
-# ("no longer Omarchy's agents"), so they are not listed here any more.
+# ("no longer Omarchy's agents"), so they are not listed here any more. A
+# machine still on an Omarchy release from before that migration (4.5.x) shows
+# them in the menu; they stay grey there, like any agent without an adapter.
+# They are named here so the live-menu test accepts them present or absent.
+RETIRED_UPSTREAM: dict[str, str] = {
+    "commandcode": "retired by Omarchy 4.6; 4.5 runs commandcode -- PROMPT",
+    "kiro-cli": "retired by Omarchy 4.6; 4.5 runs kiro-cli chat -- PROMPT",
+}
 
 
 # ------------------------------------------------------------------ the menu
@@ -349,6 +367,13 @@ def headless(agent_id: str, ask: bool = True) -> tuple[str, ...] | None:
         return spec
     for index, part in enumerate(spec):
         if part.startswith("{prompt"):
+            # `{prompt_file}` becomes a real argument, the value of the
+            # option before it (`--prompt-file {prompt_file}`): the flags go
+            # before that option, or it would take them as its value.
+            # `{prompt}` is dropped from argv (the text goes on stdin), so
+            # a `-p` before it is a mode switch, not an option with a value.
+            if part == "{prompt_file}" and index > 0 and spec[index - 1].startswith("-"):
+                index -= 1
             return spec[:index] + flags + spec[index:]
     return spec + flags
 
@@ -451,8 +476,9 @@ def catalogue(configured: str = "") -> list[dict]:
 
     `default` is the system default (what `omarchy-default-agent` prints —
     a display chip: Omi adopted it on first resolve and owns the choice
-    since), `selected` is what Omi is set to use, and `drivable` says
-    whether a headless daemon can reach it at all.
+    since), `selected` is what Omi is set to use, `drivable` says
+    whether a headless daemon can reach it at all, and `asks` whether
+    "Ask before acting" means anything for it (see `NO_APPROVAL`).
     """
     system_default = default_agent()
     resolved = resolve(configured)
@@ -464,6 +490,8 @@ def catalogue(configured: str = "") -> list[dict]:
                 "name": agent.name,
                 "installed": _installed(agent),
                 "drivable": agent.drivable,
+                # False when "Ask before acting" cannot hold for this agent.
+                "asks": agent.id not in NO_APPROVAL,
                 "default": agent.id == system_default,
                 "selected": agent.id == resolved,
             }

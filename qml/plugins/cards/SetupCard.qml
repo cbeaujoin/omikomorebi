@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../avatar/Animations.js" as Animations
 import "../../../vendor/avatars/kits.js" as Kits
 
@@ -39,6 +40,14 @@ Item {
   property color accent: "#9ece6a"
   property color foreground: "#cacccc"
   property color background: "#101010"
+  // Errors, recording and destructive actions: the theme's urgent colour,
+  // not a fixed Tokyo Night red. The shell's font family and its [font]
+  // base-size scale (1 at the default 12 px) reach the shared controls
+  // through fontFamily/fontPx(); a design size n is drawn at fontPx(n).
+  property color urgent: "#f7768e"
+  property string fontFamily: ""
+  property real fontScale: 1
+  function fontPx(n) { return Math.max(1, Math.round(n * root.fontScale)) }
 
   property int step: 0
   readonly property int lastStep: 4
@@ -410,7 +419,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: "Set up " + root.activeCharacter
         color: root.foreground
-        font.pixelSize: 18
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(18)
         font.bold: true
       }
       Text {
@@ -418,7 +428,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: (root.step + 1) + " / " + (root.lastStep + 1)
         color: root.muted
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
       }
     }
 
@@ -442,6 +453,23 @@ Item {
         contentHeight: root.pageItem
                        ? Math.max(pages.height, root.pageItem.implicitHeight + 8)
                        : pages.height
+        // A page taller than the card scrolls, and nothing said so: the next
+        // row just peeked out under the footer. A thin bar stays visible
+        // while there is more to see (the chat transcript's style).
+        ScrollBar.vertical: ScrollBar {
+          id: pageBar
+          width: 6
+          anchors.right: parent.right
+          policy: contentScroll.contentHeight > contentScroll.height + 1
+                  ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+          contentItem: Rectangle {
+            implicitWidth: 4
+            radius: 2
+            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b,
+                           pageBar.pressed ? 0.6 : 0.34)
+          }
+          background: Item {}
+        }
 
         Loader {
           id: pageLoader
@@ -451,6 +479,19 @@ Item {
                          : root.step === 2 ? behaviorPage
                          : root.step === 3 ? voicePage
                          : agentPage
+        }
+      }
+      // ...and the cut-off row fades into the card instead of ending on a
+      // hard edge, until the page is scrolled to its end.
+      Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 18
+        visible: !contentScroll.atYEnd
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0) }
+          GradientStop { position: 1.0; color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.96) }
         }
       }
     }
@@ -509,7 +550,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Pick the face and the feel you want on your desktop. Every change shows up on me right away."
       }
       SectionLabel { dialect: root; text: "Character"; width: parent.width }
@@ -535,14 +577,16 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Where should I sit, and how should I get there?"
       }
       Text {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.accent
-        font.pixelSize: 10
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(10)
         text: root.movementSummary
       }
       SectionLabel { dialect: root; text: "Where it sits"; width: parent.width }
@@ -560,7 +604,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "These are my quiet habits. None of them stops you from talking to me."
       }
       SectionLabel { dialect: root; text: "Idle mood"; width: parent.width }
@@ -582,7 +627,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Choose how I hear you and speak back. You can change every one of these later."
       }
       SectionLabel { dialect: root; text: "Hearing language"; width: parent.width }
@@ -607,7 +653,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 12
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(12)
         text: "Last thing: who should I think with, which language should I answer in, and what may they do?"
       }
       SectionLabel { dialect: root; text: "Chat agent"; width: parent.width }
@@ -623,7 +670,8 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         color: root.foreground
-        font.pixelSize: 11
+        font.family: root.fontFamily
+        font.pixelSize: root.fontPx(11)
         text: root.summary
       }
       HelpText {

@@ -89,7 +89,10 @@ BarWidget {
       visible: root.showLabel
       text: root.label
       color: root.fg
-      font.pixelSize: 11
+      // Like the shell's own bar widgets (ActiveWindow.qml): the shell's
+      // font family at the theme's base size, not a fixed 11 px default font.
+      font.family: Commons.Style.fontFamily
+      font.pixelSize: Commons.Style.fontPx(1.0)
     }
   }
 
@@ -126,8 +129,10 @@ BarWidget {
       if (event.button === Qt.RightButton) {
         root.bar.run("\"$HOME/.config/omarchy/plugins/io.github.cbeaujoin.omikomorebi/bin/omikomorebi-ctl\" settings")
       } else {
-        // Quit stops the daemon to free it; a summon starts it again.
-        root.bar.run("systemctl --user start omikomorebi; omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'")
+        // Quit stops the daemon to free it; the summon starts it again
+        // (Overlay.open() goes through `omikomorebi-wire start`, which
+        // leaves a service the user switched off alone).
+        root.bar.run("omarchy-shell shell summon io.github.cbeaujoin.omikomorebi '{}'")
       }
     }
     onEntered: if (root.bar) root.bar.showTooltip(root, root.characterName + " — "
@@ -156,7 +161,25 @@ BarWidget {
     id: stateView
     path: root.stateFile
     watchChanges: true
-    onLoaded: root.readState()
+    onLoaded: {
+      stateRetry.stop()
+      root.readState()
+    }
     onFileChanged: stateView.reload()
+    // On a fresh install the bar loads before the daemon has created
+    // ~/.local/state/omikomorebi/, and a FileView cannot watch a file in a
+    // folder that does not exist yet: the first read fails and no change is
+    // ever reported, so the bar stayed "offline" until the shell restarted.
+    // Read again until the file is there; a successful load watches it.
+    onLoadFailed: stateRetry.restart()
+    // A missing file is the normal "never started" case, and the retry would
+    // log it every two seconds while the service is off.
+    printErrors: false
+  }
+
+  Timer {
+    id: stateRetry
+    interval: 2000
+    onTriggered: stateView.reload()
   }
 }

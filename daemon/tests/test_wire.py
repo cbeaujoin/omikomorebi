@@ -7,6 +7,8 @@ machine.
 
 import json
 import os
+import socket
+import threading
 from pathlib import Path
 
 import pytest
@@ -48,6 +50,13 @@ class FakeSystemctl:
             if unit.is_symlink() or unit.exists():
                 unit.unlink()
             unit.symlink_to(target)
+        if "disable" in argv:
+            # `systemctl disable` undoes a unit linked with `systemctl link`:
+            # it removes the symlink as well as the wants entry. The fake
+            # models that, so `off` cannot silently uninstall the service.
+            unit = wire.user_unit()
+            if unit.is_symlink():
+                unit.unlink()
         if "is-enabled" in argv:
             result.stdout = "enabled"
         if "is-active" in argv:
@@ -69,6 +78,8 @@ def test_auto_links_the_cli_and_the_unit_once(systemctl):
     assert wire.auto() == 0
     assert wire.ctl_link().is_symlink()
     assert wire.ctl_link().resolve() == wire.CTL.resolve()
+    assert wire.wire_link().is_symlink()
+    assert wire.wire_link().resolve() == wire.WIRE.resolve()
     assert wire.user_unit().is_symlink()
     assert wire.user_unit().resolve() == wire.UNIT.resolve()
     assert systemctl.verbs().count("link") == 1
@@ -100,12 +111,38 @@ def test_off_records_the_marker_and_stops_the_unit(systemctl):
     assert wire.status()["service"] == "off"
 
 
+def test_off_keeps_the_unit_definition(systemctl):
+    # `disable` unlinks a unit that `link` created; off must stop and
+    # disable the service without uninstalling it, or `on` cannot start it.
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    assert wire.user_unit().is_symlink()
+    assert wire.user_unit().resolve() == wire.UNIT.resolve()
+
+
 def test_on_clears_the_marker_and_starts_again(systemctl):
     assert wire.auto() == 0
     assert wire.off() == 0
     assert wire.on() == 0
     assert not wire.off_marker().exists()
     assert wire.status()["service"] == "on"
+
+
+def test_start_starts_the_service_for_a_summon(systemctl):
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls == [["systemctl", "--user", "start", "omikomorebi"]]
+
+
+def test_start_respects_the_off_marker(systemctl):
+    """A summon, a bar click or the boot fallback must not undo `off`."""
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    before = len(systemctl.calls)
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls[before:] == []
+    assert wire.on() == 0
+    assert wire.main(["start"]) == 0
+    assert systemctl.calls[-1] == ["systemctl", "--user", "start", "omikomorebi"]
 
 
 def test_ctl_link_never_replaces_a_real_file(sandbox_bin):
@@ -136,6 +173,49 @@ def test_ctl_link_repairs_its_own_dangling_link(sandbox_bin):
     assert link.resolve() == wire.CTL.resolve()
 
 
+def test_ctl_link_repairs_a_link_left_by_an_old_plugin_folder(sandbox_bin, sandbox):
+    # Reinstalled elsewhere (or moved between a dev checkout and the
+    # marketplace path): the old folder is gone, the link still names it.
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(sandbox / "old-plugin" / "bin" / "omikomorebi-ctl")
+    assert wire.ensure_ctl_link() is None
+    assert link.resolve() == wire.CTL.resolve()
+
+
+def test_ctl_link_leaves_a_dead_foreign_link_alone(sandbox_bin, sandbox):
+    # Dead, but not a plugin CLI (and a sibling folder whose name merely
+    # starts with the plugin path is not the plugin).
+    link = wire.ctl_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    foreign = Path(str(wire.PLUGIN) + "-old") / "my-ctl"
+    link.symlink_to(foreign)
+    problem = wire.ensure_ctl_link()
+    assert problem is not None and "leaving it alone" in problem
+    assert Path(os.readlink(link)) == foreign
+
+
+def test_the_wire_helper_is_linked_even_with_the_service_off(systemctl):
+    # `omikomorebi-wire on` is how the user undoes `off`: it must be on PATH.
+    wire.off_marker().parent.mkdir(parents=True, exist_ok=True)
+    wire.off_marker().write_text("off\n")
+    assert wire.auto() == 0
+    assert wire.wire_link().resolve() == wire.WIRE.resolve()
+    assert wire.WIRE.is_file()
+    assert wire.status()["wireTarget"].endswith("bin/omikomorebi-wire")
+
+
+def test_wire_link_never_replaces_a_real_file(sandbox_bin):
+    link = wire.wire_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.write_text("#!/bin/sh\necho mine\n")
+    problems = wire.ensure_bin_links()
+    assert len(problems) == 1 and "real file" in problems[0]
+    assert link.read_text() == "#!/bin/sh\necho mine\n"
+    # The CLI link is still made; one bad link does not block the other.
+    assert wire.ctl_link().resolve() == wire.CTL.resolve()
+
+
 def test_a_dead_unit_symlink_is_cleaned(systemctl):
     unit = wire.user_unit()
     unit.parent.mkdir(parents=True, exist_ok=True)
@@ -159,6 +239,199 @@ def test_a_manual_unit_copy_is_enabled_not_relinked(systemctl):
 def test_a_failing_link_is_reported(systemctl):
     systemctl.link_works = False
     assert wire.auto() == 1
+
+
+@pytest.fixture
+def notifications(monkeypatch):
+    sent = []
+    monkeypatch.setattr(wire.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(
+        wire.subprocess, "run", lambda argv, **kwargs: sent.append(list(argv))
+    )
+    return sent
+
+
+def test_a_voice_failure_never_raises_the_service_notification(
+    systemctl, notifications, capsys
+):
+    # Typed in a terminal: the problem goes to stderr, nothing else.
+    assert wire.voice_verify() == 1
+    assert "no voice install recorded" in capsys.readouterr().err
+    assert notifications == []
+    # So a real wiring failure later in the same login is still shown.
+    systemctl.link_works = False
+    assert wire.auto() == 1
+    assert len(notifications) == 1
+    assert "Omikomorebi could not start its service" in notifications[0]
+
+
+def test_a_wiring_failure_is_notified_once_per_login(systemctl, notifications):
+    systemctl.link_works = False
+    assert wire.auto() == 1
+    assert wire.auto() == 1
+    assert len(notifications) == 1
+
+
+def _wire_everything(systemctl):
+    """auto, plus what `enable` and skills-on add, as on a real install."""
+    from omikomorebi.agent import skills
+
+    assert wire.auto() == 0
+    wire.wants_link().parent.mkdir(parents=True, exist_ok=True)
+    wire.wants_link().symlink_to(wire.UNIT)
+    skill = skills.link_for(skills.OWN)
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.symlink_to(skills.OURS)
+    return [
+        wire.ctl_link(),
+        wire.wire_link(),
+        wire.user_unit(),
+        wire.wants_link(),
+        skill,
+    ]
+
+
+def test_uninstall_stops_the_service_and_removes_every_link(systemctl):
+    links = _wire_everything(systemctl)
+    before = len(systemctl.calls)
+    assert wire.uninstall() == 0
+    assert ["systemctl", "--user", "disable", "--now", "omikomorebi"] in (
+        systemctl.calls[before:]
+    )
+    assert "daemon-reload" in systemctl.verbs()[before:]
+    for link in links:
+        assert not link.is_symlink() and not link.exists(), link
+
+
+def test_uninstall_leaves_foreign_links_and_real_files(systemctl, sandbox):
+    from omikomorebi.agent import skills
+
+    mine = sandbox / "my-ctl"
+    mine.write_text("mine\n")
+    wire.ctl_link().parent.mkdir(parents=True, exist_ok=True)
+    wire.ctl_link().symlink_to(mine)
+    unit = wire.user_unit()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("[Unit]\nDescription=mine\n")
+    skill = skills.link_for(skills.OWN)
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.symlink_to(sandbox)
+    wire.uninstall()
+    assert wire.ctl_link().is_symlink() and mine.exists()
+    assert "mine" in unit.read_text()
+    assert skill.is_symlink()
+
+
+def test_unwire_only_dead_keeps_live_links(systemctl, monkeypatch, sandbox):
+    links = _wire_everything(systemctl)
+    # The plugin folder as it is: every link is live, so nothing goes.
+    assert wire.unwire(only_dead=True) == []
+    assert all(link.is_symlink() for link in links)
+    # The folder deleted under a running daemon: every link now dangles.
+    gone = sandbox / "removed-plugin"
+    for link in links:
+        target = Path(os.readlink(link))
+        link.unlink()
+        link.symlink_to(gone / target.relative_to(wire.PLUGIN))
+    monkeypatch.setattr(wire, "PLUGIN", gone)
+    assert sorted(wire.unwire(only_dead=True)) == sorted(str(link) for link in links)
+    assert not any(link.is_symlink() for link in links)
+
+
+def test_plugin_removed_reads_the_manifest(monkeypatch, sandbox):
+    assert wire.plugin_removed() is False
+    monkeypatch.setattr(wire, "PLUGIN", sandbox / "removed-plugin")
+    assert wire.plugin_removed() is True
+
+
+class FakeDaemon:
+    """A daemon socket that answers `status` with the given code."""
+
+    def __init__(self, code):
+        self.code = code
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(os.path.join(os.environ["XDG_RUNTIME_DIR"], "omikomorebi.sock"))
+        self.server.listen(4)
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        while True:
+            try:
+                conn, _ = self.server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.makefile("r").readline()
+                reply = {"ok": True, "state": "idle"}
+                if self.code is not None:
+                    reply["code"] = self.code
+                conn.sendall((json.dumps(reply) + "\n").encode())
+
+    def close(self):
+        self.server.close()
+
+
+@pytest.mark.parametrize(
+    "running, restarts",
+    [
+        ("current", False),  # the daemon runs the files on disk
+        ("old-code", True),  # `omarchy plugin update` changed them under it
+        (None, True),  # a daemon from before the fingerprint: stale too
+    ],
+)
+def test_auto_restarts_a_daemon_running_old_code(systemctl, running, restarts):
+    code = wire.config.code_fingerprint() if running == "current" else running
+    fake = FakeDaemon(code)
+    try:
+        assert wire.auto() == 0
+    finally:
+        fake.close()
+    assert ("try-restart" in systemctl.verbs()) is restarts
+
+
+def test_auto_never_restarts_when_nothing_answers(systemctl):
+    assert wire.auto() == 0
+    assert "try-restart" not in systemctl.verbs()
+
+
+def test_auto_never_restarts_a_service_switched_off(systemctl):
+    wire.off_marker().parent.mkdir(parents=True, exist_ok=True)
+    wire.off_marker().write_text("off\n")
+    fake = FakeDaemon("old-code")
+    try:
+        assert wire.auto() == 0
+    finally:
+        fake.close()
+    assert "try-restart" not in systemctl.verbs()
+
+
+def test_the_fingerprint_follows_the_code(sandbox):
+    root = sandbox / "plugin"
+    (root / "daemon" / "omikomorebi").mkdir(parents=True)
+    (root / "tools" / "voice" / "tts").mkdir(parents=True)
+    module = root / "daemon" / "omikomorebi" / "loops.py"
+    module.write_text("A = 1\n")
+    worker = root / "tools" / "voice" / "tts" / "kokoro_worker.py"
+    worker.write_text("W = 1\n")
+    first = wire.config.code_fingerprint(root)
+    assert wire.config.code_fingerprint(root) == first
+    module.write_text("A = 2\n")
+    second = wire.config.code_fingerprint(root)
+    assert second != first
+    worker.write_text("W = 2\n")
+    assert wire.config.code_fingerprint(root) != second
+
+
+def test_auto_refreshes_a_stale_provisioned_worker(systemctl, sandbox):
+    root = wire.voice_root()
+    root.mkdir(parents=True)
+    (root / "kokoro_worker.py").write_text("# the 1.0.0 worker\n")
+    assert wire.auto() == 0
+    source = wire.WORKER_SOURCES["kokoro_worker.py"]
+    assert (root / "kokoro_worker.py").read_bytes() == source.read_bytes()
+    # A worker that was never provisioned is not created.
+    assert not (root / "pocket_worker.py").exists()
 
 
 def test_status_json_has_the_shape_the_settings_card_reads(systemctl):
@@ -476,3 +749,10 @@ def test_wakeword_install_rejects_a_folder_without_meta(sandbox, capsys):
     assert wire.wakeword_install(str(source)) == 1
     assert "needs model.onnx and meta.json" in capsys.readouterr().err
     assert not (wire.voice_root() / "wakewords" / "ghostmi").exists()
+
+
+def test_the_entry_points_use_the_system_python():
+    """`#!/usr/bin/env python3` resolves a mise shim on PATH, which refuses to
+    run inside the plugin folder (its mise.toml is untrusted there)."""
+    for script in (wire.CTL, wire.PLUGIN / "bin" / "omikomorebi-wire"):
+        assert script.read_text().splitlines()[0] == "#!/usr/bin/python3", script.name

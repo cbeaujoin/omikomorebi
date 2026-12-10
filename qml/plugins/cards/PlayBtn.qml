@@ -50,6 +50,26 @@ Rectangle {
       function onRunningChanged() { glyph.requestPaint() }
     }
   }
+  // Keyboard and screen readers: Tab reaches the control, Return/Enter/Space
+  // press it (as the shell's Ui/Button does), and it announces its name.
+  activeFocusOnTab: host.enabled
+  Keys.onReturnPressed: host.clicked()
+  Keys.onEnterPressed: host.clicked()
+  Keys.onSpacePressed: host.clicked()
+  Accessible.role: Accessible.Button
+  Accessible.name: host.running ? "Stop" : "Play"
+  Accessible.description: host.tip
+  Accessible.onPressAction: host.clicked()
+  // The focus ring: drawn inside the control, so a clipping scroll area
+  // cannot cut it off.
+  Rectangle {
+    anchors.fill: parent
+    radius: host.radius
+    color: "transparent"
+    border.width: 2
+    border.color: host.dialect.accent
+    visible: host.activeFocus
+  }
   HoverHandler { id: playHover; enabled: host.tip !== "" }
   ToolTip.visible: playHover.hovered && host.tip !== ""
   ToolTip.delay: 350

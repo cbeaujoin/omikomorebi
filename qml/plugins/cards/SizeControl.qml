@@ -81,7 +81,8 @@ Column {
             horizontalAlignment: Text.AlignRight
             text: Math.round(sizeSlider.value) + " px"
             color: host.dialect.foreground
-            font.pixelSize: 10
+            font.family: host.dialect.fontFamily
+            font.pixelSize: host.dialect.fontPx(10)
           }
         }
         Connections {
@@ -94,7 +95,8 @@ Column {
           width: parent.width
           wrapMode: Text.WordWrap
           color: Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.45)
-          font.pixelSize: 10
+          font.family: host.dialect.fontFamily
+          font.pixelSize: host.dialect.fontPx(10)
           text: "160\u2013320 px, continuously. The wheel moves in " + Size.STEP
                 + " px steps (160 \u00b7 200 \u00b7 240 \u00b7 280 \u00b7 320); right-drag resizes freely and snaps on release."
         }}

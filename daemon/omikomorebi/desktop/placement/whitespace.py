@@ -9,7 +9,7 @@ takes the nearest gap and a roam steps to the next one.
 
 from __future__ import annotations
 
-from ..hyprland import BAR
+from .common import EDGE
 from . import common
 
 FOLLOWS_WINDOWS = True
@@ -20,7 +20,7 @@ ROAMS = True
 def _obstacles(
     others: list[dict], mx: int, my: int, mw: int, mh: int
 ) -> list[tuple[int, int, int, int]]:
-    """The mapped windows, clipped to the monitor, plus the bar."""
+    """The mapped windows, clipped to the work area, plus the gap under the bar."""
     wins: list[tuple[int, int, int, int]] = []
     for client in others:
         at = client.get("at") or []
@@ -33,7 +33,7 @@ def _obstacles(
         y1 = min(my + mh, int(at[1]) + int(size[1]))
         if x1 > x0 and y1 > y0:
             wins.append((x0, y0, x1, y1))
-    wins.append((mx, my, mx + mw, my + BAR))
+    wins.append((mx, my, mx + mw, my + EDGE))
     return wins
 
 
