@@ -26,6 +26,14 @@ Item {
   id: root
 
   property bool open: false
+
+  // The menu takes the keyboard while it is open: its rows are Tab targets,
+  // Escape closes it, and the overlay's surface only takes keyboard focus
+  // meanwhile. Closing gives focus back to the window that had it.
+  signal dismissed()
+  focus: root.open
+  onOpenChanged: if (root.open) root.forceActiveFocus()
+  Keys.onEscapePressed: root.dismissed()
   // Omi's box in the overlay window's coordinates; the item fills the window.
   property real omiX: 0
   property real omiY: 0

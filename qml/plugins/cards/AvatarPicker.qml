@@ -31,6 +31,21 @@ Column {
               border.color: avatarCard.active
                 ? host.dialect.accent
                 : Qt.rgba(host.dialect.foreground.r, host.dialect.foreground.g, host.dialect.foreground.b, 0.22)
+              function activate() {
+                host.dialect.patch(host.dialect.nested("avatar", String(avatarCard.modelData.id)))
+              }
+              // A character card is a control: Tab reaches it, Return/Enter/
+              // Space picks it, and a screen reader reads the character's
+              // name with the current choice checked.
+              activeFocusOnTab: true
+              Keys.onReturnPressed: activate()
+              Keys.onEnterPressed: activate()
+              Keys.onSpacePressed: activate()
+              Accessible.role: Accessible.Button
+              Accessible.name: String(avatarCard.modelData.name || avatarCard.modelData.id)
+              Accessible.checkable: true
+              Accessible.checked: avatarCard.active
+              Accessible.onPressAction: activate()
 
               Column {
                 anchors.centerIn: parent
@@ -70,7 +85,15 @@ Column {
               MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: host.dialect.patch(host.dialect.nested("avatar", String(avatarCard.modelData.id)))
+                onClicked: avatarCard.activate()
+              }
+              Rectangle {
+                anchors.fill: parent
+                radius: avatarCard.radius
+                color: "transparent"
+                border.width: 2
+                border.color: host.dialect.accent
+                visible: avatarCard.activeFocus
               }
             }
           }

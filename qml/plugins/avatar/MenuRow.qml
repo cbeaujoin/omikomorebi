@@ -63,6 +63,26 @@ Item {
     enabled: root.active
   }
 
+  Rectangle {
+    anchors.fill: parent
+    radius: 6
+    color: "transparent"
+    border.width: 2
+    border.color: root.accent
+    visible: root.activeFocus
+  }
+
+  // A menu row is a control: Tab reaches it, Return/Enter/Space picks it,
+  // and a screen reader reads its label and its shortcut.
+  activeFocusOnTab: root.active
+  Keys.onReturnPressed: root.picked()
+  Keys.onEnterPressed: root.picked()
+  Keys.onSpacePressed: root.picked()
+  Accessible.role: Accessible.Button
+  Accessible.name: root.label
+  Accessible.description: root.hint
+  Accessible.onPressAction: root.picked()
+
   MouseArea {
     anchors.fill: parent
     enabled: root.active

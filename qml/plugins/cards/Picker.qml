@@ -33,6 +33,18 @@ Item {
   opacity: enabled ? 1 : 0.38
   onEnabledChanged: if (!enabled) popup.close()
 
+  // The picker is one control: Tab reaches it, Up/Down move the list,
+  // Return/Enter picks, typing jumps by prefix, and a screen reader reads
+  // it as a combo box with the current text.
+  activeFocusOnTab: host.enabled
+  Accessible.role: Accessible.ComboBox
+  Accessible.name: host.currentText
+  Accessible.description: host.tip
+  Accessible.onPressAction: {
+    host.forceActiveFocus()
+    popup.open()
+  }
+
   function placePopup() {
     var win = host.window
     if (!win) {
@@ -125,6 +137,14 @@ Item {
         popup.opened ? popup.close() : popup.open()
       }
     }
+    Rectangle {
+      anchors.fill: parent
+      radius: 6
+      color: "transparent"
+      border.width: 2
+      border.color: host.dialect.accent
+      visible: host.activeFocus
+    }
   }
 
   HoverHandler { id: pickerHover; enabled: host.tip !== "" }
@@ -140,7 +160,16 @@ Item {
       return
     }
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      // `activate` closes the popup itself.
       activate(list.currentIndex)
+      event.accepted = true
+      return
+    }
+    if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+      var step = event.key === Qt.Key_Down ? 1 : -1
+      var next = Math.max(0, Math.min(list.count - 1, list.currentIndex + step))
+      list.currentIndex = next
+      list.positionViewAtIndex(next, ListView.Contain)
       event.accepted = true
       return
     }
@@ -187,6 +216,9 @@ Item {
         required property var modelData
         width: list.width
         height: 26
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: modelData ? String(modelData.text || "") : ""
+        Accessible.checked: row.index === list.currentIndex
         Rectangle {
           anchors.fill: parent
           radius: 5

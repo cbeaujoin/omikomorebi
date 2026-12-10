@@ -281,6 +281,15 @@ Item {
     border.width: 1
     border.color: Qt.rgba(button.ink.r, button.ink.g, button.ink.b,
                           button.on ? 0.22 : 0.08)
+    // A small action is a control too: Tab reaches it, Return/Enter/Space
+    // presses it, and a screen reader reads its label.
+    activeFocusOnTab: button.on
+    Keys.onReturnPressed: button.clicked()
+    Keys.onEnterPressed: button.clicked()
+    Keys.onSpacePressed: button.clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: button.label
+    Accessible.onPressAction: button.clicked()
 
     Text {
       id: textItem
@@ -296,6 +305,14 @@ Item {
       enabled: button.on
       cursorShape: Qt.PointingHandCursor
       onClicked: button.clicked()
+    }
+    Rectangle {
+      anchors.fill: parent
+      radius: button.radius
+      color: "transparent"
+      border.width: 2
+      border.color: root.accent
+      visible: button.activeFocus
     }
   }
 
@@ -796,6 +813,17 @@ Item {
         visible: !root.alwaysListening
         enabled: !root.muted && (root.recording || !root.voiceBlocked)
         opacity: enabled ? 1 : 0.4
+        function click() {
+          root.recording ? root.voiceStopRequested() : root.voiceRequested()
+        }
+        activeFocusOnTab: enabled
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+        Keys.onSpacePressed: click()
+        Accessible.role: Accessible.Button
+        Accessible.name: root.recording ? "Stop listening"
+          : (root.muted ? "Listening is muted" : "Dictate a message")
+        Accessible.onPressAction: click()
         color: root.recording
                ? Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.18)
                : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
@@ -839,8 +867,15 @@ Item {
         MouseArea {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.recording ? root.voiceStopRequested()
-                                    : root.voiceRequested()
+          onClicked: micBtn.click()
+        }
+        Rectangle {
+          anchors.fill: parent
+          radius: micBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: micBtn.activeFocus
         }
       }
 
@@ -855,6 +890,13 @@ Item {
         height: 30
         radius: 6
         visible: root.busy
+        activeFocusOnTab: root.busy
+        Keys.onReturnPressed: root.cancelRequested()
+        Keys.onEnterPressed: root.cancelRequested()
+        Keys.onSpacePressed: root.cancelRequested()
+        Accessible.role: Accessible.Button
+        Accessible.name: "Stop the turn"
+        Accessible.onPressAction: root.cancelRequested()
         color: Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, 0.14)
         border.width: 1
         border.color: root.urgent
@@ -870,6 +912,14 @@ Item {
           cursorShape: Qt.PointingHandCursor
           onClicked: root.cancelRequested()
         }
+        Rectangle {
+          anchors.fill: parent
+          radius: stopBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: stopBtn.activeFocus
+        }
       }
 
       Rectangle {
@@ -879,6 +929,13 @@ Item {
         width: 56
         height: 30
         radius: 6
+        activeFocusOnTab: true
+        Keys.onReturnPressed: root.submit()
+        Keys.onEnterPressed: root.submit()
+        Keys.onSpacePressed: root.submit()
+        Accessible.role: Accessible.Button
+        Accessible.name: "Send"
+        Accessible.onPressAction: root.submit()
         color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
         border.width: 1
         border.color: root.accent
@@ -893,6 +950,14 @@ Item {
           anchors.fill: parent
           cursorShape: Qt.PointingHandCursor
           onClicked: root.submit()
+        }
+        Rectangle {
+          anchors.fill: parent
+          radius: sendBtn.radius
+          color: "transparent"
+          border.width: 2
+          border.color: root.accent
+          visible: sendBtn.activeFocus
         }
       }
     }

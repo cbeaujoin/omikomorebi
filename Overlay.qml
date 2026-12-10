@@ -762,6 +762,10 @@ Item {
 
     WlrLayershell.namespace: "omikomorebi"
     WlrLayershell.layer: WlrLayer.Overlay
+    // Only the menu needs keys: it takes the surface's focus while it is
+    // open, and releases it (back to the window that had it) on close.
+    WlrLayershell.keyboardFocus: root.menuOpen
+      ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     // Full screen, always: the surface must not move while the pointer does.
@@ -1062,6 +1066,7 @@ Item {
       omiSize: root.omiSize
       avoid: root.bubbleBlockers
       model: root.menuModel()
+      onDismissed: root.menuOpen = false
       foreground: root.fg
       accent: root.acc
       background: root.bg

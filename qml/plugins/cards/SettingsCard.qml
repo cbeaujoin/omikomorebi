@@ -260,6 +260,27 @@ Item {
     return null
   }
 
+  // Tab can move focus to a row that is below the section's scroll: bring
+  // it into view, the way a search jump already does.
+  function ensureVisible(item) {
+    if (!item) return
+    var p = item
+    while (p && p !== contentScroll.contentItem) p = p.parent
+    if (!p) return
+    var most = Math.max(0, contentScroll.contentHeight - contentScroll.height)
+    var y = item.mapToItem(contentColumn, 0, 0).y
+    if (y < contentScroll.contentY)
+      contentScroll.contentY = Math.max(0, y - 4)
+    else if (y + item.height > contentScroll.contentY + contentScroll.height)
+      contentScroll.contentY = Math.min(most, y + item.height - contentScroll.height + 4)
+  }
+  Connections {
+    target: root.Window.window
+    function onActiveFocusItemChanged() {
+      root.ensureVisible(root.Window.window.activeFocusItem)
+    }
+  }
+
   function scrollToAnchor(anchor) {
     if (anchor === "") return
     for (var i = 0; i < contentColumn.children.length; i++) {
@@ -810,6 +831,22 @@ Item {
             readonly property bool active: root.section === modelData.id
             width: nav.width
             height: 32
+            function activate() {
+              root.section = navRow.modelData.id
+              root.clearSearch()
+            }
+            // A row is a control, not a pointer target: Tab reaches it,
+            // Return/Enter/Space picks it, and a screen reader reads it as
+            // a choice with the current section checked.
+            activeFocusOnTab: true
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+            Keys.onSpacePressed: activate()
+            Accessible.role: Accessible.Button
+            Accessible.name: String(navRow.modelData.title || "")
+            Accessible.checkable: true
+            Accessible.checked: navRow.active
+            Accessible.onPressAction: activate()
 
             Rectangle {
               anchors.fill: parent
@@ -858,10 +895,15 @@ Item {
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                root.section = navRow.modelData.id
-                root.clearSearch()
-              }
+              onClicked: navRow.activate()
+            }
+            Rectangle {
+              anchors.fill: parent
+              radius: 8
+              color: "transparent"
+              border.width: 2
+              border.color: root.accent
+              visible: navRow.activeFocus
             }
           }
         }
@@ -914,6 +956,15 @@ Item {
             width: contentColumn.width
             height: 30
             radius: 6
+            function activate() { root.jumpTo(resultRow.modelData) }
+            activeFocusOnTab: true
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+            Keys.onSpacePressed: activate()
+            Accessible.role: Accessible.Button
+            Accessible.name: String(resultRow.modelData.label || "")
+            Accessible.description: root.sectionTitle(String(resultRow.modelData.section || ""))
+            Accessible.onPressAction: activate()
             color: resultHover.hovered
               ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
               : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.04)
@@ -944,7 +995,15 @@ Item {
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: root.jumpTo(resultRow.modelData)
+              onClicked: resultRow.activate()
+            }
+            Rectangle {
+              anchors.fill: parent
+              radius: 6
+              color: "transparent"
+              border.width: 2
+              border.color: root.accent
+              visible: resultRow.activeFocus
             }
           }
         }
