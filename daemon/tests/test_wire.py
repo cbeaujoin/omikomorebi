@@ -50,6 +50,13 @@ class FakeSystemctl:
             if unit.is_symlink() or unit.exists():
                 unit.unlink()
             unit.symlink_to(target)
+        if "disable" in argv:
+            # `systemctl disable` undoes a unit linked with `systemctl link`:
+            # it removes the symlink as well as the wants entry. The fake
+            # models that, so `off` cannot silently uninstall the service.
+            unit = wire.user_unit()
+            if unit.is_symlink():
+                unit.unlink()
         if "is-enabled" in argv:
             result.stdout = "enabled"
         if "is-active" in argv:
@@ -102,6 +109,15 @@ def test_off_records_the_marker_and_stops_the_unit(systemctl):
     assert wire.off_marker().exists()
     assert "disable" in systemctl.verbs()
     assert wire.status()["service"] == "off"
+
+
+def test_off_keeps_the_unit_definition(systemctl):
+    # `disable` unlinks a unit that `link` created; off must stop and
+    # disable the service without uninstalling it, or `on` cannot start it.
+    assert wire.auto() == 0
+    assert wire.off() == 0
+    assert wire.user_unit().is_symlink()
+    assert wire.user_unit().resolve() == wire.UNIT.resolve()
 
 
 def test_on_clears_the_marker_and_starts_again(systemctl):

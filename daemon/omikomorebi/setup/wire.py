@@ -1179,6 +1179,15 @@ def off() -> int:
         stopped = _systemctl("disable", "--now", SERVICE)
         if stopped.returncode != 0:
             problems.append(f"cannot stop the service: {_first_line(stopped)}")
+        # `disable` also undoes a unit that `systemctl link` created (that
+        # is its documented undo), so the definition disappears. Put it
+        # back: off stops and disables the service, it does not uninstall
+        # it, and `on` enables the linked unit again.
+        if not user_unit().exists():
+            relinked = _systemctl("link", str(UNIT))
+            if relinked.returncode != 0:
+                problems.append(f"cannot keep the service: {_first_line(relinked)}")
+            _systemctl("daemon-reload")
     return _report_wiring(problems, "Omikomorebi could not stop its service")
 
 
