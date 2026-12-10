@@ -141,6 +141,8 @@ Item {
   // later, so without this a quick double-click sends the question twice.
   property bool sending: false
   property int sendMark: 0
+  // The last text a send took, so a refused turn can put it back.
+  property string lastDraft: ""
   Timer {
     id: sendGuard
     interval: 30000
@@ -176,6 +178,7 @@ Item {
   function submit() {
     const text = input.text.trim()
     if (text === "" || root.sending) return
+    root.lastDraft = text
     input.text = ""
     root.sendOnce(text)
   }
@@ -226,6 +229,23 @@ Item {
       if (replied || !root.busy) root.sending = false
     }
     Qt.callLater(root.keepPlace)
+  }
+  onNoticeChanged: {
+    // A refused send (the agent is already working, no agent at all)
+    // answers with a notice and no chat change: without this the guard
+    // stays on for 30 s, Enter and Send do nothing, and the draft is lost.
+    if (root.notice === "" || !root.sending) return
+    root.sending = false
+    if (input.text === "") input.text = root.lastDraft
+  }
+  // Esc stops a live turn; the card's host still closes the panel (the
+  // event is not accepted here, so the close handler runs too).
+  Keys.onEscapePressed: function (event) {
+    root.cancelIfLive()
+    event.accepted = false
+  }
+  function cancelIfLive() {
+    if (root.sending || root.busy) root.cancelRequested()
   }
   onActiveChanged: {
     if (!active) return

@@ -53,10 +53,16 @@ FloatingWindow {
 
   Shortcut {
     sequence: "Escape"
-    onActivated: win.closeRequested()
+    // Escape ends a live turn, then the window: the shortcut is handled
+    // before the card sees the key, so it has to ask the card itself.
+    onActivated: {
+      card.cancelIfLive()
+      win.closeRequested()
+    }
   }
 
   ChatCard {
+    id: card
     // A tiled compositor can make this window very wide; keep the conversation
     // a readable column instead of stretching bubbles to the screen edges.
     width: Math.min(parent.width, 640)

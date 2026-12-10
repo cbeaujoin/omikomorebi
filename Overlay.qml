@@ -487,7 +487,9 @@ Item {
   }
 
   function closeChat() {
-    // Closing the panel neither revives an expired reply nor ends a live one.
+    // Closing the panel does not leave a turn running: Esc and the window's
+    // close stop it the way the chat's own stop button does.
+    if (client.chat && client.chat.busy === true) cancelChat()
     chatOpen = false
     chatPopout = false
   }
