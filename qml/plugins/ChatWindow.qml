@@ -14,7 +14,9 @@ FloatingWindow {
   property var chat: ({})
   property var skills: []
   property string notice: ""
-  property string state: ""
+  // The daemon state, named as ChatCard names it: `state` would shadow the
+  // window's own QML state.
+  property string daemonState: ""
   property bool muted: false
   property bool alwaysListening: false
   property bool terminalAvailable: false
@@ -66,7 +68,7 @@ FloatingWindow {
     chat: win.chat
     skills: win.skills
     notice: win.notice
-    daemonState: win.state
+    daemonState: win.daemonState
     muted: win.muted
     alwaysListening: win.alwaysListening
     terminalAvailable: win.terminalAvailable
