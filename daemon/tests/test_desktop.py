@@ -755,6 +755,30 @@ def test_a_monitor_change_follows_any_placement():
     assert move.reason == "follow:monitor"
 
 
+def test_a_spot_left_off_every_monitor_comes_back_without_a_window():
+    # The pointer was on the removed output, so the focused monitor holds no
+    # active window: smart follow has no candidate, and the box must still
+    # come back onto the screen on its own.
+    m = primed(spot=(2500, 400))
+    move = m.decide(snap(), settings(), 100.0, True)
+    assert move is not None
+    assert move.reason == "follow:monitor"
+    assert move.spot is not None
+    assert move.spot[0] + BOX <= 1920 and move.spot[1] + BOX <= 1080
+
+
+def test_a_spot_left_off_every_monitor_is_brought_back():
+    # The output Omi was placed on was removed: the focused monitor is the
+    # same one Roaming knew, but the spot is outside every monitor now.
+    m = primed(spot=(2500, 400))
+    s = window_snap()
+    move = m.decide(s, settings(), 100.0, True)
+    assert move is not None
+    assert move.reason == "follow:monitor"
+    assert move.spot is not None
+    assert move.spot[0] + BOX <= 1920 and move.spot[1] + BOX <= 1080
+
+
 def test_the_dwell_roams_to_the_next_stop():
     m = primed(mode="screen_perimeter", spot=(8, 60))
     s = window_snap()

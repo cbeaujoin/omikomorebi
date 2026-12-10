@@ -680,8 +680,42 @@ Item {
   }
 
   // Omi on screen, in the same local frame the panel margins use.
-  readonly property int omiLocalX: root.omiX - root.screenX
-  readonly property int omiLocalY: root.omiY - root.screenY
+  // Clamped to the screen frame: a spot can be outside this screen (a pushed
+  // move from the monitor that was just removed), and drawing it there would
+  // make Omi and his cards invisible until the daemon re-places him.
+  readonly property int omiLocalX: Math.max(
+    0, Math.min(root.screenW - root.omiSize, root.omiX - root.screenX))
+  readonly property int omiLocalY: Math.max(
+    0, Math.min(root.screenH - root.omiSize, root.omiY - root.screenY))
+
+  // An output that leaves takes the layer surface with it, and a window whose
+  // screen vanished is not recreated on the screen that now holds Omi: a
+  // short hide remaps it (the window itself stays alive and connected).
+  // Only a spot outside every remaining screen triggers this (the output it
+  // was on is gone), so plugging a monitor in never flashes the overlay.
+  property bool screenPulse: true
+  function checkScreens() {
+    const screens = Quickshell.screens
+    if (screens.length === 0) return
+    const cx = root.spotX + root.omiSize / 2
+    const cy = root.spotY + root.omiSize / 2
+    for (let i = 0; i < screens.length; i++) {
+      const s = screens[i]
+      if (cx >= s.x && cx < s.x + s.width && cy >= s.y && cy < s.y + s.height)
+        return
+    }
+    root.screenPulse = false
+    screenPulseTimer.restart()
+  }
+  Timer {
+    id: screenPulseTimer
+    interval: 150
+    onTriggered: root.screenPulse = true
+  }
+  Connections {
+    target: Quickshell
+    function onScreensChanged() { root.checkScreens() }
+  }
 
   // Panel layout. Where the chat, settings, and About cards sit relative to
   // Omi is pure math on Omi's box and the screen: it lives in
@@ -720,7 +754,7 @@ Item {
 
   PanelWindow {
     id: win
-    visible: root.opened && !client.vanish
+    visible: root.opened && !client.vanish && root.screenPulse
     screen: root.screenInfo
     color: "transparent"
 
@@ -761,8 +795,8 @@ Item {
       id: omi
       width: root.omiSize
       height: root.omiSize
-      x: root.omiX - root.screenX
-      y: root.omiY - root.screenY
+      x: root.omiLocalX
+      y: root.omiLocalY
       ink: root.inkColor
       avatar: root.avatar
       turnEnabled: root.avatarTurn

@@ -47,6 +47,19 @@ def _inside_window(active: dict, point: tuple[int, int] | None) -> bool:
     return x <= point[0] <= x + w and y <= point[1] <= y + h
 
 
+def _on_a_monitor(snap: dict, spot: tuple[int, int], box: int) -> bool:
+    """Whether the box's centre sits inside any monitor's logical area."""
+    cx = spot[0] + box / 2
+    cy = spot[1] + box / 2
+    for entry in snap.get("monitors") or []:
+        width, height = hyprland.logical_size(entry)
+        x = int(entry.get("x", 0))
+        y = int(entry.get("y", 0))
+        if x <= cx < x + width and y <= cy < y + height:
+            return True
+    return False
+
+
 def _monitor_key(snap: dict) -> tuple[str, int, int, int, int] | None:
     entry = hyprland.monitor(snap)
     if not entry:
@@ -109,14 +122,36 @@ class Roaming:
         active = str(active_entry.get("address") or "")
         monitor = _monitor_key(snap)
 
+        # A spot outside every monitor (the output it was on was removed)
+        # comes back to the focused one even when the placement has no
+        # candidate to offer (no active window to follow). It is clamped
+        # from the snapshot, so this needs no extra Hyprland read.
+        if self.spot is not None and not _on_a_monitor(snap, self.spot, box):
+            if monitor is not None:
+                _, mx, my, mw, mh = monitor
+                spot = (
+                    max(mx, min(mx + max(0, mw - box), self.spot[0])),
+                    max(my, min(my + max(0, mh - box), self.spot[1])),
+                )
+                if spot != self.spot:
+                    self.spot = spot
+                    self._move_at = now
+                    return Move(spot, "follow:monitor")
+
         window_changed = active != self._active
         monitor_changed = monitor != self._monitor
+        # A spot outside every monitor means the output it was on was
+        # removed. The focused monitor can be the one this object already
+        # knew, so the monitor key alone would not bring him back.
+        off_monitors = self.spot is not None and not _on_a_monitor(
+            snap, self.spot, box
+        )
         follow_window = (
             entry.follows_windows
             and bool(settings.get("follow_active", True))
             and window_changed
         )
-        follow_monitor = monitor_changed
+        follow_monitor = monitor_changed or off_monitors
 
         if entry.follows_cursor:
             if cursor is not None and self.spot is not None and hyprland.inside(
@@ -146,7 +181,12 @@ class Roaming:
             # With Follow window switches off, a window change alone must not
             # move the cursor-steered place. It still follows the cursor when
             # the pointer actually moves against the new frame.
-            if window_changed and not settings.get("follow_active", True) and not cursor_moved:
+            if (
+                window_changed
+                and not settings.get("follow_active", True)
+                and not cursor_moved
+                and not off_monitors
+            ):
                 return None
             if not (cursor_changed or follow_window or follow_monitor):
                 return None
