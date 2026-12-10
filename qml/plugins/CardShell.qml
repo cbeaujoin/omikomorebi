@@ -47,6 +47,12 @@ PanelWindow {
   WlrLayershell.keyboardFocus: (root.open && root.hostOpen)
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
+  // The card's own cursor: the surface declares an arrow, so a card drawn
+  // over a window does not inherit the last cursor the compositor set (a
+  // text beam, a resize arrow). Over a window's border Hyprland's
+  // resize_on_border grab wins before any layer surface (see
+  // docs/troubleshooting.md); a control's own cursor still wins.
+  WlrLayershell.cursorShape: Qt.ArrowCursor
   exclusionMode: ExclusionMode.Ignore
   anchors { top: true; left: true }
 

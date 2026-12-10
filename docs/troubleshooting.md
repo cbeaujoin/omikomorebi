@@ -25,6 +25,14 @@
   and plugins) like any session, waiting for them before it answers. A hook
   that syncs or reaches the network adds its time to every Omi reply; with no
   hooks a short turn takes a second or two.
+- **A resize cursor (and a drag that resizes a window) over Omi's cards** —
+  Hyprland's `general:resize_on_border` grabs the pointer within
+  `general:extend_border_grab_area` of a window's edge, and the grab takes
+  the press before any layer surface: a card drawn across a window border
+  cannot receive those pixels, so it shows the resize arrow and is not
+  clickable there. It is the compositor, not the plugin. Move Omi away from
+  the border, or set `general:resize_on_border = false` (you lose border
+  dragging) or `general:extend_border_grab_area = 0`.
 - **Listening does nothing** — voxtype must be installed and working; the
   settings card's microphone button opens voxtype's own config. If the daemon
   holds the microphone but hears nothing, it logs `the microphone is silent`:
