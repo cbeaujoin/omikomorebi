@@ -1144,7 +1144,7 @@ Item {
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
-      state: client.omiState
+      daemonState: client.omiState
       playbackActive: omi.playActive
       liveSize: root.omiSize
       skills: client.skills
@@ -1231,7 +1231,7 @@ Item {
       wake: client.wake
       wakeModels: client.wakeModels
       wakeTest: client.wakeTest
-      state: client.omiState
+      daemonState: client.omiState
       liveSize: root.omiSize
       skills: client.skills
       skillsNotice: client.skillsNotice
