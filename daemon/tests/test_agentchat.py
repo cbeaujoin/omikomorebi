@@ -7,6 +7,8 @@ starts a fresh conversation; reset forgets the session.
 """
 
 import json
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -439,6 +441,33 @@ def test_an_answered_request_is_not_listed_as_pending(workspace, menu):
     finally:
         with agentchat._LOCK:
             agentchat._PENDING.pop(request_id, None)
+
+
+def _slow_child(seconds: float) -> list[str]:
+    return [sys.executable, "-c",
+            f"import time; time.sleep({seconds}); print('done')"]
+
+
+def test_a_wait_for_the_user_extends_the_run(workspace):
+    # The limit covers the agent's work, not the time the user takes to
+    # answer a permission card: granted seconds push the deadline back.
+    result = agentchat._run_command(_slow_child(0.4), ".", 0.2, extra=lambda: 0.6)
+    assert "done" in result.stdout
+
+
+def test_a_run_without_an_answer_is_stopped_at_the_limit(workspace):
+    with pytest.raises(subprocess.TimeoutExpired):
+        agentchat._run_command(_slow_child(30), ".", 0.2)
+
+
+def test_the_answer_wait_is_recorded_for_its_run(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, _ = _ask_in_background("Write", {"file_path": "/tmp/x"})
+    request_id = agentchat.history(30, True)["permissions"][0]["id"]
+    time.sleep(0.05)
+    agentchat.reply_permission(request_id, "once")
+    thread.join(2)
+    assert agentchat._WAITED.get("claude", 0.0) >= 0.05
 
 
 def _capture_headless(monkeypatch):
