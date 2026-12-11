@@ -351,6 +351,8 @@ def test_a_claude_request_shows_on_the_card_and_once_allows_it(workspace, menu, 
     reply = agentchat.reply_permission(rows[0]["id"], "once")
     thread.join(2)
     assert reply["ok"] is True
+    # The answered row leaves the reply's own list, not only the next poll's.
+    assert reply["permissions"] == []
     assert out == [{"behavior": "allow", "updatedInput": {"command": "touch hello.txt"}}]
     assert agentchat.history(30, True)["permissions"] == []
 
@@ -417,6 +419,26 @@ def test_a_stale_claude_answer_resolves_quietly(workspace, menu, monkeypatch):
     reply = agentchat.reply_permission("omi" + "0" * 16, "once")
     assert reply["ok"] is True and reply["resolved"] is True
     assert reply["permissions"] == []
+
+
+def test_an_answered_request_is_not_listed_as_pending(workspace, menu):
+    # The waiting thread drops the entry in its `finally`, which can run after
+    # reply_permission has already built its answer: an entry whose event is
+    # set is answered, and an answered request is not pending.
+    config.update({"agent": "claude"})
+    request_id = "omi" + "0" * 16
+    entry = {"agent": "claude", "tool": "Write", "input": {},
+             "title": "Write a file", "detail": "/tmp/x",
+             "event": threading.Event(), "decision": "once"}
+    entry["event"].set()
+    with agentchat._LOCK:
+        agentchat._PENDING[request_id] = entry
+    try:
+        assert agentchat._local_permissions("claude") == []
+        assert agentchat.history(30, True)["permissions"] == []
+    finally:
+        with agentchat._LOCK:
+            agentchat._PENDING.pop(request_id, None)
 
 
 def _capture_headless(monkeypatch):

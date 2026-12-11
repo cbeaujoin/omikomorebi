@@ -359,7 +359,7 @@ def _local_permissions(agent_id: str) -> list[dict]:
         rows = [
             {"id": request_id, "title": entry["title"], "detail": entry["detail"]}
             for request_id, entry in _PENDING.items()
-            if entry["agent"] == agent_id
+            if entry["agent"] == agent_id and not entry["event"].is_set()
         ]
     return rows[:4]
 
