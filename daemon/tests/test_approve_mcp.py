@@ -30,11 +30,13 @@ def _fake_daemon(path, decision):
     return seen
 
 
-def _run(requests, sock):
+def _run(requests, sock, token=""):
     lines = "".join(json.dumps(r) + "\n" for r in requests)
+    argv = [sys.executable, str(agentchat.APPROVE_SCRIPT), "--socket", str(sock)]
+    if token:
+        argv += ["--token", token]
     result = subprocess.run(
-        [sys.executable, str(agentchat.APPROVE_SCRIPT), "--socket", str(sock)],
-        input=lines, capture_output=True, text=True, timeout=10,
+        argv, input=lines, capture_output=True, text=True, timeout=10,
     )
     return [json.loads(line) for line in result.stdout.splitlines()]
 
@@ -61,8 +63,11 @@ def test_a_call_relays_to_the_daemon_and_returns_its_decision(tmp_path):
         "jsonrpc": "2.0", "id": 7, "method": "tools/call",
         "params": {"name": "approve", "arguments": {
             "tool_name": "Bash", "input": {"command": "ls"}, "tool_use_id": "t1"}},
-    }], sock)
-    assert seen == [{"cmd": "approve", "tool": "Bash", "input": {"command": "ls"}}]
+    }], sock, token="run-1")
+    # The run's token rides with the request: the daemon answers the turn
+    # that asked, never a process that merely found the socket.
+    assert seen == [{"cmd": "approve", "tool": "Bash",
+                     "input": {"command": "ls"}, "token": "run-1"}]
     assert json.loads(replies[0]["result"]["content"][0]["text"]) == allow
 
 

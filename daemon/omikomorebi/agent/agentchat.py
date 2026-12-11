@@ -250,6 +250,9 @@ _CANCEL: dict[str, threading.Event] = {}
 # Seconds each live run spent waiting for the user to answer a card: the run's
 # own limit covers work, not a screensaver nobody is sitting in front of.
 _WAITED: dict[str, float] = {}
+# The token a run hands its MCP server: a request is answered by the turn that
+# asked, not by another process of the same user that found the socket.
+_RUN_TOKEN: dict[str, str] = {}
 
 
 # ------------------------------------------------- headless approval (Claude)
@@ -271,18 +274,17 @@ _PENDING: dict[str, dict] = {}
 _ALWAYS: dict[str, set[str]] = {}
 
 
-def _approval_flags(agent_id: str) -> tuple[str, ...]:
+def _approval_flags(agent_id: str, token: str = "") -> tuple[str, ...]:
     """The argv that routes the agent's permission prompts to Omi's card."""
     if agent_id not in APPROVAL_AGENTS:
         return ()
     # Imported here: server imports this module.
     from ..server import socket_path
 
-    server = {
-        "type": "stdio",
-        "command": sys.executable,
-        "args": [str(APPROVE_SCRIPT), "--socket", str(socket_path())],
-    }
+    args = [str(APPROVE_SCRIPT), "--socket", str(socket_path())]
+    if token:
+        args += ["--token", token]
+    server = {"type": "stdio", "command": sys.executable, "args": args}
     return (
         "--permission-prompt-tool", APPROVE_TOOL,
         "--mcp-config", json.dumps({"mcpServers": {"omikomorebi": server}}),
@@ -316,18 +318,26 @@ def _describe(tool: str, tool_input: dict) -> tuple[str, str]:
     return title[:200], detail
 
 
-def request_permission(tool: str, tool_input: dict, timeout: float | None = None) -> dict:
+def request_permission(tool: str, tool_input: dict, timeout: float | None = None,
+                       token: str = "") -> dict:
     """Show one headless permission request on the card; wait for the answer.
 
     Returns Claude's permission-prompt shape: `{"behavior": "allow",
     "updatedInput": …}` or `{"behavior": "deny", "message": …}`. Only a
-    running headless turn can ask: a request with no run behind it is denied
-    without a card.
+    running headless turn can ask, and only the turn whose token the request
+    carries: another process of the same user that found the socket gets no
+    card and no answer. A run started without a token (the in-process path, a
+    test) accepts a token-less request.
     """
     tool = str(tool or "")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     with _LOCK:
         running = [agent_id for agent_id in _PROCS if agent_id in APPROVAL_AGENTS]
+        if token:
+            running = [agent_id for agent_id in running
+                       if _RUN_TOKEN.get(agent_id) == token]
+        else:
+            running = [agent_id for agent_id in running if not _RUN_TOKEN.get(agent_id)]
         if not running:
             return {"behavior": "deny", "message": "no companion turn is running"}
         agent_id = running[0]
@@ -887,8 +897,11 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     plain = True
     cancel = _CANCEL.setdefault(agent_id, threading.Event())
     cancel.clear()
-    # A zeroed wait: this run's limit is its own, not the screensaver's.
+    # A per-run token for the approval server, and a zeroed wait: this run's
+    # limit is its own, not the screensaver's.
+    token = os.urandom(16).hex()
     with _LOCK:
+        _RUN_TOKEN[agent_id] = token
         _WAITED[agent_id] = 0.0
 
     def started(process) -> None:
@@ -912,7 +925,7 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         if ask and "{prompt}" in spec:
             # Ask before acting: route the agent's prompts to the card.
             at = spec.index("{prompt}")
-            spec = spec[:at] + _approval_flags(agent_id) + spec[at:]
+            spec = spec[:at] + _approval_flags(agent_id, token) + spec[at:]
         argv, stdin_text, prompt_file = _prompt_delivery(spec, prompt)
         result = _run_command(
             argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text,
@@ -935,6 +948,7 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
             prompt_file.unlink(missing_ok=True)
         _PROCS.pop(agent_id, None)
         with _LOCK:
+            _RUN_TOKEN.pop(agent_id, None)
             _WAITED.pop(agent_id, None)
         # A card left open would outlive the run that asked.
         _settle_pending(agent_id)

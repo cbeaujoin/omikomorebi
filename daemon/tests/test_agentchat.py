@@ -314,7 +314,11 @@ def test_claude_gets_omis_approval_tool_only_while_asking(workspace, menu, monke
     server = servers["omikomorebi"]
     assert server["args"][0] == str(agentchat.APPROVE_SCRIPT)
     assert Path(server["args"][0]).is_file()
-    assert server["args"][1:] == ["--socket", str(server_socket_path())]
+    assert server["args"][1:3] == ["--socket", str(server_socket_path())]
+    # A token per run: a request from another process of the same user
+    # cannot attach itself to Omi's turn.
+    assert server["args"][3] == "--token"
+    assert len(server["args"][4]) == 32
 
     config.update({"agent_ask": False})
     assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
@@ -468,6 +472,22 @@ def test_the_answer_wait_is_recorded_for_its_run(workspace, menu, monkeypatch):
     agentchat.reply_permission(request_id, "once")
     thread.join(2)
     assert agentchat._WAITED.get("claude", 0.0) >= 0.05
+
+
+def test_a_request_must_carry_its_runs_token(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    monkeypatch.setitem(agentchat._RUN_TOKEN, "claude", "run-token")
+    # Another process of the same user has no token: no card, and a denial.
+    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=2) == {
+        "behavior": "deny", "message": "no companion turn is running",
+    }
+
+    thread, out = _ask_in_background("Bash", {"command": "ls"}, token="run-token")
+    rows = agentchat.history(30, True)["permissions"]
+    assert [row["detail"] for row in rows] == ["ls"]
+    agentchat.reply_permission(rows[0]["id"], "once")
+    thread.join(2)
+    assert out[0]["behavior"] == "allow"
 
 
 def _capture_headless(monkeypatch):

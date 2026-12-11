@@ -7,9 +7,12 @@ with one tool, `approve`, that forwards the request to the daemon
 (`{"cmd": "approve"}` on its socket) and waits for the user to press
 Allow or Deny on the chat card, the same card OpenCode's requests use.
 
-It runs as a script (`python3 approve_mcp.py --socket PATH`), started by
-Claude, so it imports nothing from the package and stays stdlib-only. The
-protocol is newline-delimited JSON-RPC 2.0 on stdin/stdout.
+It runs as a script (`python3 approve_mcp.py --socket PATH --token HEX`),
+started by Claude, so it imports nothing from the package and stays
+stdlib-only. The token is the one Claude's own run registered with the
+daemon: a request carrying no token, or another run's, is denied instead of
+being answered on Omi's card. The protocol is newline-delimited JSON-RPC 2.0
+on stdin/stdout.
 """
 
 from __future__ import annotations
@@ -36,13 +39,14 @@ TOOL = {
 SOCKET_TIMEOUT = 600.0
 
 
-def ask_daemon(path: str, tool: str, tool_input: dict) -> dict:
+def ask_daemon(path: str, tool: str, tool_input: dict, token: str = "") -> dict:
     """The daemon's decision, already in Claude's allow/deny shape."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(SOCKET_TIMEOUT)
             conn.connect(path)
-            line = json.dumps({"cmd": "approve", "tool": tool, "input": tool_input})
+            line = json.dumps({"cmd": "approve", "tool": tool,
+                               "input": tool_input, "token": token})
             conn.sendall(line.encode() + b"\n")
             reply = json.loads(conn.makefile("r", encoding="utf-8").readline() or "{}")
     except (OSError, ValueError) as error:
@@ -53,7 +57,7 @@ def ask_daemon(path: str, tool: str, tool_input: dict) -> dict:
     return {"behavior": "deny", "message": str((reply or {}).get("error") or "not allowed")}
 
 
-def answer(message: dict, path: str) -> dict | None:
+def answer(message: dict, path: str, token: str = "") -> dict | None:
     """One JSON-RPC request in, its response out (None for a notification)."""
     method = message.get("method")
     rid = message.get("id")
@@ -77,7 +81,7 @@ def answer(message: dict, path: str) -> dict | None:
             return {"jsonrpc": "2.0", "id": rid,
                     "error": {"code": -32602, "message": "unknown tool"}}
         tool_input = args.get("input") if isinstance(args.get("input"), dict) else {}
-        decision = ask_daemon(path, str(args.get("tool_name") or ""), tool_input)
+        decision = ask_daemon(path, str(args.get("tool_name") or ""), tool_input, token)
         result = {"content": [{"type": "text", "text": json.dumps(decision)}]}
     else:
         return {"jsonrpc": "2.0", "id": rid,
@@ -87,6 +91,7 @@ def answer(message: dict, path: str) -> dict | None:
 
 def main(argv: list[str]) -> int:
     path = argv[argv.index("--socket") + 1] if "--socket" in argv else ""
+    token = argv[argv.index("--token") + 1] if "--token" in argv else ""
     for raw in sys.stdin:
         raw = raw.strip()
         if not raw:
@@ -97,7 +102,7 @@ def main(argv: list[str]) -> int:
             continue
         if not isinstance(message, dict):
             continue
-        response = answer(message, path)
+        response = answer(message, path, token)
         if response is not None:
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()
