@@ -32,6 +32,7 @@ HELLO_LINES = [
     "wake 0",
     "musicmode party",
     "starthidden 0",
+    "omarchy 4.6.0-1",
 ]
 
 

@@ -30,7 +30,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops
+from . import commands, config, loops, omarchy
 from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
@@ -287,6 +287,9 @@ class Daemon:
                     # The overlay's boot card: 1 = stay hidden when the shell
                     # starts, 0 = show Omi (the default).
                     self._push_to(conn, "starthidden " + ("1" if settings.get("start_hidden") else "0"))
+                    # The desktop's own release, for the About card and a bug
+                    # report; the plugin never gates on it.
+                    self._push_to(conn, "omarchy " + omarchy.version())
                     continue
                 if avatar:
                     if line.startswith("{"):

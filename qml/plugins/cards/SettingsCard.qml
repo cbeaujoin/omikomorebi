@@ -187,6 +187,14 @@ Item {
   property string previewMode: "idle"
   property string version: ""
   property string author: ""
+  // The desktop's release (`omarchy version`), replayed by the daemon.
+  property string omarchyVersion: ""
+  // The issue link pre-fills the two versions a report needs and nothing
+  // else: the body is empty for the user to write in.
+  readonly property string issueUrl:
+    "https://github.com/cbeaujoin/omikomorebi/issues/new?body="
+    + encodeURIComponent("\n\n---\nOmikomorebi " + (root.version || "?")
+                          + "\nOmarchy " + (root.omarchyVersion || "?"))
   function show(name) {
     root.cancelKeyCapture()
     root.section = String(name || "look")
@@ -1407,10 +1415,24 @@ Item {
           text: "Omikomorebi by " + (root.author !== "" ? root.author : "…")
                 + "  ·  MIT  ·  Ghostmi + Omi"
         }
+        Text {
+          width: parent.width
+          visible: root.omarchyVersion !== ""
+          wrapMode: Text.WordWrap
+          color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
+          font.family: root.fontFamily
+          font.pixelSize: root.fontPx(10)
+          text: "Omarchy " + root.omarchyVersion
+        }
         CreditLine { dialect: root; 
           who: "Source"
           detail: "github.com/cbeaujoin/omikomorebi"
           url: "https://github.com/cbeaujoin/omikomorebi"
+        }
+        CreditLine { dialect: root; 
+          who: "Open an issue"
+          detail: "a bug, a request, or a question"
+          url: root.issueUrl
         }
         SectionLabel { dialect: root;  text: "Character"; objectName: "sec-about-character"; width: parent.width }
         Text {

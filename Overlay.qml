@@ -1195,6 +1195,7 @@ Item {
       skillsFailed: client.skillsFailed
       version: root.manifest && root.manifest.version ? String(root.manifest.version) : ""
       author: root.manifest && root.manifest.author ? String(root.manifest.author) : ""
+      omarchyVersion: client.omarchyVersion
       accent: Commons.Color.accent
       foreground: Commons.Color.foreground
       background: Commons.Color.background

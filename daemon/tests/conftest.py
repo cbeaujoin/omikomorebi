@@ -36,6 +36,11 @@ def sandbox(monkeypatch):
     from omikomorebi.agent import skills
 
     monkeypatch.setattr(skills, "_plugin_enabled", lambda plugin_id: False)
+    # `omarchy version` runs a script on the user's machine; the release the
+    # About card and the agent's context see is fixed for every test.
+    from omikomorebi import omarchy
+
+    monkeypatch.setattr(omarchy, "version", lambda: "4.6.0-1")
     # The companion workspace is a real path under HOME by default. Tests that
     # apply the permission policy must never write it; point the default at
     # the sandbox. A test that needs a workspace sets `agent_dir` itself.
