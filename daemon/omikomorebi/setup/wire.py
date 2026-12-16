@@ -1381,7 +1381,7 @@ def polkit_install() -> int:
     privileges: the install is one explicit command the user runs, and the
     daemon refuses every approval until it has been run.
     """
-    if polkit.installed():
+    if polkit.installed() and polkit.current():
         print(f"polkit action already installed: {polkit.policy_path()}")
         return 0
     if not polkit.SOURCE.is_file():

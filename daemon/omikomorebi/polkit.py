@@ -43,6 +43,14 @@ def installed() -> bool:
         return False
 
 
+def current() -> bool:
+    """Whether the installed action is the one this release ships."""
+    try:
+        return policy_path().read_bytes() == SOURCE.read_bytes()
+    except OSError:
+        return False
+
+
 def start_time(pid: int) -> int:
     """That pid's start time (field 22 of /proc/<pid>/stat), or 0."""
     try:
