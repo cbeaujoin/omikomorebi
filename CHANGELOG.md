@@ -3,6 +3,26 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 1.1.2 — 2026-12-16
+
+The *trusted channel* release: a marketplace review found that the daemon
+believed whatever connected and said `hello`.
+
+- **Only the shell is the overlay.** `hello` was the only proof a client needed
+  to be the overlay, and the card's own actions follow from that role: any
+  process of the user — including an agent that can run the ctl CLI — could
+  answer its own pending permission request, turn *ask before acting* off
+  through the card's ctl dialect, or pick an agent that cannot ask. The daemon
+  now reads the kernel's peer credentials and grants the overlay role only to
+  the Omarchy shell process (a `quickshell` running Omarchy's shell profile, or
+  an older `omarchy-shell`); anything else gets an error instead of the state
+  replay.
+- **A permission answer is the card's.** `chat permission` is refused without
+  the overlay connection, so the answer is the click and not a ctl line. A
+  headless agent's own prompt stays bound to the per-run token its MCP server
+  is started with, and README and `docs/security.md` describe the socket the
+  way it now behaves.
+
 ## 1.1.1 — 2026-12-16
 
 The *approval* release: what testing 1.1.0's Claude card found on a real
