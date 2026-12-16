@@ -756,3 +756,13 @@ def test_the_entry_points_use_the_system_python():
     run inside the plugin folder (its mise.toml is untrusted there)."""
     for script in (wire.CTL, wire.PLUGIN / "bin" / "omikomorebi-wire"):
         assert script.read_text().splitlines()[0] == "#!/usr/bin/python3", script.name
+
+def test_the_overlay_can_name_its_own_pid(monkeypatch):
+    # The QML passes `--shell-pid`; it is consumed before the command and
+    # handed to the launch record.
+    seen = []
+    monkeypatch.setattr(wire, "auto", lambda: seen.append(True) or 0)
+    monkeypatch.setattr(wire.session, "shell_pid", 0)
+    assert wire.main(["auto", "--shell-pid", "4242"]) == 0
+    assert wire.session.shell_pid == 4242
+    assert seen == [True]
