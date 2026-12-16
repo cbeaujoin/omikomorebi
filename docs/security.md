@@ -26,8 +26,9 @@ the systemd unit) and the
 `0600` and `0700` like the rest. Every process of your user can open it, so the
 role is not self-declared. `hello` — the overlay's handshake — is answered only
 for the pid the **launch** names: the overlay runs `omikomorebi-wire` on every
-shell load, so that helper is a child of the shell, and it records its parent
-(pid and start time) in a private file. The daemon grants the role when the
+shell load and passes its own pid (`Quickshell.processId`, because a detached
+helper is reparented to the user manager), and the helper records that pid and
+its start time in a private file. The daemon grants the role when the
 kernel's peer credentials, that record, and the process table agree: the pid is
 the recorded one, its start time is unchanged (a reused pid is refused), it is
 alive, it is a Quickshell running Omarchy's profile inside the compositor's

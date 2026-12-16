@@ -1371,6 +1371,18 @@ def _warn_once(summary: str, detail: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
+    # The overlay names its own pid (`Quickshell.processId`) because a detached
+    # helper is reparented to the user manager: this is the launch's identity,
+    # and `record_launch` verifies it is really the session shell.
+    shell_pid = 0
+    if "--shell-pid" in args:
+        at = args.index("--shell-pid")
+        try:
+            shell_pid = int(args[at + 1])
+        except (IndexError, ValueError):
+            return 2
+        del args[at:at + 2]
+    session.shell_pid = shell_pid
     command = args[0] if args else "auto"
     if command == "auto":
         return auto()

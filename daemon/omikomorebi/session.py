@@ -30,6 +30,10 @@ from pathlib import Path
 
 from . import private
 
+# The pid the overlay named when it ran the helper (see record_launch): a
+# detached process is reparented, so the parent pid would be the user manager.
+shell_pid = 0
+
 # Where systemd puts the graphical session: the compositor and the children it
 # starts. A process an agent or a terminal starts lands in app.slice instead.
 SESSION_SLICE = "/session.slice/"
@@ -144,13 +148,15 @@ def read_launch() -> dict:
 
 
 def record_launch(parent: int | None = None) -> dict:
-    """Record the shell that launched this process, if the parent is one.
+    """Record the shell that launched this helper, if the pid is one.
 
-    `omikomorebi-wire` is run by the overlay on every shell load, so its parent
-    is the shell. Anything else — a terminal, a test — is not a shell and
-    leaves the record as it was, so a manual run cannot move the trust.
+    `omikomorebi-wire` is run by the overlay on every shell load, and the
+    overlay names its own pid (`Quickshell.processId`) because a detached
+    helper is reparented to the user manager — the parent pid would be gone.
+    A manual run names nothing (or a terminal), which is not a shell, so it
+    leaves the record as it was and cannot move the trust.
     """
-    pid = os.getppid() if parent is None else int(parent)
+    pid = int(parent) if parent is not None else int(shell_pid or os.getppid())
     if not is_shell(pid):
         return {}
     started = start_time(pid)

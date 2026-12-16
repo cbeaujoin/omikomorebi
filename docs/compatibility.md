@@ -68,10 +68,10 @@ changes` is what the code does today, which is the contract a bump has to keep.
 - **Where:** `Overlay.qml`, `BarWidget.qml`, `qml/plugins/`.
 - **The process itself:** the overlay is trusted with the card's own actions
   (a permission answer, the ask-before-acting switch) only for the pid the
-  **launch** names. The overlay runs `omikomorebi-wire` on every load, so that
-  helper is a child of the shell; it records its parent (pid and start time),
-  and the daemon requires the kernel's peer credentials, that record and the
-  process table to agree — a Quickshell running Omarchy's profile inside the
+  **launch** names. The overlay runs `omikomorebi-wire` on every load with its
+  own pid (`Quickshell.processId`); the helper records that pid and its start
+  time, and the daemon requires the kernel's peer credentials, that record and
+  the process table to agree — a Quickshell running Omarchy's profile inside the
   compositor's service cgroup, and the only such shell. A release that renames
   the binary or the profile, launches the shell outside `session.slice`, or
   runs the plugin somewhere else than the shell itself would make the overlay

@@ -59,3 +59,12 @@ def test_an_unreadable_record_is_no_record():
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("not json\n")
     assert session.read_launch() == {}
+
+
+def test_the_launch_argument_names_the_shell(monkeypatch):
+    # The overlay names its own pid because a detached helper is reparented.
+    monkeypatch.setattr(session, "shell_pid", 30)
+    monkeypatch.setattr(session, "is_shell", lambda pid: pid == 30)
+    monkeypatch.setattr(session, "start_time", lambda pid: 11)
+    assert session.record_launch() == {"pid": 30, "started": 11}
+    assert session.read_launch() == {"pid": 30, "started": 11}
