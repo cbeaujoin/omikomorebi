@@ -420,13 +420,25 @@ def test_the_watcher_sees_a_claude_request(workspace, menu, monkeypatch):
     assert agentchat.watch()["permissions"] == []
 
 
-def test_a_stale_claude_answer_resolves_quietly(workspace, menu, monkeypatch):
-    # Answered twice, timed out, or the run ended: the click still clears
-    # the row instead of failing with "unknown permission request".
+def test_a_second_answer_to_a_real_request_resolves_quietly(workspace, menu, monkeypatch):
+    # Timed out or settled, the request is answered; a click that lands after
+    # is still a click, not a failure.
     _hold_a_claude_run(monkeypatch)
-    reply = agentchat.reply_permission("omi" + "0" * 16, "once")
+    thread, _ = _ask_in_background("Bash", {"command": "ls"})
+    request_id = agentchat.history(30, True)["permissions"][0]["id"]
+    agentchat.reply_permission(request_id, "once")
+    thread.join(2)
+    reply = agentchat.reply_permission(request_id, "once")
     assert reply["ok"] is True and reply["resolved"] is True
     assert reply["permissions"] == []
+
+
+def test_an_id_the_daemon_never_issued_is_refused(workspace, menu):
+    # A decision names a request the daemon issued; a made-up id is not a
+    # stale click, and must not count as an answer.
+    reply = agentchat.reply_permission("omi" + "0" * 16, "once")
+    assert reply["ok"] is False
+    assert "unknown permission request" in reply["error"]
 
 
 def test_an_answered_request_is_not_listed_as_pending(workspace, menu):
