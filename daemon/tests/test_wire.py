@@ -8,6 +8,7 @@ machine.
 import json
 import os
 import socket
+import subprocess
 import threading
 from pathlib import Path
 
@@ -757,25 +758,27 @@ def test_the_entry_points_use_the_system_python():
     for script in (wire.CTL, wire.PLUGIN / "bin" / "omikomorebi-wire"):
         assert script.read_text().splitlines()[0] == "#!/usr/bin/python3", script.name
 
-def test_the_overlay_can_name_its_own_pid(monkeypatch):
-    # The QML passes `--shell-pid`; it is consumed before the command and
-    # handed to the launch record.
-    seen = []
-    monkeypatch.setattr(wire, "auto", lambda: seen.append(True) or 0)
-    monkeypatch.setattr(wire.session, "shell_pid", 0)
-    assert wire.main(["auto", "--shell-pid", "4242"]) == 0
-    assert wire.session.shell_pid == 4242
-    assert seen == [True]
 
-def test_auto_records_the_launch_it_was_given(monkeypatch):
-    # The call in `auto()` is what writes the record; lose it and the overlay
-    # is refused for good.
-    monkeypatch.setattr(wire, "ensure_bin_links", lambda: [])
-    monkeypatch.setattr(wire, "refresh_workers", lambda: None)
-    monkeypatch.setattr(wire, "restart_if_stale", lambda: None)
-    monkeypatch.setattr(wire, "ensure_unit", lambda: None)
-    monkeypatch.setattr(wire, "_report_wiring", lambda problems: 0)
-    recorded = []
-    monkeypatch.setattr(wire.session, "record_launch", lambda: recorded.append(True))
-    assert wire.main(["auto", "--shell-pid", "4242"]) == 0
-    assert recorded == [True]
+
+def test_polkit_status_and_verbs(monkeypatch, tmp_path, capsys):
+    actions = tmp_path / "actions"
+    source = tmp_path / "src" / wire.polkit.POLICY
+    source.parent.mkdir(parents=True)
+    source.write_text("<policyconfig/>")
+    monkeypatch.setattr(wire.polkit, "POLICY_DIR", actions)
+    monkeypatch.setattr(wire.polkit, "SOURCE", source)
+    assert wire.main(["polkit", "status"]) == 0
+    assert "not installed" in capsys.readouterr().out
+
+    run = []
+
+    def fake(argv):
+        run.append(argv)
+        actions.mkdir(parents=True, exist_ok=True)
+        (actions / wire.polkit.POLICY).write_text("<policyconfig/>")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(wire, "run", fake)
+    assert wire.main(["polkit", "install"]) == 0
+    assert run and run[0][:2] == ["sudo", "install"]
+    assert wire.polkit.installed() is True

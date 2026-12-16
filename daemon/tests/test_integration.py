@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from omikomorebi import config, server
+from omikomorebi import commands, config
 from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland, media
 from omikomorebi.server import Daemon, socket_path
@@ -54,9 +54,6 @@ def daemon(monkeypatch):
         "status",
         lambda: {"kind": "none", "fullscreen": False, "players": []},
     )
-    # The test process is not the shell, so the peer check would refuse the
-    # hello replay; the check itself has its own tests.
-    monkeypatch.setattr(server, "_peer_is_overlay", lambda conn: True)
     d = Daemon()
     # The activity loop runs unconditionally; these tests read exact lines,
     # so no idle mood may land on the wire while they run.
@@ -96,17 +93,6 @@ def test_a_fresh_daemon_leaves_setup_pending(daemon):
 def test_hello_replays_the_full_state(daemon):
     conn, stream = open_client(hello=True)
     assert read_lines(stream, len(HELLO_LINES)) == HELLO_LINES
-    conn.close()
-
-
-def test_hello_from_another_process_gets_no_state(daemon, monkeypatch):
-    # Any process of the user can connect; only the shell's own connection is
-    # the overlay, and the rest get an error instead of the state replay.
-    monkeypatch.setattr(server, "_peer_is_overlay", lambda conn: False)
-    conn, stream = open_client(hello=True)
-    reply = json.loads(stream.readline())
-    assert reply["ok"] is False and "overlay" in reply["error"]
-    assert read_lines(stream, 1) == [""]
     conn.close()
 
 
@@ -219,8 +205,11 @@ def test_panel_verb_pauses_and_resumes_the_daemon(daemon):
 # ------------------------------------------------------------------------ ctl
 
 
-def test_only_the_overlay_connection_turns_ask_before_acting_off(daemon):
-    # A ctl connection (what the agent's omikomorebi-ctl opens) is refused...
+def test_turning_ask_before_acting_off_asks_the_system(daemon, monkeypatch):
+    # No connection is a boundary: without the system agent's authorization
+    # the guard stays on, whatever socket the line came from.
+    monkeypatch.setattr(commands.polkit, "authorize",
+                        lambda details=None: (False, "not authorized"))
     conn = connect()
     stream = conn.makefile("r")
     conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
@@ -229,9 +218,10 @@ def test_only_the_overlay_connection_turns_ask_before_acting_off(daemon):
     assert config.config()["agent_ask"] is True
     conn.close()
 
-    # ...the Settings card, on the avatar connection, is not.
-    conn, stream = open_client(hello=True)
-    read_lines(stream, len(HELLO_LINES))
+    # With it, the patch goes through.
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (True, ""))
+    conn = connect()
+    stream = conn.makefile("r")
     conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
     line = stream.readline().strip()
     while not line.startswith("{"):  # the config pushes come first

@@ -78,6 +78,11 @@ adopting a name that cannot run would only move the failure to the first turn.
 Settings says when the default is set but not installed, and a **follow
 Omarchy's default** button clears the pin when the machine's default changed.
 
+Approving a card (allow or always) is confirmed by the system's polkit
+authentication agent; denying it is not. Without an agent in the session the
+card says so and the request is denied. See
+[Security](../security.md#the-socket-and-what-actually-guards-an-approval).
+
 The list itself is Omarchy's: the menu's `setup.default.agent.*` rows, and on
 Omarchy 4.6 — which dropped that section — `omarchy-default-agent`'s own
 catalogue. A `~/.config/omikomorebi/agents.json` overlay can rename a row or

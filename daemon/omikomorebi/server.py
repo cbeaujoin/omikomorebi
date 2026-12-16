@@ -24,14 +24,13 @@ import json
 import os
 import re
 import socket
-import struct
 import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops, omarchy, session
+from . import commands, config, loops, omarchy
 from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
@@ -71,67 +70,6 @@ def runtime_dir() -> Path:
 
 def socket_path() -> Path:
     return runtime_dir() / SOCKET_NAME
-
-
-# The kernel's peer credentials on a unix socket: pid, uid, gid. `hello` is a
-# client-declared role, so the daemon asks the kernel who is on the other end
-# before it grants the overlay's privileges (answer a permission card, turn
-# ask-before-acting off, pick an agent that cannot ask).
-_SO_PEERCRED = getattr(socket, "SO_PEERCRED", None)
-_PEER_CRED = struct.Struct("3i")
-# The launch record names the shell (see session.py). Until it names the peer,
-# or when it names another live shell, the overlay role is refused.
-LAUNCH_WAIT = 3.0
-
-
-def _peer_pid(conn: socket.socket) -> int:
-    """The pid at the other end of a unix socket, when the kernel says it is us."""
-    if _SO_PEERCRED is None:
-        return 0
-    try:
-        raw = conn.getsockopt(socket.SOL_SOCKET, _SO_PEERCRED, _PEER_CRED.size)
-    except OSError:
-        return 0
-    if len(raw) != _PEER_CRED.size:
-        return 0
-    pid, uid, _gid = _PEER_CRED.unpack(raw)
-    return pid if uid == os.getuid() else 0
-
-
-def _peer_is_overlay(conn: socket.socket) -> bool:
-    """Whether this connection is the shell that launched the plugin.
-
-    Any process of the user can connect to the session socket and say `hello`,
-    which used to be the only proof it took to be the overlay — enough to answer
-    a pending permission request, or to switch ask-before-acting off through the
-    card's own ctl dialect. Authority is not derived from the connection but
-    from the launch: the overlay runs `omikomorebi-wire` on every shell load,
-    and that helper records its parent — the shell — in a private file. The
-    role goes to the pid in that record, and only while it is alive, unchanged
-    (no pid reuse), really a shell, and the only one.
-
-    The record is written before the daemon starts on a fresh boot, and before
-    the new shell's client connects on a restart; if the peer arrives first the
-    daemon waits briefly for the record to catch up. Anything else — no record,
-    a stale one, another live shell — is a refusal, never a guess.
-    """
-    pid = _peer_pid(conn)
-    if not pid:
-        return False
-    deadline = time.monotonic() + LAUNCH_WAIT
-    while True:
-        record = session.read_launch()
-        named = record.get("pid", 0)
-        if named == pid:
-            if record.get("started") != session.start_time(pid):
-                return False
-            return session.is_shell(pid) and session.candidates() == {pid}
-        if named and session.start_time(named) == record.get("started"):
-            # Another live shell holds the launch: two shells, no overlay.
-            return False
-        if time.monotonic() > deadline:
-            return False
-        time.sleep(0.05)
 
 
 class Daemon:
@@ -320,18 +258,6 @@ class Daemon:
                 if not line:
                     continue
                 if line == "hello" and not avatar:
-                    if not _peer_is_overlay(conn):
-                        print(
-                            "omikomorebi: refused hello from a process that is not"
-                            " the shell's overlay",
-                            flush=True,
-                        )
-                        self._reply(
-                            conn,
-                            {"ok": False,
-                             "error": "hello is for the shell's overlay"},
-                        )
-                        break
                     avatar = True
                     print("omikomorebi: avatar client connected", flush=True)
                     with self._lock:
@@ -380,7 +306,7 @@ class Daemon:
                                 daemon=True,
                             ).start()
                             continue
-                        self._reply(conn, self._handle(line, overlay=True))
+                        self._reply(conn, self._handle(line))
                         continue
                     self._avatar_verb(line)
                     if line == "bye":
@@ -419,7 +345,7 @@ class Daemon:
 
     def _answer(self, conn: socket.socket, line: str) -> None:
         # Only the avatar connection hands lines to a thread.
-        self._reply(conn, self._handle(line, overlay=True))
+        self._reply(conn, self._handle(line))
 
     def _avatar_verb(self, line: str) -> None:
         if line == "poke":
@@ -864,8 +790,8 @@ class Daemon:
 
     # --------------------------------------------------------------------- ctl
 
-    def _handle(self, line: str, overlay: bool = False) -> dict:
-        return commands.handle(self, line, overlay=overlay)
+    def _handle(self, line: str) -> dict:
+        return commands.handle(self, line)
 
     # --------------------------------------------------------------------- ask
 

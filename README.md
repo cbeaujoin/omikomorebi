@@ -35,7 +35,13 @@ omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable
 ```
 
 That is the whole install. Omarchy shows what the plugin is, asks you to trust the
-repository, and asks where its bar icon goes; answer there. On the first shell
+repository, and asks where its bar icon goes; answer there.
+
+Approvals need two more things, both explicit: an authentication agent in the
+session (`sudo pacman -S hyprpolkitagent`, then start it — Omarchy ships none)
+and the polkit action file (`omikomorebi-wire polkit install`, which asks sudo
+for `/usr/share/polkit-1/actions/`). Without them the card can still deny, and
+says why an allow is unavailable. On the first shell
 load the plugin wires itself: it
 links `omikomorebi-ctl` and `omikomorebi-wire` into `~/.local/bin`, links its systemd user unit into
 `~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
@@ -343,8 +349,12 @@ More detail: [chat and skills](docs/usage/chat.md),
 
 Omarchy shell plugins are **not sandboxed**: the QML runs inside the long-lived
 `omarchy-shell` process, and the daemon is a user service. Both run as you, with
-your files. It runs entirely as you — no elevated privileges, no extra group —
-and it has no telemetry. Text leaves the machine only in the request to the agent you
+your files. Approvals are confirmed by **polkit** — the system's own
+authentication agent prompts you, which the agent cannot answer for you — so the
+plugin needs an authentication agent in the session and one root-installed
+action file: `omikomorebi-wire polkit install` does the install, and the action
+file itself is in the repository. It asks for nothing else, and it has no
+telemetry. Text leaves the machine only in the request to the agent you
 configured, and the microphone opens only for a turn you started.
 
 [What it can reach, and what it writes →](docs/security.md)
