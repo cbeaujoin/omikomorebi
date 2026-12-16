@@ -42,6 +42,14 @@ authorizes.
   page or the search (the exact request when a tool has no target), and the
   card says which.
 
+- **The Omarchy register.** `docs/compatibility.md` lists every Omarchy and
+  Hyprland surface the plugin reads or calls — the plugin API, the shell's
+  `qs.*` QML, the agent registry, the native skills, the installers and
+  notification helper, Hyprland's geometry — with what each release changed
+  under us, the support window (the current release and the two before it,
+  detected by feature rather than version), and the runbook for adopting the
+  next Omarchy. The 4.5 → 4.6 migration is written down as the worked example.
+
 The permission card's look and the unanswered-request timeout were not checked
 on the machine that found these (the screen locked mid-test); a desktop with
 Claude Code and *ask before acting* on is what confirms them.

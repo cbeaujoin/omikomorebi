@@ -153,6 +153,17 @@ Editing the checkout does **not** change the running shell until
   `systemctl --user restart omikomorebi`; QML/manifest/data changes need a
   full shell restart (`mise run install`). `mise run rescan` only re-reads the
   plugin registry.
+- **The plugin is built against a named Omarchy, and its core surfaces are
+  registered.** `docs/compatibility.md` lists every Omarchy and Hyprland
+  surface the plugin reads or calls, what each release changed under us, and
+  the runbook for the next bump. The plugin detects features, never a version
+  (`omarchy --version` does not exist): the current Omarchy and the two before
+  it stay supported, and a surface that is missing switches one feature off
+  with a visible note, never a crash. A new Omarchy is a dated history section
+  there — what changed upstream, what we changed, what covers it now — plus a
+  CHANGELOG line, never a silent fix; touching a probe, an `omarchy-*` call, a
+  manifest key or a `qs.*` import means checking the register in the same
+  commit.
 
 ## The dev loop
 
@@ -417,6 +428,8 @@ Editing the checkout does **not** change the running shell until
 - `docs/README.md` — the documentation index.
 - `docs/architecture.md` — the public map: the processes, the five display
   layers, the shell, the packs, and the daemon.
+- `docs/compatibility.md` — the Omarchy/Hyprland register: every core surface
+  the plugin reads, what each release changed under it, and the bump runbook.
 - `docs/repository.md` — every directory and what owns it.
 - `docs/contributing.md` — the tests and the gate, a feature PR, and review
   with your own agent.
