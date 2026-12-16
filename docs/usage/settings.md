@@ -13,7 +13,7 @@ header's search box filters an index of every setting heading and jumps to it.
 | **Media** | Auto-mute voice and/or listening while music plays; hide for real fullscreen and video (a maximized or tiled window keeps him on top). |
 | **Agent** | The chat agent (Omarchy's default until you pick one; agents without a headless mode are greyed out and reachable through the chat's **terminal** button), **reply language** (part of the agent contract: changing it re-instructs the running session on the next turn; it does not switch TTS engines), the workspace folder, **new session**, **ask before acting** (OpenCode's workspace policy, and the only thing that adds a headless agent's allow-all flags), and **Skills** (off by default; the `~/.agents/skills` links and the optional Mocchi triage pack). |
 | **Animations** | The active character's modes plus the two drawn effects (the Settings wheel and the mute face). Picking one plays it three times on the live character, and a play/stop control replays or stops it (stop returns the current face). |
-| **About** | The version, the author credit, and the character/kit note. |
+| **About** | The plugin version, the installed Omarchy release (`omarchy version`), the author credit, an **open an issue** link prefilled with both versions, and the character/kit note. |
 
 Always listen keeps a 16 kHz capture with a local RMS VAD (about 0.6 % of a
 core for the daemon, plus the recorder, ~9 MB) and runs the normal voxtype

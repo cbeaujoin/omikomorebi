@@ -103,6 +103,11 @@ Item {
   // max and the wakes it heard, pushed once a second while it runs.
   property var wakeTest: ({})
 
+  // The desktop's own release (`omarchy version`), replayed on hello: the
+  // About card prints it and the issue link pre-fills it. Empty when the
+  // daemon cannot read it; the card then omits the row.
+  property string omarchyVersion: ""
+
   // The skill links (~/.agents/skills), as the daemon describes them. The
   // settings card renders the rows and the shared ~/.agents directory.
   property var skills: []
@@ -299,6 +304,10 @@ Item {
     if (line.indexOf("starthidden ") === 0) {
       root.startHidden = line.substring(12).trim() === "1"
       root.startupKnown = true
+      return
+    }
+    if (line.indexOf("omarchy ") === 0) {
+      root.omarchyVersion = line.substring(8).trim()
       return
     }
     if (line.charAt(0) === "{") {

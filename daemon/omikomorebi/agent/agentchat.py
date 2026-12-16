@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 from . import agents, contract, skills
-from .. import config, private
+from .. import config, omarchy, private
 from ..desktop import avatars
 
 SERVICE = "~/.local/state/opencode/service.json"
@@ -141,7 +141,12 @@ def instructions() -> str:
     except Exception as error:  # noqa: BLE001 - a skill must never break a turn
         print(f"omikomorebi: cannot describe the skills ({error})", flush=True)
         block = ""
-    return text.replace("{{skills}}", block).strip() + "\n"
+    text = text.replace("{{skills}}", block)
+    try:
+        desktop = omarchy.context()
+    except Exception:  # noqa: BLE001 - the desktop block must never break a turn
+        desktop = ""
+    return text.replace("{{omarchy}}", desktop).strip() + "\n"
 
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 MANAGED_MARKER = "<!-- Managed by omikomorebi"

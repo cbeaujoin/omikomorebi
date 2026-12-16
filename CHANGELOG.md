@@ -50,6 +50,13 @@ authorizes.
   detected by feature rather than version), and the runbook for adopting the
   next Omarchy. The 4.5 → 4.6 migration is written down as the worked example.
 
+- **The About card and the agent know the desktop.** About prints the installed
+  Omarchy release (`omarchy version`, replayed by the daemon) beside the plugin
+  version, and **open an issue** starts a GitHub issue with both versions
+  already in the body and nothing else. The agent's contract carries the same
+  release under "The desktop", so a triage answer or a bug report names the
+  machine it came from.
+
 The permission card's look and the unanswered-request timeout were not checked
 on the machine that found these (the screen locked mid-test); a desktop with
 Claude Code and *ask before acting* on is what confirms them.

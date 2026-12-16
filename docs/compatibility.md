@@ -200,6 +200,8 @@ differences that break us move between releases that keep the same version
 number, a partial upgrade can pair a 4.6 shell with a 4.5 helper, and a bumped
 patch release says nothing about whether a menu section, a script or a skill id
 is still there. Probing is what lets 4.5 and 4.6 run the same code, and it is
-what makes the fallbacks in the register honest. The version is print-only:
-the history section of each release records it, so a report can be placed on the
-right machine.
+what makes the fallbacks in the register honest. The version is print-only: the
+history section of each release records it, the About card prints it beside the
+plugin version, the **open an issue** link pre-fills both, and the agent's own
+instructions name the release — so a report says which machine it came from
+without asking.

@@ -1012,6 +1012,15 @@ def test_an_empty_reply_language_matches_the_user():
     assert "Answer in the user's language" in text
 
 
+def test_the_contract_names_the_desktop_release():
+    # The agent answers questions about this machine: the release it is
+    # describing belongs in the contract, so a report carries it.
+    text = agentchat.instructions()
+    assert "## The desktop" in text
+    assert "Omarchy 4.6.0-1" in text
+    assert "{{omarchy}}" not in text
+
+
 def test_a_language_change_reinstructs_the_session(monkeypatch, workspace):
     class FakeOpencode:
         def __init__(self):
