@@ -176,37 +176,6 @@ def logical_size(entry: dict) -> tuple[int, int]:
     return (height, width) if rotated else (width, height)
 
 
-def layer_pid(namespace: str) -> int:
-    """The pid the compositor says owns the layer surface called `namespace`.
-
-    The compositor is the authority on who painted a surface: it is the one
-    that accepted it from a client. When more than one process owns a surface
-    of that name, the answer is ambiguous and 0 is returned — the caller
-    refuses rather than pick one. 0 also means the surface is not mapped.
-    """
-    surfaces = _json("layers")
-    if not isinstance(surfaces, dict):
-        return 0
-    pids: set[int] = set()
-    for monitor in surfaces.values():
-        levels = monitor.get("levels") if isinstance(monitor, dict) else None
-        if not isinstance(levels, dict):
-            continue
-        for stack in levels.values():
-            for surface in stack or []:
-                if not isinstance(surface, dict):
-                    continue
-                if str(surface.get("namespace") or "") != namespace:
-                    continue
-                try:
-                    pid = int(surface.get("pid") or 0)
-                except (TypeError, ValueError):
-                    continue
-                if pid:
-                    pids.add(pid)
-    return pids.pop() if len(pids) == 1 else 0
-
-
 def _workspace_id(workspace: object) -> int:
     if not isinstance(workspace, dict):
         return 0

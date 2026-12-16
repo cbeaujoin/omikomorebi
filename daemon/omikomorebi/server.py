@@ -31,7 +31,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import commands, config, loops, omarchy
+from . import commands, config, loops, omarchy, session
 from .agent import agentchat, contract, policy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
@@ -79,20 +79,9 @@ def socket_path() -> Path:
 # ask-before-acting off, pick an agent that cannot ask).
 _SO_PEERCRED = getattr(socket, "SO_PEERCRED", None)
 _PEER_CRED = struct.Struct("3i")
-# The process that hosts the plugin: Omarchy's Quickshell shell. `omarchy-shell`
-# is what older releases call it; a bare `quickshell` is only the shell when it
-# runs the Omarchy profile (the voxtype OSD runs `-p /usr/share/voxtype/...`).
-_OVERLAY_EXES = ("quickshell", "omarchy-shell")
-# Where systemd puts the graphical session: the compositor and everything it
-# starts. A process an agent or a terminal starts lands in app.slice instead,
-# which is what makes this an identity and not a guess about a name.
-_SESSION_SLICE = "/session.slice/"
-# The overlay's permanent one-pixel surface (Overlay.qml). The compositor says
-# which pid owns it, which is the launch identity: only the shell running this
-# plugin paints it. Until that surface exists and names the peer, the answer is
-# no — never a guess.
-ANCHOR_NAMESPACE = "omikomorebi-anchor"
-ANCHOR_WAIT = 3.0
+# The launch record names the shell (see session.py). Until it names the peer,
+# or when it names another live shell, the overlay role is refused.
+LAUNCH_WAIT = 3.0
 
 
 def _peer_pid(conn: socket.socket) -> int:
@@ -109,108 +98,37 @@ def _peer_pid(conn: socket.socket) -> int:
     return pid if uid == os.getuid() else 0
 
 
-def _peer_exe(pid: int) -> str:
-    try:
-        return os.path.basename(os.readlink(f"/proc/{pid}/exe"))
-    except OSError:
-        return ""
-
-
-def _peer_args(pid: int) -> list[str]:
-    try:
-        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
-        return []
-    return [part for part in raw.decode("utf-8", "replace").split("\0") if part]
-
-
-def _proc_entries() -> list[str]:
-    try:
-        return os.listdir("/proc")
-    except OSError:
-        return []
-
-
-def _shell_profile(pid: int) -> bool:
-    """Whether that Quickshell runs Omarchy's shell profile."""
-    return any(
-        "omarchy" in arg and arg.rstrip("/").endswith("/shell")
-        for arg in _peer_args(pid)
-    )
-
-
-def _in_session(pid: int) -> bool:
-    """Whether that process belongs to the graphical session's service."""
-    try:
-        return _SESSION_SLICE in Path(f"/proc/{pid}/cgroup").read_text()
-    except OSError:
-        return False
-
-
-def _overlay_candidates() -> frozenset[int]:
-    """Every process that could be the shell, read from the process table.
-
-    Identity comes from where the session put the process, not from what a
-    connection says: the shell is a Quickshell running Omarchy's shell profile
-    *inside the compositor's service cgroup*. A process an agent or a terminal
-    starts lives in app.slice, so it is not a candidate; a second candidate —
-    a Quickshell launched through the compositor, say — makes the answer
-    ambiguous, and an ambiguous answer is refused rather than guessed.
-    """
-    found: set[int] = set()
-    for entry in _proc_entries():
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        exe = _peer_exe(pid)
-        if exe not in _OVERLAY_EXES:
-            continue
-        if exe == "quickshell" and not _shell_profile(pid):
-            continue
-        if not _in_session(pid):
-            continue
-        found.add(pid)
-    return frozenset(found)
-
-
-def _anchor_owner() -> int:
-    """The pid the compositor says owns the plugin's anchor surface, or 0."""
-    try:
-        return hyprland.layer_pid(ANCHOR_NAMESPACE)
-    except Exception:  # noqa: BLE001 - no compositor, no trusted identity
-        return 0
-
-
 def _peer_is_overlay(conn: socket.socket) -> bool:
-    """Whether this connection is the shell that hosts the plugin.
+    """Whether this connection is the shell that launched the plugin.
 
     Any process of the user can connect to the session socket and say `hello`,
     which used to be the only proof it took to be the overlay — enough to answer
     a pending permission request, or to switch ask-before-acting off through the
-    card's own ctl dialect. The role is granted only when three answers agree,
-    and refused until they do:
+    card's own ctl dialect. Authority is not derived from the connection but
+    from the launch: the overlay runs `omikomorebi-wire` on every shell load,
+    and that helper records its parent — the shell — in a private file. The
+    role goes to the pid in that record, and only while it is alive, unchanged
+    (no pid reuse), really a shell, and the only one.
 
-    * the kernel names the peer's pid (same uid);
-    * the process table says that pid is the one Omarchy-profile Quickshell in
-      the session's cgroup;
-    * the compositor says that pid owns the plugin's anchor surface — the
-      launch identity, since only the shell running this plugin paints it.
-
-    The anchor surface is mapped for the plugin's whole life, so the answer is
-    available at startup, while Omi is hidden, and after a shell restart. If it
-    is not there yet, the daemon waits briefly for it once; an ambiguous or
-    missing anchor is a refusal, never a guess.
+    The record is written before the daemon starts on a fresh boot, and before
+    the new shell's client connects on a restart; if the peer arrives first the
+    daemon waits briefly for the record to catch up. Anything else — no record,
+    a stale one, another live shell — is a refusal, never a guess.
     """
     pid = _peer_pid(conn)
     if not pid:
         return False
-    if _overlay_candidates() != {pid}:
-        return False
-    deadline = time.monotonic() + ANCHOR_WAIT
+    deadline = time.monotonic() + LAUNCH_WAIT
     while True:
-        owner = _anchor_owner()
-        if owner:
-            return owner == pid
+        record = session.read_launch()
+        named = record.get("pid", 0)
+        if named == pid:
+            if record.get("started") != session.start_time(pid):
+                return False
+            return session.is_shell(pid) and session.candidates() == {pid}
+        if named and session.start_time(named) == record.get("started"):
+            # Another live shell holds the launch: two shells, no overlay.
+            return False
         if time.monotonic() > deadline:
             return False
         time.sleep(0.05)
