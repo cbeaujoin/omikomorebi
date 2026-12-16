@@ -157,9 +157,10 @@ Editing the checkout does **not** change the running shell until
   registered.** `docs/compatibility.md` lists every Omarchy and Hyprland
   surface the plugin reads or calls, what each release changed under us, and
   the runbook for the next bump. The plugin detects features, never a version
-  (`omarchy --version` does not exist): the current Omarchy and the two before
-  it stay supported, and a surface that is missing switches one feature off
-  with a visible note, never a crash. A new Omarchy is a dated history section
+  (`omarchy version` prints one — `4.6.0-1` — but a partial upgrade and a patch
+  bump both lie about features): the current Omarchy and the two before it stay
+  supported, and a surface that is missing switches one feature off with a
+  visible note, never a crash. A new Omarchy is a dated history section
   there — what changed upstream, what we changed, what covers it now — plus a
   CHANGELOG line, never a silent fix; touching a probe, an `omarchy-*` call, a
   manifest key or a `qs.*` import means checking the register in the same
