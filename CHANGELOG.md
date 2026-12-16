@@ -25,23 +25,18 @@ shows what it authorizes, and the overlay is the session's own shell.
   minute of work. The run now records how long each card held it, and its
   deadline is pushed back by that much.
 
-- **Only the turn that asked can answer, and the overlay is the session's
-  shell.** `hello` was the only proof a client needed to be the overlay, and
-  the card's own actions follow from that role: any process of the user —
-  including an agent that can run the ctl CLI — could answer its own pending
-  permission request, turn *ask before acting* off through the card's ctl
-  dialect, or pick an agent that cannot ask. The role now comes from the
-  **launch**, not from the connection: the overlay runs `omikomorebi-wire` on
-  every shell load, that helper records its parent (pid and start time) in a
-  private file, and the daemon grants the role only while the kernel's peer
-  credentials, that record and the process table agree — the recorded pid, its
-  start time unchanged, alive, a Quickshell running Omarchy's profile inside
-  the compositor's service cgroup, and the only such shell. A manual `wire`
-  run cannot move it (its parent is a terminal), and a missing or stale record
-  refuses rather than guesses. A decision must also name a request the
-  daemon issued — a made-up id is refused, while a click that lands after a
-  timeout still resolves quietly. `approve_mcp.py` stays bound to the per-run
-  token its MCP server is started with.
+- **Approvals are the system's, not the socket's.** Four identity schemes
+  (kernel peer credentials, argv and cgroup, a compositor surface label, a
+  launch record written by the shell) were each shown to be replaceable by
+  another process of the same user, so none of them is the boundary. Allow and
+  *always* now go through **polkit**: the session's authentication agent
+  prompts the user, and only polkit's `true` is accepted. Denying needs no
+  prompt. The same confirmation guards turning *ask before acting* off and
+  picking an agent that cannot ask. That removes the whole launch-identity
+  mechanism, and adds one root-installed action file
+  (`omikomorebi-wire polkit install`) plus an authentication agent
+  (`hyprpolkitagent` or `polkit-gnome`; Omarchy ships none) — without them the
+  card refuses an allow and says why. `approve_mcp.py` keeps its per-run token.
 
 - **The card shows what it authorizes, and "always" pins one target.** A
   marketplace review found the card showed a single field: a Write card showed

@@ -40,10 +40,16 @@ def d(tmp_path):
     return daemon
 
 
-def call(daemon, payload, overlay=False):
+def call(daemon, payload):
     if isinstance(payload, str):
-        return commands.handle(daemon, payload, overlay=overlay)
-    return commands.handle(daemon, json.dumps(payload), overlay=overlay)
+        return commands.handle(daemon, payload)
+    return commands.handle(daemon, json.dumps(payload))
+
+
+@pytest.fixture(autouse=True)
+def authorized(monkeypatch):
+    """The system's polkit agent says yes unless a test says otherwise."""
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (True, ""))
 
 
 @pytest.fixture(autouse=True)
@@ -937,16 +943,17 @@ def test_chat_permission_replies(d, monkeypatch):
     )
 
     reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "reject"}, overlay=True)
+                     "decision": "reject"})
 
     assert reply["ok"] is True
     assert seen == [("per_1", "reject")]
 
 
-def test_a_permission_answer_must_come_from_the_card(d, monkeypatch):
-    # The agent can run the ctl CLI, and it must not be able to answer its own
-    # request: only the shell's own connection (the card) may.
+def test_a_permission_answer_needs_the_system_agent(d, monkeypatch):
+    # The agent can run the ctl CLI, so the decision is not the socket's to
+    # make: polkit asks the user, and a refusal never reaches the request.
     called = []
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
     monkeypatch.setattr(
         commands.agentchat, "reply_permission",
         lambda request_id, decision: called.append(request_id) or {"ok": True},
@@ -954,8 +961,25 @@ def test_a_permission_answer_must_come_from_the_card(d, monkeypatch):
     reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
                      "decision": "once"})
     assert reply["ok"] is False
-    assert "card" in reply["error"]
+    assert "did not authorize" in reply["error"]
     assert called == []
+
+
+def test_a_denial_needs_no_authorization(d, monkeypatch):
+    # Refusing is always safe: no prompt, and the request is answered.
+    monkeypatch.setattr(
+        commands.polkit, "authorize",
+        lambda details=None: (_ for _ in ()).throw(AssertionError("asked")),
+    )
+    seen = []
+    monkeypatch.setattr(
+        commands.agentchat, "reply_permission",
+        lambda request_id, decision: seen.append((request_id, decision)) or {"ok": True},
+    )
+    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
+                     "decision": "reject"})
+    assert reply["ok"] is True
+    assert seen == [("per_1", "reject")]
 
 
 def test_config_set_toggles_the_ask_policy(d, tmp_path):
@@ -968,30 +992,33 @@ def test_config_set_toggles_the_ask_policy(d, tmp_path):
     assert target.exists()
     assert '"action": "shell"' in target.read_text()
 
-    # Turning the guard off is the Settings card's intent (overlay=True).
+    # Turning the guard off asks the system's agent (stubbed to allow).
     commands.handle(
-        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}})
     )
     assert not target.exists()
 
 
 @pytest.mark.parametrize("value", [False, 0, "false", None])
-def test_ctl_cannot_turn_the_ask_guard_off(d, tmp_path, value):
+def test_turning_the_ask_guard_off_asks_the_system(d, tmp_path, monkeypatch, value):
     # The agent drives `omikomorebi-ctl config set`; one injected line must
-    # not be able to drop its own approvals.
+    # not be able to drop its own approvals without the user's say-so.
     config.update({"agent_dir": str(tmp_path)})
     call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
 
     reply = call(d, {"cmd": "config set", "patch": {"agent_ask": value, "size": 300}})
 
     assert reply["ok"] is False
-    assert "agent_ask" in reply["error"]
     assert config.config()["agent_ask"] is True
     assert config.config()["size"] != 300  # the whole patch is refused
     assert (tmp_path / "opencode.json").exists()
 
 
-def test_a_ctl_line_cannot_claim_to_be_the_overlay(d):
+def test_a_ctl_line_cannot_claim_authorization(d, monkeypatch):
+    # `_overlay` used to be the claim; it is gone, and a refusal from the
+    # system's agent is final whatever the line says about itself.
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
     reply = call(d, {"cmd": "config set", "_overlay": True, "patch": {"agent_ask": False}})
     assert reply["ok"] is False
     assert config.config()["agent_ask"] is True
@@ -999,19 +1026,20 @@ def test_a_ctl_line_cannot_claim_to_be_the_overlay(d):
 
 def test_ctl_can_still_turn_the_guard_back_on(d):
     commands.handle(
-        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}}), overlay=True
+        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}})
     )
     reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
     assert reply["ok"] is True
     assert config.config()["agent_ask"] is True
 
 
-def test_ctl_cannot_pick_an_agent_that_cannot_ask(d):
+def test_picking_an_agent_that_cannot_ask_asks_the_system(d, monkeypatch):
     # `pi` has no approval step: picking it reaches the same end state as
-    # `agent_ask: false`, so a ctl line must not be able to.
+    # `agent_ask: false`, so it needs the user's confirmation.
+    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
     reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
     assert reply["ok"] is False
-    assert "pi" in reply["error"]
+    assert "did not authorize" in reply["error"]
     assert config.config()["agent"] != "pi"
 
     # Any agent that keeps its own policy is still the model's to pick.
@@ -1019,10 +1047,8 @@ def test_ctl_cannot_pick_an_agent_that_cannot_ask(d):
     assert config.config()["agent"] == "claude"
 
 
-def test_the_settings_card_can_pick_an_agent_that_cannot_ask(d):
-    reply = commands.handle(
-        d, json.dumps({"cmd": "config set", "patch": {"agent": "pi"}}), overlay=True
-    )
+def test_an_authorized_pick_of_an_agent_that_cannot_ask_goes_through(d):
+    reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
     assert reply["ok"] is True
     assert config.config()["agent"] == "pi"
 
@@ -1252,7 +1278,7 @@ def test_answering_a_permission_clears_the_cue_at_once(d, monkeypatch):
         lambda rid, decision: {"ok": True, "chat": True},
     )
     reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "once"}, overlay=True)
+                     "decision": "once"})
     assert reply["ok"] is True
     assert d.permission_pending is False
 
@@ -1264,7 +1290,7 @@ def test_a_failed_answer_keeps_the_cue(d, monkeypatch):
         lambda rid, decision: {"ok": False, "chat": True, "error": "no"},
     )
     call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-             "decision": "once"}, overlay=True)
+             "decision": "once"})
     assert d.permission_pending is True
 
 

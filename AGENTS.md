@@ -153,6 +153,15 @@ Editing the checkout does **not** change the running shell until
   `systemctl --user restart omikomorebi`; QML/manifest/data changes need a
   full shell restart (`mise run install`). `mise run rescan` only re-reads the
   plugin registry.
+- **Approvals are polkit's, never the socket's.** `commands` calls
+  `polkit.authorize()` before an allow/always, before turning `agent_ask` off,
+  and before picking an agent with no approval step; denying needs no prompt.
+  A client's identity is not a boundary (peer credentials, argv, cgroup, a
+  compositor surface and a launch record were each bypassed by a same-user
+  process), so never accept a privileged transition on the socket's word. The
+  action file lives in `polkit/` and is installed root-owned by the user
+  (`omikomorebi-wire polkit install`); without it an allow is refused with the
+  reason, and the card must say so.
 - **The plugin is built against a named Omarchy, and its core surfaces are
   registered.** `docs/compatibility.md` lists every Omarchy and Hyprland
   surface the plugin reads or calls, what each release changed under us, and

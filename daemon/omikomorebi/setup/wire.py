@@ -43,7 +43,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .. import config, session
+from .. import config, polkit
 from ..agent import skills
 
 # daemon/omikomorebi/setup/wire.py -> the plugin folder.
@@ -1125,9 +1125,6 @@ def _installed_unit() -> bool:
 
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
-    # The overlay runs this on every shell load and names its own pid: record
-    # the launch before the daemon starts or a reconnect asks for the role.
-    session.record_launch()
     problems = ensure_bin_links()
     # Workers first: a restart below then spawns the new ones.
     refresh_workers()
@@ -1159,8 +1156,6 @@ def start() -> int:
     """
     if off_marker().exists():
         return 0
-    # A summon runs this from the overlay too, naming the shell.
-    session.record_launch()
     started = _systemctl("start", SERVICE)
     if started.returncode != 0:
         print(f"omikomorebi-wire: cannot start the service: {_first_line(started)}",
@@ -1374,20 +1369,50 @@ def _warn_once(summary: str, detail: str) -> None:
         )
 
 
+def polkit_status() -> dict:
+    """Where the action file stands, and whether `pkcheck` is there to use it."""
+    return polkit.status()
+
+
+def polkit_install() -> int:
+    """Install the polkit action (root-owned, so `sudo` asks the user).
+
+    The plugin cannot write `/usr/share`, and it must not quietly raise its own
+    privileges: the install is one explicit command the user runs, and the
+    daemon refuses every approval until it has been run.
+    """
+    if polkit.installed():
+        print(f"polkit action already installed: {polkit.policy_path()}")
+        return 0
+    if not polkit.SOURCE.is_file():
+        print(f"omikomorebi-wire: the action file is missing: {polkit.SOURCE}",
+              file=sys.stderr)
+        return 1
+    result = run(["sudo", "install", "-Dm644", str(polkit.SOURCE),
+                  str(polkit.policy_path())])
+    if result.returncode != 0:
+        print(f"omikomorebi-wire: cannot install the polkit action: "
+              f"{_first_line(result)}", file=sys.stderr)
+        return 1
+    print(f"polkit action installed: {polkit.policy_path()}")
+    return 0
+
+
+def polkit_remove() -> int:
+    if not polkit.installed():
+        print("polkit action is not installed")
+        return 0
+    result = run(["sudo", "rm", "-f", str(polkit.policy_path())])
+    if result.returncode != 0:
+        print(f"omikomorebi-wire: cannot remove the polkit action: "
+              f"{_first_line(result)}", file=sys.stderr)
+        return 1
+    print(f"polkit action removed: {polkit.policy_path()}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
-    # The overlay names its own pid (`Quickshell.processId`) because a detached
-    # helper is reparented to the user manager: this is the launch's identity,
-    # and `record_launch` verifies it is really the session shell.
-    shell_pid = 0
-    if "--shell-pid" in args:
-        at = args.index("--shell-pid")
-        try:
-            shell_pid = int(args[at + 1])
-        except (IndexError, ValueError):
-            return 2
-        del args[at:at + 2]
-    session.shell_pid = shell_pid
     command = args[0] if args else "auto"
     if command == "auto":
         return auto()
@@ -1399,6 +1424,24 @@ def main(argv: list[str] | None = None) -> int:
         return uninstall()
     if command == "start":
         return start()
+    if command == "polkit":
+        action = args[1] if len(args) > 1 else "status"
+        if action == "install":
+            return polkit_install()
+        if action == "remove":
+            return polkit_remove()
+        if action != "status":
+            print(f"omikomorebi-wire: unknown polkit action {action!r}", file=sys.stderr)
+            return 2
+        info = polkit_status()
+        if "--json" in args:
+            print(json.dumps(info))
+        else:
+            print(f"action:  {info['action']}")
+            print(f"policy:  {info['policy']}"
+                  + ("" if info["installed"] else "  (not installed)"))
+            print(f"gdbus:   {info['gdbus'] or 'missing'}")
+        return 0
     if command == "status":
         info = status()
         if "--json" in args:

@@ -22,25 +22,28 @@ three symlinks (`~/.local/bin/omikomorebi-ctl`, `~/.local/bin/omikomorebi-wire`,
 the systemd unit) and the
 `service-off` marker. Nothing else leaves the plugin folder.
 
-**The socket.** The daemon listens on a unix socket in the runtime directory,
-`0600` and `0700` like the rest. Every process of your user can open it, so the
-role is not self-declared. `hello` — the overlay's handshake — is answered only
-for the pid the **launch** names: the overlay runs `omikomorebi-wire` on every
-shell load and passes its own pid (`Quickshell.processId`, because a detached
-helper is reparented to the user manager), and the helper records that pid and
-its start time in a private file. The daemon grants the role when the
-kernel's peer credentials, that record, and the process table agree: the pid is
-the recorded one, its start time is unchanged (a reused pid is refused), it is
-alive, it is a Quickshell running Omarchy's profile inside the compositor's
-service cgroup (`app.slice` never qualifies), and it is the only such shell.
-A missing or stale record is a refusal, never a guess; a record naming another
-live shell refuses both. The privileged actions that belong to
-the card (answering a permission request, turning *ask before acting* off,
-picking an agent that cannot ask on your behalf) require that connection, and a
-decision must name a request the daemon actually issued: a made-up id is
-refused, while a click that lands after its request timed out still resolves
-quietly. A headless agent's own prompt is a separate socket line, bound to a
-per-run token its MCP server is started with.
+**The socket, and what actually guards an approval.** The daemon listens on a
+unix socket in the runtime directory (`0600`, `0700` like the rest). Every
+process of your user can open it, and no in-band identity survives that: peer
+credentials, argv, cgroup, a compositor surface and a launch record were each
+shown to be replaceable by another same-user process. So the socket is not the
+boundary. The **privileged actions** — allowing or always-allowing a card,
+turning *ask before acting* off, picking an agent with no approval step — are
+answered by **polkit**: the daemon asks the system's authority, the session's
+authentication agent prompts *you*, and only `true` from polkit is accepted
+(`daemon/omikomorebi/polkit.py`). Denying needs no prompt. An agent cannot
+answer a polkit prompt for you, which is the property the socket could never
+have.
+
+That costs one root-installed action file,
+`/usr/share/polkit-1/actions/io.github.cbeaujoin.omikomorebi.approve.policy`
+(installed by you with `omikomorebi-wire polkit install`, never silently), and
+an authentication agent in the session (`hyprpolkitagent` or `polkit-gnome`;
+Omarchy ships neither). Without them every allow is refused with the reason on
+the card, and denying still works.
+
+A headless agent's own prompt is a separate socket line, bound to the per-run
+token its MCP server is started with.
 
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you

@@ -15,6 +15,7 @@ import subprocess
 import threading
 
 from . import config as configmod
+from . import polkit
 from .agent import agentchat, agents, contract, skills
 from .desktop import agentwin, avatars, clipboard, hyprland
 from .voice import ear, probe, providers, speak, welcome
@@ -126,13 +127,13 @@ _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 # `omikomorebi-ctl config set`, and a user who allowed that once has allowed
 # it for every key: one injected `config set agent_ask false` would delete the
 # workspace's ask rules and add the allow-all flags for every later turn. So
-# switching them *off* is a Settings-card intent (the overlay's own
-# connection), never a ctl line; switching them back on is always allowed.
+# switching them *off* asks the user — through polkit, which no same-user
+# process can answer for them — while switching them back on is free.
 _GUARD_OFF = ("agent_ask",)
 # Writing `agent` is taught to the model too (`instructions.md`), and most
 # choices are harmless. Picking an agent with no approval step is not: it
 # reaches the same end state as `agent_ask: false`, without touching the
-# switch. So that one value is a Settings-card intent, like the switch itself.
+# switch. So that one value is confirmed like the switch itself.
 _GUARD_AGENTS = "agent"
 
 
@@ -187,19 +188,17 @@ def _config_set(daemon, message: dict) -> dict:
         error = _type_error(key, value, configmod.DEFAULTS[key])
         if error:
             return {"ok": False, "error": error}
-    if not message.get("_overlay"):
-        loosened = sorted(key for key in _GUARD_OFF if key in patch and patch[key] is not True)
-        if loosened:
-            return {
-                "ok": False,
-                "error": f"setting {loosened[0]!r} can only be turned off in Settings",
-            }
-        chosen = patch.get(_GUARD_AGENTS)
-        if isinstance(chosen, str) and chosen in agents.NO_APPROVAL:
-            return {
-                "ok": False,
-                "error": f"agent {chosen!r} cannot ask; only Settings can pick it",
-            }
+    loosened = sorted(key for key in _GUARD_OFF if key in patch and patch[key] is not True)
+    chosen = patch.get(_GUARD_AGENTS)
+    guarded = loosened or (isinstance(chosen, str) and chosen in agents.NO_APPROVAL)
+    if guarded:
+        key = loosened[0] if loosened else _GUARD_AGENTS
+        allowed, reason = polkit.authorize(
+            {"setting": key, "value": str(patch.get(key))[:200]}
+        )
+        if not allowed:
+            return {"ok": False,
+                    "error": f"the system did not authorize {key!r} ({reason})"}
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     if isinstance(patch.get("wakeword"), dict):
@@ -373,11 +372,18 @@ def _chat(daemon, message: dict) -> dict:
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
     if action == "permission":
-        # A permission answer is the user's, on the card: the shell's own
-        # connection, never a ctl line the agent could run itself.
-        if not message.get("_overlay"):
-            return {"ok": False, "chat": True,
-                    "error": "permission answers come from the chat card"}
+        # An approval is the user's, not the socket's: polkit makes them say
+        # so, and an agent cannot answer its own prompt. A refusal needs no
+        # authentication — denying is always safe.
+        decision = str(message.get("decision") or "")
+        if decision in {"once", "always"}:
+            allowed, reason = polkit.authorize({
+                "request": str(message.get("id") or ""),
+                "decision": decision,
+            })
+            if not allowed:
+                return {"ok": False, "chat": True,
+                        "error": f"the system did not authorize this ({reason})"}
         reply = agentchat.reply_permission(
             str(message.get("id") or ""), str(message.get("decision") or "")
         )
@@ -641,12 +647,12 @@ _VERBS = {
 }
 
 
-def handle(daemon, line: str, overlay: bool = False) -> dict:
+def handle(daemon, line: str) -> dict:
     """One ctl line in, one JSON reply out.
 
-    `overlay` is True for lines on the avatar connection (the Settings card
-    and the chat speak the ctl dialect there); a plain ctl connection, which
-    is what the agent's `omikomorebi-ctl` opens, is not.
+    The socket's peer is not a permission boundary: the privileged actions
+    ask polkit for the user's own confirmation (`polkit.authorize`), so a ctl
+    line and a card click are held to the same standard.
     """
     try:
         message = json.loads(line)
@@ -654,8 +660,6 @@ def handle(daemon, line: str, overlay: bool = False) -> dict:
         return {"ok": False, "error": "bad json"}
     if not isinstance(message, dict):
         return {"ok": False, "error": "bad json"}
-    # Set here, never read from the line: a ctl client cannot claim it.
-    message["_overlay"] = bool(overlay)
     cmd = str(message.get("cmd") or "")
     # Dev-only verbs come from tools/voice/bench/; Omi's own table stays
     # untouched by the bench.
