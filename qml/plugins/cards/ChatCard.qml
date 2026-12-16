@@ -491,7 +491,9 @@ Item {
               font.family: "monospace"
               font.pixelSize: root.fontPx(9)
               wrapMode: Text.WrapAnywhere
-              maximumLineCount: 3
+              // Every argument is in the detail; the card shows as much of it
+              // as fits, and the daemon names what it had to leave out.
+              maximumLineCount: 5
               elide: Text.ElideRight
             }
             Row {
@@ -518,10 +520,14 @@ Item {
 
             // "always" is not a switch on the ask-before-acting setting: the
             // agent stores the rule in its own workspace, so it lasts for this
-            // conversation's folder and nowhere else.
+            // conversation's folder and nowhere else. It pins the tool's
+            // target (a command, a file, a page), never the whole tool.
             Text {
               width: parent.width
-              text: "always saves this rule for this workspace"
+              text: permissionCard.modelData.scope
+                ? "always allows " + String(permissionCard.modelData.scope)
+                  + ", saved for this workspace"
+                : "always saves this rule for this workspace"
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
               font.family: root.fontFamily
               font.pixelSize: root.fontPx(9)
