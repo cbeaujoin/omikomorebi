@@ -766,3 +766,16 @@ def test_the_overlay_can_name_its_own_pid(monkeypatch):
     assert wire.main(["auto", "--shell-pid", "4242"]) == 0
     assert wire.session.shell_pid == 4242
     assert seen == [True]
+
+def test_auto_records_the_launch_it_was_given(monkeypatch):
+    # The call in `auto()` is what writes the record; lose it and the overlay
+    # is refused for good.
+    monkeypatch.setattr(wire, "ensure_bin_links", lambda: [])
+    monkeypatch.setattr(wire, "refresh_workers", lambda: None)
+    monkeypatch.setattr(wire, "restart_if_stale", lambda: None)
+    monkeypatch.setattr(wire, "ensure_unit", lambda: None)
+    monkeypatch.setattr(wire, "_report_wiring", lambda problems: 0)
+    recorded = []
+    monkeypatch.setattr(wire.session, "record_launch", lambda: recorded.append(True))
+    assert wire.main(["auto", "--shell-pid", "4242"]) == 0
+    assert recorded == [True]
