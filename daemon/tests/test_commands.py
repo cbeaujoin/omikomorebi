@@ -40,10 +40,10 @@ def d(tmp_path):
     return daemon
 
 
-def call(daemon, payload):
+def call(daemon, payload, overlay=False):
     if isinstance(payload, str):
-        return commands.handle(daemon, payload)
-    return commands.handle(daemon, json.dumps(payload))
+        return commands.handle(daemon, payload, overlay=overlay)
+    return commands.handle(daemon, json.dumps(payload), overlay=overlay)
 
 
 @pytest.fixture(autouse=True)
@@ -936,10 +936,26 @@ def test_chat_permission_replies(d, monkeypatch):
         lambda request_id, decision: seen.append((request_id, decision)) or {"ok": True},
     )
 
-    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1", "decision": "reject"})
+    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
+                     "decision": "reject"}, overlay=True)
 
     assert reply["ok"] is True
     assert seen == [("per_1", "reject")]
+
+
+def test_a_permission_answer_must_come_from_the_card(d, monkeypatch):
+    # The agent can run the ctl CLI, and it must not be able to answer its own
+    # request: only the shell's own connection (the card) may.
+    called = []
+    monkeypatch.setattr(
+        commands.agentchat, "reply_permission",
+        lambda request_id, decision: called.append(request_id) or {"ok": True},
+    )
+    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
+                     "decision": "once"})
+    assert reply["ok"] is False
+    assert "card" in reply["error"]
+    assert called == []
 
 
 def test_config_set_toggles_the_ask_policy(d, tmp_path):
@@ -1236,7 +1252,7 @@ def test_answering_a_permission_clears_the_cue_at_once(d, monkeypatch):
         lambda rid, decision: {"ok": True, "chat": True},
     )
     reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "once"})
+                     "decision": "once"}, overlay=True)
     assert reply["ok"] is True
     assert d.permission_pending is False
 
@@ -1248,7 +1264,7 @@ def test_a_failed_answer_keeps_the_cue(d, monkeypatch):
         lambda rid, decision: {"ok": False, "chat": True, "error": "no"},
     )
     call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-             "decision": "once"})
+             "decision": "once"}, overlay=True)
     assert d.permission_pending is True
 
 

@@ -60,17 +60,24 @@ changes` is what the code does today, which is the contract a bump has to keep.
   `plugin list --json` only makes a note less precise.
 - **Covered by:** the gate, and the live pass (install, update, remove).
 
-### The shell's QML
+### The shell's QML and the shell process
 
 - **What:** `import qs.Commons` (`Commons.Color`, `Commons.Style.fontPx`),
   `import qs.Ui`, `Quickshell`, `Quickshell.Io`, `Quickshell.Wayland` (the
   overlay is a `WlrLayershell`) and `Quickshell.Hyprland`.
 - **Where:** `Overlay.qml`, `BarWidget.qml`, `qml/plugins/`.
+- **The process itself:** the overlay is trusted with the card's own actions
+  (a permission answer, the ask-before-acting switch) only when the kernel's
+  peer credentials name the shell — a `quickshell` running the Omarchy shell
+  profile, or an older `omarchy-shell`. A future release that renames the
+  binary or moves the profile would make the overlay read as a stranger and
+  Omi would not appear, which is the safe failure but a loud one.
 - **If it changes:** a namespace that no longer resolves fails the whole QML
   document at load, which the gate treats as a hard failure (it never baselines
   "Could not find property"); at runtime the overlay would not create its layer
   surface at all.
-- **Covered by:** `mise run qml:lint` against the 4.6 baseline.
+- **Covered by:** `mise run qml:lint` against the 4.6 baseline, and
+  `tests/test_peer.py` for the process check.
 
 ### The agent registry
 
