@@ -21,6 +21,9 @@ The [README](../README.md) is the landing page. These are the details.
 - [Architecture](architecture.md) — the process model, the five display layers,
   the shell, the packs, and the daemon.
 - [Repository layout](repository.md) — every directory and what owns it.
+- [Omarchy compatibility](compatibility.md) — the register of the Omarchy and
+  Hyprland surfaces the plugin reads, what each release changed under it, and
+  the runbook for adopting the next one.
 - [Contributing](contributing.md) — the tests and the gate, a feature PR, and
   how to review with your own agent.
 - [Working contract for code changes](../AGENTS.md)
