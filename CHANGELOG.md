@@ -3,6 +3,21 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 1.1.3 — 2026-12-16
+
+The *bound channel* release: the second marketplace finding, on 1.1.2.
+
+- **The overlay role belongs to one shell instance.** Recognising the shell by
+  its binary and its arguments was not enough: any process of the user can
+  start `quickshell -n -p /usr/share/omarchy/shell`. The daemon now binds the
+  role to the first verified shell, by pid and start time, and refuses a
+  different instance while that one is alive; the role moves only when the
+  process is gone (a shell restart), and a reused pid does not inherit it.
+- **A decision names a request the daemon issued.** `chat permission` refuses
+  an id it never issued, instead of treating any `omi…` id as an answer. A
+  click that lands after its request timed out or was settled still resolves
+  quietly, because the daemon remembers what it issued for ten minutes.
+
 ## 1.1.2 — 2026-12-16
 
 The *trusted channel* release: a marketplace review found that the daemon

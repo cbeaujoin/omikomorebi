@@ -255,6 +255,12 @@ _CANCEL: dict[str, threading.Event] = {}
 # Seconds each live run spent waiting for the user to answer a card: the run's
 # own limit covers work, not a screensaver nobody is sitting in front of.
 _WAITED: dict[str, float] = {}
+# The requests this daemon answered, briefly. A click that lands after its
+# request timed out (or after the run ended) still clears the row quietly; an
+# id the daemon never issued is refused, so an answer names a real request.
+_RESOLVED: dict[str, float] = {}
+RESOLVED_TTL = 600.0
+_RESOLVED_MAX = 32
 # The token a run hands its MCP server: a request is answered by the turn that
 # asked, not by another process of the same user that found the socket.
 _RUN_TOKEN: dict[str, str] = {}
@@ -420,6 +426,12 @@ def request_permission(tool: str, tool_input: dict, timeout: float | None = None
         waited = time.monotonic() - waited_from
         with _LOCK:
             _PENDING.pop(request_id, None)
+            # Remember it for a click that lands late, and keep the memory
+            # bounded: the daemon runs for weeks.
+            _RESOLVED.pop(request_id, None)
+            _RESOLVED[request_id] = time.monotonic()
+            while len(_RESOLVED) > _RESOLVED_MAX:
+                _RESOLVED.pop(next(iter(_RESOLVED)))
             # The run's deadline is pushed back by exactly this much.
             _WAITED[agent_id] = _WAITED.get(agent_id, 0.0) + waited
     decision = entry["decision"] if answered else ""
@@ -743,10 +755,15 @@ def reply_permission(request_id: str, decision: str) -> dict:
                 entry["event"].set()
                 agent_id = entry["agent"]
         if entry is None:
-            # Answered twice, timed out, or the run ended: that is an answer,
-            # not a failure — report what remains so the row leaves the panel
-            # (the OpenCode branch does the same). Read outside the lock:
-            # _local_permissions takes it too.
+            # A decision names a request this daemon issued. One it issued and
+            # has since answered, timed out or settled still resolves quietly
+            # (that is a click landing late, not a failure); one it never
+            # issued is refused, so a made-up id cannot be answered at all.
+            with _LOCK:
+                resolved_at = _RESOLVED.get(request_id)
+            if resolved_at is None or time.monotonic() - resolved_at > RESOLVED_TTL:
+                return {"ok": False, "chat": True,
+                        "error": "unknown permission request"}
             return {
                 "ok": True,
                 "chat": True,

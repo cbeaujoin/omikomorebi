@@ -24,12 +24,18 @@ the systemd unit) and the
 
 **The socket.** The daemon listens on a unix socket in the runtime directory,
 `0600` and `0700` like the rest. Every process of your user can open it, so the
-role is not self-declared: `hello` — the overlay's handshake — is only honoured
-when the kernel's peer credentials name the Omarchy shell process, and the
-privileged actions that belong to the card (answering a permission request,
-turning *ask before acting* off, picking an agent that cannot ask on your
-behalf) require that connection. A headless agent's own prompt is a separate
-socket line, bound to a per-run token its MCP server is started with.
+role is not self-declared. `hello` — the overlay's handshake — is only honoured
+when the kernel's peer credentials name the Omarchy shell process, and **that
+role is bound to one shell instance**: the first verified one, by pid and start
+time, so a second process that looks the same (the binary and its arguments are
+not secrets) is refused while the shell lives, and a reused pid does not
+inherit the role. The privileged actions that belong to the card (answering a
+permission request, turning *ask before acting* off, picking an agent that
+cannot ask on your behalf) require that connection, and a decision must name a
+request the daemon actually issued — a made-up id is refused, while a click
+that lands after its request timed out still resolves quietly. A headless
+agent's own prompt is a separate socket line, bound to a per-run token its MCP
+server is started with.
 
 **Microphone.** The mic opens only for a turn you started: the bar/menu listen
 action, the composer's mic button, the wizard, or *always listen* when you

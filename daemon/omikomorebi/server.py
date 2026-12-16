@@ -114,6 +114,24 @@ def _peer_args(pid: int) -> list[str]:
     return [part for part in raw.decode("utf-8", "replace").split("\0") if part]
 
 
+def _shell_start_time(pid: int) -> int:
+    """When that pid started (field 22 of /proc/<pid>/stat), or 0 if it is gone.
+
+    A pid is reused; the start time is what makes "the same shell" mean the
+    same process and not whoever holds its number next.
+    """
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return 0
+    try:
+        # The comm field is parenthesised and may contain spaces.
+        fields = raw[raw.rindex(")") + 2:].split()
+        return int(fields[19])
+    except (ValueError, IndexError):
+        return 0
+
+
 def _peer_is_overlay(conn: socket.socket) -> bool:
     """Whether this connection is the shell that hosts the plugin.
 
@@ -152,6 +170,12 @@ class Daemon:
         # The wake ear; it owns its worker and learns policy from config.
         self.wake = Wake(self)
         self._clients: list[socket.socket] = []
+        # The shell instance the overlay role is bound to: (pid, start time).
+        # One shell holds it; a second process that looks like a shell — the
+        # same binary with the same argv, which any process of the user can
+        # start — is refused while that one lives.
+        self.overlay_pid = 0
+        self.overlay_started = 0
         self._lock = threading.Lock()
         self._threads: list[threading.Thread] = []
         self._threads_lock = threading.Lock()
@@ -325,10 +349,12 @@ class Daemon:
                 if not line:
                     continue
                 if line == "hello" and not avatar:
-                    if not _peer_is_overlay(conn):
+                    pid = _peer_pid(conn)
+                    started = _shell_start_time(pid)
+                    if not _peer_is_overlay(conn) or not self._claim_overlay(pid, started):
                         print(
                             "omikomorebi: refused hello from a process that is not"
-                            " the shell",
+                            " the shell's overlay",
                             flush=True,
                         )
                         self._reply(
@@ -516,6 +542,25 @@ class Daemon:
         self.push("mute voice " + ("1" if muted.get("voice") else "0"))
 
     # --------------------------------------------------------------- state
+
+    def _claim_overlay(self, pid: int, started: int) -> bool:
+        """Bind the overlay role to one shell instance, and keep it there.
+
+        The process check says "a Quickshell running Omarchy's shell profile",
+        which any process of the user can be: the binary and the argv are not
+        secrets. So the first verified shell instance is remembered by pid and
+        start time, and a different one is refused while it lives — the role
+        moves to a new instance only when the old process is gone (a shell
+        restart). Every connection from that instance may be the overlay (the
+        overlay, the bar widget and the popout are one process).
+        """
+        with self._lock:
+            if self.overlay_pid and (self.overlay_pid, self.overlay_started) != (pid, started):
+                if self.overlay_started and _shell_start_time(self.overlay_pid) == self.overlay_started:
+                    return False
+            self.overlay_pid = pid
+            self.overlay_started = started
+            return True
 
     def push(self, line: str) -> None:
         with self._lock:

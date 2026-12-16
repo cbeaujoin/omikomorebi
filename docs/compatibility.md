@@ -69,9 +69,10 @@ changes` is what the code does today, which is the contract a bump has to keep.
 - **The process itself:** the overlay is trusted with the card's own actions
   (a permission answer, the ask-before-acting switch) only when the kernel's
   peer credentials name the shell — a `quickshell` running the Omarchy shell
-  profile, or an older `omarchy-shell`. A future release that renames the
-  binary or moves the profile would make the overlay read as a stranger and
-  Omi would not appear, which is the safe failure but a loud one.
+  profile, or an older `omarchy-shell` — and the role is then bound to that
+  one instance (pid and start time) until it exits. A future release that
+  renames the binary or moves the profile would make the overlay read as a
+  stranger and Omi would not appear, which is the safe failure but a loud one.
 - **If it changes:** a namespace that no longer resolves fails the whole QML
   document at load, which the gate treats as a hard failure (it never baselines
   "Could not find property"); at runtime the overlay would not create its layer
