@@ -25,11 +25,14 @@ the systemd unit) and the
 **The socket.** The daemon listens on a unix socket in the runtime directory,
 `0600` and `0700` like the rest. Every process of your user can open it, so the
 role is not self-declared. `hello` — the overlay's handshake — is only answered
-when the kernel's peer credentials name a pid that the process table agrees is
-**the session's own shell**: the one Quickshell running Omarchy's shell profile
-inside the compositor's service cgroup. A process started by an agent or a
-terminal lives in `app.slice` and never qualifies, and two candidates — or
-none — are refused rather than guessed. The privileged actions that belong to
+when three answers agree, and refused until they do: the kernel's peer
+credentials name the pid; the process table says that pid is the one
+Quickshell running Omarchy's shell profile inside the compositor's service
+cgroup (a process an agent or a terminal starts lives in `app.slice`); and the
+compositor says that pid owns the plugin's **anchor surface** — a one-pixel,
+always-mapped layer surface, which is the launch identity, since only the shell
+running this plugin paints it. A surface that is not there yet, or that more
+than one process owns, is a refusal, never a guess. The privileged actions that belong to
 the card (answering a permission request, turning *ask before acting* off,
 picking an agent that cannot ask on your behalf) require that connection, and a
 decision must name a request the daemon actually issued: a made-up id is

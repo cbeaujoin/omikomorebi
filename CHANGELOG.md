@@ -30,12 +30,15 @@ shows what it authorizes, and the overlay is the session's own shell.
   the card's own actions follow from that role: any process of the user —
   including an agent that can run the ctl CLI — could answer its own pending
   permission request, turn *ask before acting* off through the card's ctl
-  dialect, or pick an agent that cannot ask. The role is now granted only to
-  the pid the kernel's peer credentials name, and only while the process table
-  says that pid is the one shell in the session: a Quickshell running Omarchy's
-  shell profile inside the compositor's service cgroup, not a process an agent
-  or a terminal starts (those land in `app.slice`). Two candidates, or none,
-  are refused rather than guessed. A decision must also name a request the
+  dialect, or pick an agent that cannot ask. The role is granted only when
+  three answers agree: the kernel's peer credentials name the pid, the process
+  table says that pid is the one Quickshell running Omarchy's shell profile
+  inside the compositor's service cgroup (a process an agent or a terminal
+  starts lands in `app.slice`), and the compositor says that pid owns the
+  plugin's one-pixel **anchor surface** — the launch identity, since only the
+  shell running this plugin paints it. Until the anchor exists and names the
+  peer, or when more than one process owns it, the daemon refuses rather than
+  guesses. A decision must also name a request the
   daemon issued — a made-up id is refused, while a click that lands after a
   timeout still resolves quietly. `approve_mcp.py` stays bound to the per-run
   token its MCP server is started with.

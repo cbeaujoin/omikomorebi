@@ -87,6 +87,12 @@ _OVERLAY_EXES = ("quickshell", "omarchy-shell")
 # starts. A process an agent or a terminal starts lands in app.slice instead,
 # which is what makes this an identity and not a guess about a name.
 _SESSION_SLICE = "/session.slice/"
+# The overlay's permanent one-pixel surface (Overlay.qml). The compositor says
+# which pid owns it, which is the launch identity: only the shell running this
+# plugin paints it. Until that surface exists and names the peer, the answer is
+# no — never a guess.
+ANCHOR_NAMESPACE = "omikomorebi-anchor"
+ANCHOR_WAIT = 3.0
 
 
 def _peer_pid(conn: socket.socket) -> int:
@@ -167,20 +173,47 @@ def _overlay_candidates() -> frozenset[int]:
     return frozenset(found)
 
 
+def _anchor_owner() -> int:
+    """The pid the compositor says owns the plugin's anchor surface, or 0."""
+    try:
+        return hyprland.layer_pid(ANCHOR_NAMESPACE)
+    except Exception:  # noqa: BLE001 - no compositor, no trusted identity
+        return 0
+
+
 def _peer_is_overlay(conn: socket.socket) -> bool:
     """Whether this connection is the shell that hosts the plugin.
 
     Any process of the user can connect to the session socket and say `hello`,
     which used to be the only proof it took to be the overlay — enough to answer
     a pending permission request, or to switch ask-before-acting off through the
-    card's own ctl dialect. The role is granted only to the pid the kernel
-    names, and only while the process table says that pid is the one shell in
-    the session: exactly one candidate, and it is this peer.
+    card's own ctl dialect. The role is granted only when three answers agree,
+    and refused until they do:
+
+    * the kernel names the peer's pid (same uid);
+    * the process table says that pid is the one Omarchy-profile Quickshell in
+      the session's cgroup;
+    * the compositor says that pid owns the plugin's anchor surface — the
+      launch identity, since only the shell running this plugin paints it.
+
+    The anchor surface is mapped for the plugin's whole life, so the answer is
+    available at startup, while Omi is hidden, and after a shell restart. If it
+    is not there yet, the daemon waits briefly for it once; an ambiguous or
+    missing anchor is a refusal, never a guess.
     """
     pid = _peer_pid(conn)
     if not pid:
         return False
-    return _overlay_candidates() == {pid}
+    if _overlay_candidates() != {pid}:
+        return False
+    deadline = time.monotonic() + ANCHOR_WAIT
+    while True:
+        owner = _anchor_owner()
+        if owner:
+            return owner == pid
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
 
 
 class Daemon:

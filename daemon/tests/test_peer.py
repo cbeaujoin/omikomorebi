@@ -31,7 +31,11 @@ def test_the_kernel_credentials_name_the_pid(monkeypatch):
 def test_only_one_candidate_in_the_session_is_the_overlay(monkeypatch):
     monkeypatch.setattr(server, "_peer_pid", lambda conn: 42)
     monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42}))
+    monkeypatch.setattr(server, "_anchor_owner", lambda: 42)
     assert server._peer_is_overlay(object()) is True
+    # The compositor names another pid as the anchor's owner: not the shell.
+    monkeypatch.setattr(server, "_anchor_owner", lambda: 7)
+    assert server._peer_is_overlay(object()) is False
     # A second shell-like process in the session makes it ambiguous: refuse,
     # never guess which one is the shell.
     monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42, 7}))
@@ -41,6 +45,16 @@ def test_only_one_candidate_in_the_session_is_the_overlay(monkeypatch):
     monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset())
     assert server._peer_is_overlay(object()) is False
     monkeypatch.setattr(server, "_peer_pid", lambda conn: 0)
+    assert server._peer_is_overlay(object()) is False
+
+
+def test_no_anchor_means_no_overlay(monkeypatch):
+    # The compositor has not mapped the anchor yet (startup, restart): fail
+    # closed instead of trusting the process that claims to be the shell.
+    monkeypatch.setattr(server, "_peer_pid", lambda conn: 42)
+    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42}))
+    monkeypatch.setattr(server, "_anchor_owner", lambda: 0)
+    monkeypatch.setattr(server, "ANCHOR_WAIT", 0.0)
     assert server._peer_is_overlay(object()) is False
 
 
