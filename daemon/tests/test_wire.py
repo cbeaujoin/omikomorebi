@@ -760,6 +760,17 @@ def test_the_entry_points_use_the_system_python():
 
 
 
+def test_auto_warns_about_a_stale_action(monkeypatch, tmp_path):
+    monkeypatch.setattr(wire, "ensure_bin_links", lambda: [])
+    monkeypatch.setattr(wire, "refresh_workers", lambda: None)
+    monkeypatch.setattr(wire, "restart_if_stale", lambda: None)
+    monkeypatch.setattr(wire, "ensure_unit", lambda: None)
+    monkeypatch.setattr(wire, "_report_wiring", lambda problems: 0)
+    monkeypatch.setattr(wire.polkit, "installed", lambda: True)
+    monkeypatch.setattr(wire.polkit, "current", lambda: False)
+    assert wire.main(["auto"]) == 0
+
+
 def test_polkit_status_and_verbs(monkeypatch, tmp_path, capsys):
     actions = tmp_path / "actions"
     source = tmp_path / "src" / wire.polkit.POLICY

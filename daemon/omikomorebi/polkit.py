@@ -79,6 +79,13 @@ def authorize(details: dict | None = None) -> tuple[bool, str]:
     if not installed():
         return False, ("the polkit action is not installed; run "
                        "`omikomorebi-wire polkit install`")
+    if not current():
+        # An updated release ships a corrected action (this one is `auth_self`,
+        # no cached consent). Accepting whatever file is installed would let an
+        # upgraded machine keep authorising on the old policy, so the refusal
+        # says what to run.
+        return False, ("the installed polkit action is not this version's; run "
+                       "`omikomorebi-wire polkit install`")
     found = shutil.which("gdbus") or "/usr/bin/gdbus"
     if not os.path.exists(found):
         return False, "gdbus is not installed"
