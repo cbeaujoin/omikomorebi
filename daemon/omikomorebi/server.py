@@ -83,6 +83,10 @@ _PEER_CRED = struct.Struct("3i")
 # is what older releases call it; a bare `quickshell` is only the shell when it
 # runs the Omarchy profile (the voxtype OSD runs `-p /usr/share/voxtype/...`).
 _OVERLAY_EXES = ("quickshell", "omarchy-shell")
+# Where systemd puts the graphical session: the compositor and everything it
+# starts. A process an agent or a terminal starts lands in app.slice instead,
+# which is what makes this an identity and not a guess about a name.
+_SESSION_SLICE = "/session.slice/"
 
 
 def _peer_pid(conn: socket.socket) -> int:
@@ -114,47 +118,69 @@ def _peer_args(pid: int) -> list[str]:
     return [part for part in raw.decode("utf-8", "replace").split("\0") if part]
 
 
-def _shell_start_time(pid: int) -> int:
-    """When that pid started (field 22 of /proc/<pid>/stat), or 0 if it is gone.
-
-    A pid is reused; the start time is what makes "the same shell" mean the
-    same process and not whoever holds its number next.
-    """
+def _proc_entries() -> list[str]:
     try:
-        raw = Path(f"/proc/{pid}/stat").read_text()
+        return os.listdir("/proc")
     except OSError:
-        return 0
+        return []
+
+
+def _shell_profile(pid: int) -> bool:
+    """Whether that Quickshell runs Omarchy's shell profile."""
+    return any(
+        "omarchy" in arg and arg.rstrip("/").endswith("/shell")
+        for arg in _peer_args(pid)
+    )
+
+
+def _in_session(pid: int) -> bool:
+    """Whether that process belongs to the graphical session's service."""
     try:
-        # The comm field is parenthesised and may contain spaces.
-        fields = raw[raw.rindex(")") + 2:].split()
-        return int(fields[19])
-    except (ValueError, IndexError):
-        return 0
+        return _SESSION_SLICE in Path(f"/proc/{pid}/cgroup").read_text()
+    except OSError:
+        return False
+
+
+def _overlay_candidates() -> frozenset[int]:
+    """Every process that could be the shell, read from the process table.
+
+    Identity comes from where the session put the process, not from what a
+    connection says: the shell is a Quickshell running Omarchy's shell profile
+    *inside the compositor's service cgroup*. A process an agent or a terminal
+    starts lives in app.slice, so it is not a candidate; a second candidate —
+    a Quickshell launched through the compositor, say — makes the answer
+    ambiguous, and an ambiguous answer is refused rather than guessed.
+    """
+    found: set[int] = set()
+    for entry in _proc_entries():
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        exe = _peer_exe(pid)
+        if exe not in _OVERLAY_EXES:
+            continue
+        if exe == "quickshell" and not _shell_profile(pid):
+            continue
+        if not _in_session(pid):
+            continue
+        found.add(pid)
+    return frozenset(found)
 
 
 def _peer_is_overlay(conn: socket.socket) -> bool:
     """Whether this connection is the shell that hosts the plugin.
 
-    Any process of the user can connect to the session socket, and `hello` was
-    the only proof it took to be the overlay — enough to answer a pending
-    permission request, or to switch ask-before-acting off through the card's
-    own ctl dialect. The overlay is the omarchy-shell process (a Quickshell
-    running Omarchy's shell profile) and nothing else is granted that role.
+    Any process of the user can connect to the session socket and say `hello`,
+    which used to be the only proof it took to be the overlay — enough to answer
+    a pending permission request, or to switch ask-before-acting off through the
+    card's own ctl dialect. The role is granted only to the pid the kernel
+    names, and only while the process table says that pid is the one shell in
+    the session: exactly one candidate, and it is this peer.
     """
     pid = _peer_pid(conn)
     if not pid:
         return False
-    exe = _peer_exe(pid)
-    if exe not in _OVERLAY_EXES:
-        return False
-    if exe == "omarchy-shell":
-        return True
-    # A Quickshell: only the Omarchy shell profile, not another Quickshell app
-    # (voxtype's on-screen display is one).
-    return any(
-        "omarchy" in arg and arg.rstrip("/").endswith("/shell")
-        for arg in _peer_args(pid)
-    )
+    return _overlay_candidates() == {pid}
 
 
 class Daemon:
@@ -170,12 +196,6 @@ class Daemon:
         # The wake ear; it owns its worker and learns policy from config.
         self.wake = Wake(self)
         self._clients: list[socket.socket] = []
-        # The shell instance the overlay role is bound to: (pid, start time).
-        # One shell holds it; a second process that looks like a shell — the
-        # same binary with the same argv, which any process of the user can
-        # start — is refused while that one lives.
-        self.overlay_pid = 0
-        self.overlay_started = 0
         self._lock = threading.Lock()
         self._threads: list[threading.Thread] = []
         self._threads_lock = threading.Lock()
@@ -349,9 +369,7 @@ class Daemon:
                 if not line:
                     continue
                 if line == "hello" and not avatar:
-                    pid = _peer_pid(conn)
-                    started = _shell_start_time(pid)
-                    if not _peer_is_overlay(conn) or not self._claim_overlay(pid, started):
+                    if not _peer_is_overlay(conn):
                         print(
                             "omikomorebi: refused hello from a process that is not"
                             " the shell's overlay",
@@ -542,25 +560,6 @@ class Daemon:
         self.push("mute voice " + ("1" if muted.get("voice") else "0"))
 
     # --------------------------------------------------------------- state
-
-    def _claim_overlay(self, pid: int, started: int) -> bool:
-        """Bind the overlay role to one shell instance, and keep it there.
-
-        The process check says "a Quickshell running Omarchy's shell profile",
-        which any process of the user can be: the binary and the argv are not
-        secrets. So the first verified shell instance is remembered by pid and
-        start time, and a different one is refused while it lives — the role
-        moves to a new instance only when the old process is gone (a shell
-        restart). Every connection from that instance may be the overlay (the
-        overlay, the bar widget and the popout are one process).
-        """
-        with self._lock:
-            if self.overlay_pid and (self.overlay_pid, self.overlay_started) != (pid, started):
-                if self.overlay_started and _shell_start_time(self.overlay_pid) == self.overlay_started:
-                    return False
-            self.overlay_pid = pid
-            self.overlay_started = started
-            return True
 
     def push(self, line: str) -> None:
         with self._lock:

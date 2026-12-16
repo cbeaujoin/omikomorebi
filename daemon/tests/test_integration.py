@@ -110,33 +110,6 @@ def test_hello_from_another_process_gets_no_state(daemon, monkeypatch):
     conn.close()
 
 
-def test_one_shell_instance_holds_the_overlay(daemon, monkeypatch):
-    # The process check says "a Quickshell running Omarchy's shell profile",
-    # which any process of the user can be: the role is bound to the first
-    # verified shell instance, by pid and start time, and only moves when it
-    # is gone (a shell restart).
-    alive = {111: 5, 222: 9}
-    monkeypatch.setattr(server, "_shell_start_time", lambda pid: alive.get(pid, 0))
-    assert daemon._claim_overlay(111, 5) is True
-    assert daemon._claim_overlay(222, 9) is False
-    alive.pop(111)
-    assert daemon._claim_overlay(222, 9) is True
-
-
-def test_a_second_shell_cannot_open_the_overlay(daemon, monkeypatch):
-    monkeypatch.setattr(server, "_shell_start_time", lambda pid: {111: 5, 222: 9}.get(pid, 0))
-    monkeypatch.setattr(server, "_peer_pid", lambda conn: 111)
-    conn, stream = open_client(hello=True)
-    assert read_lines(stream, len(HELLO_LINES)) == HELLO_LINES
-    conn.close()
-
-    monkeypatch.setattr(server, "_peer_pid", lambda conn: 222)
-    other, other_stream = open_client(hello=True)
-    reply = json.loads(other_stream.readline())
-    assert reply["ok"] is False and "overlay" in reply["error"]
-    other.close()
-
-
 def test_hello_replays_the_move_but_not_an_old_bubble(daemon):
     daemon.set_bubble("hey")
     daemon.roaming.spot = (123, 45)
