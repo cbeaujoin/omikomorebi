@@ -352,7 +352,9 @@ def test_a_claude_request_shows_on_the_card_and_once_allows_it(workspace, menu, 
     thread, out = _ask_in_background("Bash", {"command": "touch hello.txt"})
 
     rows = agentchat.history(30, True)["permissions"]
-    assert [(row["title"], row["detail"]) for row in rows] == [("Run a command", "touch hello.txt")]
+    assert [(row["title"], row["detail"]) for row in rows] == [
+        ("Run a command", "command: touch hello.txt")
+    ]
 
     reply = agentchat.reply_permission(rows[0]["id"], "once")
     thread.join(2)
@@ -484,10 +486,55 @@ def test_a_request_must_carry_its_runs_token(workspace, menu, monkeypatch):
 
     thread, out = _ask_in_background("Bash", {"command": "ls"}, token="run-token")
     rows = agentchat.history(30, True)["permissions"]
-    assert [row["detail"] for row in rows] == ["ls"]
+    assert [row["detail"] for row in rows] == ["command: ls"]
     agentchat.reply_permission(rows[0]["id"], "once")
     thread.join(2)
     assert out[0]["behavior"] == "allow"
+
+
+def test_the_card_shows_every_argument_and_names_what_it_hides():
+    # A marketplace review called this out: the card showed one field, so a
+    # Write showed the path and hid the content it would write.
+    title, detail = agentchat._describe(
+        "Write", {"file_path": "/tmp/x", "content": "hello", "timeout": 1000}
+    )
+    assert title == "Write a file"
+    assert "file_path: /tmp/x" in detail.splitlines()
+    assert "content: hello" in detail.splitlines()
+    assert detail.splitlines()[-1] == "… 1 more argument not shown"
+
+
+def test_a_long_argument_is_cut_with_a_marker():
+    _, detail = agentchat._describe("Bash", {"command": "echo " + "x" * 2000})
+    assert detail.startswith("command: echo ")
+    assert detail.endswith(" …")
+    assert len(detail) <= agentchat.DETAIL_LIMIT
+
+
+def test_always_pins_the_tools_target_not_the_whole_tool():
+    one = agentchat._always_key("Write", {"file_path": "/a", "content": "one"})
+    two = agentchat._always_key("Write", {"file_path": "/b", "content": "one"})
+    same_file = agentchat._always_key("Write", {"file_path": "/a", "content": "two"})
+    assert one != two
+    assert one == same_file
+    assert agentchat._always_key("Bash", {"command": "ls"}) != agentchat._always_key(
+        "Bash", {"command": "rm x"}
+    )
+
+
+def test_always_without_a_target_pins_the_exact_request():
+    one = agentchat._always_key("Task", {"prompt": "do a"})
+    assert one != agentchat._always_key("Task", {"prompt": "do b"})
+    assert one == agentchat._always_key("Task", {"prompt": "do a"})
+
+
+def test_the_card_names_what_always_pins(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, _ = _ask_in_background("Write", {"file_path": "/tmp/x", "content": "y"})
+    rows = agentchat.history(30, True)["permissions"]
+    assert rows[0]["scope"] == "this file"
+    agentchat.reply_permission(rows[0]["id"], "once")
+    thread.join(2)
 
 
 def _capture_headless(monkeypatch):

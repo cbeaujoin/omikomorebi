@@ -343,8 +343,8 @@ More detail: [chat and skills](docs/usage/chat.md),
 
 Omarchy shell plugins are **not sandboxed**: the QML runs inside the long-lived
 `omarchy-shell` process, and the daemon is a user service. Both run as you, with
-your files. The plugin asks for no sudo, no pkexec, and no extra group, and it
-has no telemetry. Text leaves the machine only in the request to the agent you
+your files. It runs entirely as you — no elevated privileges, no extra group —
+and it has no telemetry. Text leaves the machine only in the request to the agent you
 configured, and the microphone opens only for a turn you started.
 
 [What it can reach, and what it writes →](docs/security.md)

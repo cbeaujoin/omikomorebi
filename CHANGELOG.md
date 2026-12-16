@@ -5,9 +5,11 @@ versions are `MAJOR.MINOR.PATCH`.
 
 ## 1.1.1 — 2026-12-16
 
-The *approval* release: three fixes found by testing 1.1.0's Claude card on a
-real desktop — the answer takes effect at the click, the wait for it no longer
-counts against the run, and only the turn that asked can be answered.
+The *approval* release: what testing 1.1.0's Claude card found on a real
+desktop, and the first finding of the marketplace security review — the answer
+takes effect at the click, the wait for it no longer counts against the run,
+only the turn that asked can be answered, and the card shows what it
+authorizes.
 
 - **An answered request leaves the list at once.** `reply_permission()`
   answered the request and then listed the pending ones, but the waiting
@@ -28,6 +30,17 @@ counts against the run, and only the turn that asked can be answered.
   second `claude -p` with the same MCP config) had its request parked on Omi's
   turn and denied when that turn ended. Each run now hands its own MCP server
   a token, and the request must carry it.
+
+- **The card shows what it authorizes, and "always" pins one target.** A
+  marketplace review found the card showed a single field: a Write card showed
+  the path and hid the content it would write, a Task card showed the
+  description and hid the prompt, and a long command lost its tail without a
+  word. The detail now carries every argument, marks what it had to cut and
+  names the count it left out, and the card shows five lines of it. "Always"
+  also pinned every non-shell tool by name alone — one Write allowed writing
+  any file for the conversation — so it now pins the command, the file, the
+  page or the search (the exact request when a tool has no target), and the
+  card says which.
 
 The permission card's look and the unanswered-request timeout were not checked
 on the machine that found these (the screen locked mid-test); a desktop with

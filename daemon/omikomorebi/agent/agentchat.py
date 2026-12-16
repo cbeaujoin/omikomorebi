@@ -291,14 +291,53 @@ def _approval_flags(agent_id: str, token: str = "") -> tuple[str, ...]:
     )
 
 
+# The fields that say *what* a tool acts on. "Always" pins one of these, so an
+# answer about one file, command or page never widens to the whole tool.
+_ALWAYS_TARGETS = ("command", "file_path", "notebook_path", "url", "query",
+                   "pattern")
+_ALWAYS_SCOPE = {
+    "command": "this command", "file_path": "this file",
+    "notebook_path": "this notebook", "url": "this page",
+    "query": "this search", "pattern": "this pattern",
+}
+# One card's worth of request. What does not fit is named, never dropped.
+DETAIL_LIMIT = 900
+_DETAIL_ORDER = ("command", "file_path", "notebook_path", "url", "query",
+                 "pattern", "description", "prompt", "content")
+
+
 def _always_key(tool: str, tool_input: dict) -> str:
-    if tool == "Bash":
-        return tool + "\0" + str(tool_input.get("command") or "")
-    return tool
+    """What an "always" answer pins: the tool's target, or the exact request.
+
+    The tool name alone extended one answer to every later use of that tool (a
+    marketplace review called it out): "always" on a Write to one file must not
+    allow writing any file for the rest of the conversation.
+    """
+    for key in _ALWAYS_TARGETS:
+        value = tool_input.get(key)
+        if isinstance(value, str) and value.strip():
+            return f"{tool}\0{key}\0{value.strip()}"
+    return tool + "\0" + json.dumps(tool_input, sort_keys=True, ensure_ascii=False)
+
+
+def _always_scope(tool_input: dict) -> str:
+    """The words the card prints for what an "always" answer would pin."""
+    for key in _ALWAYS_TARGETS:
+        value = tool_input.get(key)
+        if isinstance(value, str) and value.strip():
+            return _ALWAYS_SCOPE[key]
+    return "this exact request"
 
 
 def _describe(tool: str, tool_input: dict) -> tuple[str, str]:
-    """A card title and detail for one Claude tool call."""
+    """A card title and detail for one Claude tool call.
+
+    Every argument is on the card: only the first field used to be, so a Write
+    card showed the path and hid the content it was about to write. The detail
+    is bounded, and what does not fit is named rather than silently dropped —
+    the card authorizes the whole request, so it has to say when it is showing
+    less than that.
+    """
     titles = {
         "Bash": "Run a command", "Write": "Write a file", "Edit": "Edit a file",
         "MultiEdit": "Edit a file", "NotebookEdit": "Edit a notebook",
@@ -306,16 +345,34 @@ def _describe(tool: str, tool_input: dict) -> tuple[str, str]:
         "Read": "Read a file", "Task": "Start another agent", "Agent": "Start another agent",
     }
     title = titles.get(tool, f"Use {tool}" if tool else "Continue")
-    for key in ("command", "file_path", "notebook_path", "url", "query", "pattern", "description"):
-        value = tool_input.get(key)
-        if isinstance(value, str) and value.strip():
-            detail = value.strip()
+    values = [
+        (key, str(value).strip())
+        for key, value in tool_input.items()
+        if isinstance(value, str) and str(value).strip()
+    ]
+    values.sort(key=lambda item: (
+        _DETAIL_ORDER.index(item[0]) if item[0] in _DETAIL_ORDER
+        else len(_DETAIL_ORDER), item[0]
+    ))
+    lines: list[str] = []
+    used = 0
+    shown = 0
+    for key, value in values:
+        room = DETAIL_LIMIT - used
+        if room <= 32:
             break
-    else:
-        detail = json.dumps(tool_input, ensure_ascii=False)
-    if len(detail) > 600:
-        detail = detail[:600].rstrip() + " …"
-    return title[:200], detail
+        text = f"{key}: {value}"
+        if len(text) > room:
+            text = text[:room - 2].rstrip() + " …"
+        lines.append(text)
+        used += len(text) + 1
+        shown += 1
+    hidden = len(tool_input) - shown
+    if hidden > 0:
+        lines.append(f"… {hidden} more argument{'s' if hidden > 1 else ''} not shown")
+    if not lines:
+        return title[:200], json.dumps(tool_input, ensure_ascii=False)[:300]
+    return title[:200], "\n".join(lines)[:DETAIL_LIMIT]
 
 
 def request_permission(tool: str, tool_input: dict, timeout: float | None = None,
@@ -347,7 +404,7 @@ def request_permission(tool: str, tool_input: dict, timeout: float | None = None
         title, detail = _describe(tool, tool_input)
         entry = {
             "agent": agent_id, "tool": tool, "input": tool_input,
-            "title": title, "detail": detail,
+            "title": title, "detail": detail, "scope": _always_scope(tool_input),
             "event": threading.Event(), "decision": "",
         }
         _PENDING[request_id] = entry
@@ -374,7 +431,8 @@ def request_permission(tool: str, tool_input: dict, timeout: float | None = None
 def _local_permissions(agent_id: str) -> list[dict]:
     with _LOCK:
         rows = [
-            {"id": request_id, "title": entry["title"], "detail": entry["detail"]}
+            {"id": request_id, "title": entry["title"], "detail": entry["detail"],
+             "scope": entry["scope"]}
             for request_id, entry in _PENDING.items()
             if entry["agent"] == agent_id and not entry["event"].is_set()
         ]
