@@ -1125,6 +1125,11 @@ def _installed_unit() -> bool:
 
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
+    if polkit.installed() and not polkit.current():
+        # The daemon refuses an allow on a stale action; say so where it is
+        # visible instead of leaving the card to discover it.
+        print("omikomorebi-wire: the polkit action is not this version's; run "
+              "`omikomorebi-wire polkit install`", file=sys.stderr)
     problems = ensure_bin_links()
     # Workers first: a restart below then spawns the new ones.
     refresh_workers()

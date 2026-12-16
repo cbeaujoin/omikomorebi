@@ -6,8 +6,9 @@ from omikomorebi import polkit
 
 
 def _ready(monkeypatch, tmp_path, result=None, raises=None):
+    # The installed file is the shipped one: an upgrade's old action is stale.
     policy = tmp_path / polkit.POLICY
-    policy.write_text("<policyconfig/>")
+    policy.write_bytes(polkit.SOURCE.read_bytes())
     monkeypatch.setattr(polkit, "POLICY_DIR", tmp_path)
     monkeypatch.setattr(polkit.shutil, "which", lambda name: "/usr/bin/gdbus")
     monkeypatch.setattr(polkit.os.path, "exists", lambda path: True)
@@ -99,3 +100,17 @@ def test_a_stale_install_is_not_current(monkeypatch, tmp_path):
     assert polkit.current() is False
     (tmp_path / "actions" / polkit.POLICY).write_text("<policyconfig/>")
     assert polkit.current() is True
+
+
+def test_a_stale_action_is_refused(monkeypatch, tmp_path):
+    # An upgrade keeps the old file installed until the user re-runs the
+    # install; accepting it would silently authorise on the old policy.
+    policy = tmp_path / polkit.POLICY
+    policy.write_text("<policyconfig>auth_self_keep</policyconfig>")
+    source = tmp_path / "src" / polkit.POLICY
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text("<policyconfig>auth_self</policyconfig>")
+    monkeypatch.setattr(polkit, "POLICY_DIR", tmp_path)
+    monkeypatch.setattr(polkit, "SOURCE", source)
+    allowed, reason = polkit.authorize({})
+    assert allowed is False and "not this version" in reason

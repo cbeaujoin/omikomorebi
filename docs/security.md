@@ -38,8 +38,9 @@ have.
 
 That costs one root-installed action file,
 `/usr/share/polkit-1/actions/io.github.cbeaujoin.omikomorebi.approve.policy`
-(installed by you with `omikomorebi-wire polkit install`, never silently), and
-an authentication agent in the session (`hyprpolkitagent` or `polkit-gnome`;
+(installed by you with `omikomorebi-wire polkit install`, never silently; the
+daemon refuses an allow on a stale action, and the shell-load wiring says so),
+and an authentication agent in the session (`hyprpolkitagent` or `polkit-gnome`;
 Omarchy ships neither). Without them every allow is refused with the reason on
 the card, and denying still works.
 
