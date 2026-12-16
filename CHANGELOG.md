@@ -3,6 +3,36 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
+## 1.1.1 — 2026-12-16
+
+The *approval* release: three fixes found by testing 1.1.0's Claude card on a
+real desktop — the answer takes effect at the click, the wait for it no longer
+counts against the run, and only the turn that asked can be answered.
+
+- **An answered request leaves the list at once.** `reply_permission()`
+  answered the request and then listed the pending ones, but the waiting
+  thread only drops its entry afterwards: the reply still carried the row the
+  user had just answered, so the cue stayed on until the next watcher tick and
+  the panel kept an answered row clickable until its next poll. A pending
+  request is now one nobody has answered yet.
+
+- **Waiting for the user is not the agent being slow.** The run's limit
+  covered the whole process, and the card's own wait ran inside it: a run
+  nobody was watching was killed with "took too long and was stopped" although
+  Claude had been sitting on the answer, and answering at 2.5 minutes left one
+  minute of work. The run now records how long each card held it, and its
+  deadline is pushed back by that much.
+
+- **Only the turn that asked is answered.** `approve_mcp.py` was addressed by
+  the socket path alone, so another process of the same user that found it (a
+  second `claude -p` with the same MCP config) had its request parked on Omi's
+  turn and denied when that turn ended. Each run now hands its own MCP server
+  a token, and the request must carry it.
+
+The permission card's look and the unanswered-request timeout were not checked
+on the machine that found these (the screen locked mid-test); a desktop with
+Claude Code and *ask before acting* on is what confirms them.
+
 ## 1.1.0 — 2026-12-10
 
 The *community review* release: seventy-nine changes from @dragosol's review

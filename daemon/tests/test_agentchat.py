@@ -7,6 +7,8 @@ starts a fresh conversation; reset forgets the session.
 """
 
 import json
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -312,7 +314,11 @@ def test_claude_gets_omis_approval_tool_only_while_asking(workspace, menu, monke
     server = servers["omikomorebi"]
     assert server["args"][0] == str(agentchat.APPROVE_SCRIPT)
     assert Path(server["args"][0]).is_file()
-    assert server["args"][1:] == ["--socket", str(server_socket_path())]
+    assert server["args"][1:3] == ["--socket", str(server_socket_path())]
+    # A token per run: a request from another process of the same user
+    # cannot attach itself to Omi's turn.
+    assert server["args"][3] == "--token"
+    assert len(server["args"][4]) == 32
 
     config.update({"agent_ask": False})
     assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
@@ -351,6 +357,8 @@ def test_a_claude_request_shows_on_the_card_and_once_allows_it(workspace, menu, 
     reply = agentchat.reply_permission(rows[0]["id"], "once")
     thread.join(2)
     assert reply["ok"] is True
+    # The answered row leaves the reply's own list, not only the next poll's.
+    assert reply["permissions"] == []
     assert out == [{"behavior": "allow", "updatedInput": {"command": "touch hello.txt"}}]
     assert agentchat.history(30, True)["permissions"] == []
 
@@ -417,6 +425,69 @@ def test_a_stale_claude_answer_resolves_quietly(workspace, menu, monkeypatch):
     reply = agentchat.reply_permission("omi" + "0" * 16, "once")
     assert reply["ok"] is True and reply["resolved"] is True
     assert reply["permissions"] == []
+
+
+def test_an_answered_request_is_not_listed_as_pending(workspace, menu):
+    # The waiting thread drops the entry in its `finally`, which can run after
+    # reply_permission has already built its answer: an entry whose event is
+    # set is answered, and an answered request is not pending.
+    config.update({"agent": "claude"})
+    request_id = "omi" + "0" * 16
+    entry = {"agent": "claude", "tool": "Write", "input": {},
+             "title": "Write a file", "detail": "/tmp/x",
+             "event": threading.Event(), "decision": "once"}
+    entry["event"].set()
+    with agentchat._LOCK:
+        agentchat._PENDING[request_id] = entry
+    try:
+        assert agentchat._local_permissions("claude") == []
+        assert agentchat.history(30, True)["permissions"] == []
+    finally:
+        with agentchat._LOCK:
+            agentchat._PENDING.pop(request_id, None)
+
+
+def _slow_child(seconds: float) -> list[str]:
+    return [sys.executable, "-c",
+            f"import time; time.sleep({seconds}); print('done')"]
+
+
+def test_a_wait_for_the_user_extends_the_run(workspace):
+    # The limit covers the agent's work, not the time the user takes to
+    # answer a permission card: granted seconds push the deadline back.
+    result = agentchat._run_command(_slow_child(0.4), ".", 0.2, extra=lambda: 0.6)
+    assert "done" in result.stdout
+
+
+def test_a_run_without_an_answer_is_stopped_at_the_limit(workspace):
+    with pytest.raises(subprocess.TimeoutExpired):
+        agentchat._run_command(_slow_child(30), ".", 0.2)
+
+
+def test_the_answer_wait_is_recorded_for_its_run(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    thread, _ = _ask_in_background("Write", {"file_path": "/tmp/x"})
+    request_id = agentchat.history(30, True)["permissions"][0]["id"]
+    time.sleep(0.05)
+    agentchat.reply_permission(request_id, "once")
+    thread.join(2)
+    assert agentchat._WAITED.get("claude", 0.0) >= 0.05
+
+
+def test_a_request_must_carry_its_runs_token(workspace, menu, monkeypatch):
+    _hold_a_claude_run(monkeypatch)
+    monkeypatch.setitem(agentchat._RUN_TOKEN, "claude", "run-token")
+    # Another process of the same user has no token: no card, and a denial.
+    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=2) == {
+        "behavior": "deny", "message": "no companion turn is running",
+    }
+
+    thread, out = _ask_in_background("Bash", {"command": "ls"}, token="run-token")
+    rows = agentchat.history(30, True)["permissions"]
+    assert [row["detail"] for row in rows] == ["ls"]
+    agentchat.reply_permission(rows[0]["id"], "once")
+    thread.join(2)
+    assert out[0]["behavior"] == "allow"
 
 
 def _capture_headless(monkeypatch):

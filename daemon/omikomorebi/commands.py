@@ -395,7 +395,8 @@ def _approve(daemon, message: dict) -> dict:
     """
     tool_input = message.get("input")
     decision = agentchat.request_permission(
-        str(message.get("tool") or ""), tool_input if isinstance(tool_input, dict) else {}
+        str(message.get("tool") or ""), tool_input if isinstance(tool_input, dict) else {},
+        token=str(message.get("token") or ""),
     )
     return {"ok": True, "decision": decision}
 

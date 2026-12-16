@@ -824,14 +824,16 @@ def test_tts_test_falls_back_from_matching_to_the_hearing_language(d, monkeypatc
 def test_approve_relays_a_headless_permission_prompt(d, monkeypatch):
     seen = []
 
-    def request(tool, tool_input):
-        seen.append((tool, tool_input))
+    def request(tool, tool_input, token=""):
+        seen.append((tool, tool_input, token))
         return {"behavior": "deny", "message": "the user denied this"}
 
     monkeypatch.setattr(commands.agentchat, "request_permission", request)
-    reply = call(d, {"cmd": "approve", "tool": "Bash", "input": {"command": "ls"}})
+    reply = call(d, {"cmd": "approve", "tool": "Bash", "input": {"command": "ls"},
+                        "token": "run-1"})
     assert reply == {"ok": True, "decision": {"behavior": "deny", "message": "the user denied this"}}
-    assert seen == [("Bash", {"command": "ls"})]
+    # The run's token reaches the daemon side: the turn that asked answers.
+    assert seen == [("Bash", {"command": "ls"}, "run-1")]
 
 
 def test_chat_cancel_asks_the_agent_to_stop(d, monkeypatch):

@@ -247,6 +247,12 @@ _LOCK = threading.Lock()
 _BUSY: dict[str, bool] = {}
 _PROCS: dict[str, subprocess.Popen] = {}
 _CANCEL: dict[str, threading.Event] = {}
+# Seconds each live run spent waiting for the user to answer a card: the run's
+# own limit covers work, not a screensaver nobody is sitting in front of.
+_WAITED: dict[str, float] = {}
+# The token a run hands its MCP server: a request is answered by the turn that
+# asked, not by another process of the same user that found the socket.
+_RUN_TOKEN: dict[str, str] = {}
 
 
 # ------------------------------------------------- headless approval (Claude)
@@ -268,18 +274,17 @@ _PENDING: dict[str, dict] = {}
 _ALWAYS: dict[str, set[str]] = {}
 
 
-def _approval_flags(agent_id: str) -> tuple[str, ...]:
+def _approval_flags(agent_id: str, token: str = "") -> tuple[str, ...]:
     """The argv that routes the agent's permission prompts to Omi's card."""
     if agent_id not in APPROVAL_AGENTS:
         return ()
     # Imported here: server imports this module.
     from ..server import socket_path
 
-    server = {
-        "type": "stdio",
-        "command": sys.executable,
-        "args": [str(APPROVE_SCRIPT), "--socket", str(socket_path())],
-    }
+    args = [str(APPROVE_SCRIPT), "--socket", str(socket_path())]
+    if token:
+        args += ["--token", token]
+    server = {"type": "stdio", "command": sys.executable, "args": args}
     return (
         "--permission-prompt-tool", APPROVE_TOOL,
         "--mcp-config", json.dumps({"mcpServers": {"omikomorebi": server}}),
@@ -313,18 +318,26 @@ def _describe(tool: str, tool_input: dict) -> tuple[str, str]:
     return title[:200], detail
 
 
-def request_permission(tool: str, tool_input: dict, timeout: float | None = None) -> dict:
+def request_permission(tool: str, tool_input: dict, timeout: float | None = None,
+                       token: str = "") -> dict:
     """Show one headless permission request on the card; wait for the answer.
 
     Returns Claude's permission-prompt shape: `{"behavior": "allow",
     "updatedInput": …}` or `{"behavior": "deny", "message": …}`. Only a
-    running headless turn can ask: a request with no run behind it is denied
-    without a card.
+    running headless turn can ask, and only the turn whose token the request
+    carries: another process of the same user that found the socket gets no
+    card and no answer. A run started without a token (the in-process path, a
+    test) accepts a token-less request.
     """
     tool = str(tool or "")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     with _LOCK:
         running = [agent_id for agent_id in _PROCS if agent_id in APPROVAL_AGENTS]
+        if token:
+            running = [agent_id for agent_id in running
+                       if _RUN_TOKEN.get(agent_id) == token]
+        else:
+            running = [agent_id for agent_id in running if not _RUN_TOKEN.get(agent_id)]
         if not running:
             return {"behavior": "deny", "message": "no companion turn is running"}
         agent_id = running[0]
@@ -338,11 +351,15 @@ def request_permission(tool: str, tool_input: dict, timeout: float | None = None
             "event": threading.Event(), "decision": "",
         }
         _PENDING[request_id] = entry
+    waited_from = time.monotonic()
     try:
         answered = entry["event"].wait(PERMISSION_TIMEOUT if timeout is None else timeout)
     finally:
+        waited = time.monotonic() - waited_from
         with _LOCK:
             _PENDING.pop(request_id, None)
+            # The run's deadline is pushed back by exactly this much.
+            _WAITED[agent_id] = _WAITED.get(agent_id, 0.0) + waited
     decision = entry["decision"] if answered else ""
     if decision in {"once", "always"}:
         if decision == "always":
@@ -359,7 +376,7 @@ def _local_permissions(agent_id: str) -> list[dict]:
         rows = [
             {"id": request_id, "title": entry["title"], "detail": entry["detail"]}
             for request_id, entry in _PENDING.items()
-            if entry["agent"] == agent_id
+            if entry["agent"] == agent_id and not entry["event"].is_set()
         ]
     return rows[:4]
 
@@ -789,7 +806,14 @@ def _prompt_delivery(spec, prompt):
     return argv, prompt, None
 
 
-def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
+def _waited(agent_id: str) -> float:
+    """How long this run has waited on the user, in seconds."""
+    with _LOCK:
+        return float(_WAITED.get(agent_id, 0.0))
+
+
+def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None,
+                 extra=None):
     """Run one headless agent command.
 
     A `subprocess.run` cannot be reached once it starts, so Stop needs the
@@ -798,6 +822,13 @@ def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
     that only take a file, in `stdin_text=None` and a `{prompt_file}` path),
     so private chat text never shows in `/proc/<pid>/cmdline`. Tests replace
     this whole function.
+
+    `extra()` returns the seconds this run has spent waiting for the user to
+    answer a permission card; they are added to `timeout`, so a run that sat
+    behind a screensaver is not killed for the agent's slowness. The output is
+    read on its own thread (a child that fills the pipe must never block
+    us), and the deadline is checked here, because `communicate`'s timeout
+    cannot be extended once it starts.
     """
     process = subprocess.Popen(
         argv,
@@ -812,13 +843,26 @@ def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
     )
     if process_ready is not None:
         process_ready(process)
-    try:
-        out, err = process.communicate(input=stdin_text, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _stop_process(process, grace=0.3)
-        process.communicate()
-        raise
-    return subprocess.CompletedProcess(argv, process.returncode, out, err)
+    done = threading.Event()
+    output: dict[str, str] = {}
+
+    def read() -> None:
+        try:
+            output["out"], output["err"] = process.communicate(input=stdin_text)
+        finally:
+            done.set()
+
+    threading.Thread(target=read, name="omi-chat-read", daemon=True).start()
+    started = time.monotonic()
+    while not done.wait(0.1):
+        granted = float(extra()) if extra is not None else 0.0
+        if time.monotonic() - started > timeout + granted:
+            _stop_process(process, grace=0.3)
+            done.wait(2.0)
+            raise subprocess.TimeoutExpired(argv, timeout)
+    return subprocess.CompletedProcess(
+        argv, process.returncode, output.get("out", ""), output.get("err", "")
+    )
 
 
 def _stop_process(process, grace: float = 0.3) -> None:
@@ -853,6 +897,12 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     plain = True
     cancel = _CANCEL.setdefault(agent_id, threading.Event())
     cancel.clear()
+    # A per-run token for the approval server, and a zeroed wait: this run's
+    # limit is its own, not the screensaver's.
+    token = os.urandom(16).hex()
+    with _LOCK:
+        _RUN_TOKEN[agent_id] = token
+        _WAITED[agent_id] = 0.0
 
     def started(process) -> None:
         _PROCS[agent_id] = process
@@ -875,10 +925,11 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         if ask and "{prompt}" in spec:
             # Ask before acting: route the agent's prompts to the card.
             at = spec.index("{prompt}")
-            spec = spec[:at] + _approval_flags(agent_id) + spec[at:]
+            spec = spec[:at] + _approval_flags(agent_id, token) + spec[at:]
         argv, stdin_text, prompt_file = _prompt_delivery(spec, prompt)
         result = _run_command(
-            argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text
+            argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text,
+            extra=lambda: _waited(agent_id),
         )
         output = (result.stdout or "").strip()
         plain = not output
@@ -896,6 +947,9 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         if prompt_file is not None:
             prompt_file.unlink(missing_ok=True)
         _PROCS.pop(agent_id, None)
+        with _LOCK:
+            _RUN_TOKEN.pop(agent_id, None)
+            _WAITED.pop(agent_id, None)
         # A card left open would outlive the run that asked.
         _settle_pending(agent_id)
 
