@@ -373,6 +373,11 @@ def _chat(daemon, message: dict) -> dict:
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
     if action == "permission":
+        # A permission answer is the user's, on the card: the shell's own
+        # connection, never a ctl line the agent could run itself.
+        if not message.get("_overlay"):
+            return {"ok": False, "chat": True,
+                    "error": "permission answers come from the chat card"}
         reply = agentchat.reply_permission(
             str(message.get("id") or ""), str(message.get("decision") or "")
         )

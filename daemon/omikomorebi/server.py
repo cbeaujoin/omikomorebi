@@ -24,6 +24,7 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -70,6 +71,72 @@ def runtime_dir() -> Path:
 
 def socket_path() -> Path:
     return runtime_dir() / SOCKET_NAME
+
+
+# The kernel's peer credentials on a unix socket: pid, uid, gid. `hello` is a
+# client-declared role, so the daemon asks the kernel who is on the other end
+# before it grants the overlay's privileges (answer a permission card, turn
+# ask-before-acting off, pick an agent that cannot ask).
+_SO_PEERCRED = getattr(socket, "SO_PEERCRED", None)
+_PEER_CRED = struct.Struct("3i")
+# The process that hosts the plugin: Omarchy's Quickshell shell. `omarchy-shell`
+# is what older releases call it; a bare `quickshell` is only the shell when it
+# runs the Omarchy profile (the voxtype OSD runs `-p /usr/share/voxtype/...`).
+_OVERLAY_EXES = ("quickshell", "omarchy-shell")
+
+
+def _peer_pid(conn: socket.socket) -> int:
+    """The pid at the other end of a unix socket, when the kernel says it is us."""
+    if _SO_PEERCRED is None:
+        return 0
+    try:
+        raw = conn.getsockopt(socket.SOL_SOCKET, _SO_PEERCRED, _PEER_CRED.size)
+    except OSError:
+        return 0
+    if len(raw) != _PEER_CRED.size:
+        return 0
+    pid, uid, _gid = _PEER_CRED.unpack(raw)
+    return pid if uid == os.getuid() else 0
+
+
+def _peer_exe(pid: int) -> str:
+    try:
+        return os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+    except OSError:
+        return ""
+
+
+def _peer_args(pid: int) -> list[str]:
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return []
+    return [part for part in raw.decode("utf-8", "replace").split("\0") if part]
+
+
+def _peer_is_overlay(conn: socket.socket) -> bool:
+    """Whether this connection is the shell that hosts the plugin.
+
+    Any process of the user can connect to the session socket, and `hello` was
+    the only proof it took to be the overlay — enough to answer a pending
+    permission request, or to switch ask-before-acting off through the card's
+    own ctl dialect. The overlay is the omarchy-shell process (a Quickshell
+    running Omarchy's shell profile) and nothing else is granted that role.
+    """
+    pid = _peer_pid(conn)
+    if not pid:
+        return False
+    exe = _peer_exe(pid)
+    if exe not in _OVERLAY_EXES:
+        return False
+    if exe == "omarchy-shell":
+        return True
+    # A Quickshell: only the Omarchy shell profile, not another Quickshell app
+    # (voxtype's on-screen display is one).
+    return any(
+        "omarchy" in arg and arg.rstrip("/").endswith("/shell")
+        for arg in _peer_args(pid)
+    )
 
 
 class Daemon:
@@ -258,6 +325,18 @@ class Daemon:
                 if not line:
                     continue
                 if line == "hello" and not avatar:
+                    if not _peer_is_overlay(conn):
+                        print(
+                            "omikomorebi: refused hello from a process that is not"
+                            " the shell",
+                            flush=True,
+                        )
+                        self._reply(
+                            conn,
+                            {"ok": False,
+                             "error": "hello is for the shell's overlay"},
+                        )
+                        break
                     avatar = True
                     print("omikomorebi: avatar client connected", flush=True)
                     with self._lock:
