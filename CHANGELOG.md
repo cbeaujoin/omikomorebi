@@ -30,15 +30,15 @@ shows what it authorizes, and the overlay is the session's own shell.
   the card's own actions follow from that role: any process of the user —
   including an agent that can run the ctl CLI — could answer its own pending
   permission request, turn *ask before acting* off through the card's ctl
-  dialect, or pick an agent that cannot ask. The role is granted only when
-  three answers agree: the kernel's peer credentials name the pid, the process
-  table says that pid is the one Quickshell running Omarchy's shell profile
-  inside the compositor's service cgroup (a process an agent or a terminal
-  starts lands in `app.slice`), and the compositor says that pid owns the
-  plugin's one-pixel **anchor surface** — the launch identity, since only the
-  shell running this plugin paints it. Until the anchor exists and names the
-  peer, or when more than one process owns it, the daemon refuses rather than
-  guesses. A decision must also name a request the
+  dialect, or pick an agent that cannot ask. The role now comes from the
+  **launch**, not from the connection: the overlay runs `omikomorebi-wire` on
+  every shell load, that helper records its parent (pid and start time) in a
+  private file, and the daemon grants the role only while the kernel's peer
+  credentials, that record and the process table agree — the recorded pid, its
+  start time unchanged, alive, a Quickshell running Omarchy's profile inside
+  the compositor's service cgroup, and the only such shell. A manual `wire`
+  run cannot move it (its parent is a terminal), and a missing or stale record
+  refuses rather than guesses. A decision must also name a request the
   daemon issued — a made-up id is refused, while a click that lands after a
   timeout still resolves quietly. `approve_mcp.py` stays bound to the per-run
   token its MCP server is started with.

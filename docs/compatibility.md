@@ -67,14 +67,14 @@ changes` is what the code does today, which is the contract a bump has to keep.
   overlay is a `WlrLayershell`) and `Quickshell.Hyprland`.
 - **Where:** `Overlay.qml`, `BarWidget.qml`, `qml/plugins/`.
 - **The process itself:** the overlay is trusted with the card's own actions
-  (a permission answer, the ask-before-acting switch) only when three answers
-  agree: the kernel's peer credentials, the process table (the one
-  Omarchy-profile Quickshell in the compositor's service cgroup,
-  `session.slice`) and the compositor's record of who owns
-  `Overlay.qml`'s one-pixel **anchor surface** (`omikomorebi-anchor`). The
-  anchor is the launch identity and must stay always mapped. A release that
-  renames the binary or the profile, launches the shell outside
-  `session.slice`, or makes layer surfaces unavailable would make the overlay
+  (a permission answer, the ask-before-acting switch) only for the pid the
+  **launch** names. The overlay runs `omikomorebi-wire` on every load, so that
+  helper is a child of the shell; it records its parent (pid and start time),
+  and the daemon requires the kernel's peer credentials, that record and the
+  process table to agree — a Quickshell running Omarchy's profile inside the
+  compositor's service cgroup, and the only such shell. A release that renames
+  the binary or the profile, launches the shell outside `session.slice`, or
+  runs the plugin somewhere else than the shell itself would make the overlay
   read as a stranger and Omi would not appear: a loud, safe failure, and the
   first thing to check on a new Omarchy.
 - **If it changes:** a namespace that no longer resolves fails the whole QML

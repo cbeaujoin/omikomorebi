@@ -1,15 +1,12 @@
-"""Who is on the other end of the socket: only the shell gets the overlay role.
+"""Who is on the other end of the socket: only the shell the launch names.
 
 `hello` is a client-declared role, so the daemon asks the kernel for the peer's
-pid and the process table where it lives: the shell is the one Omarchy-profile
-Quickshell inside the graphical session's cgroup, and ambiguity is refused.
+pid and the launch record for the shell that runs the plugin.
 """
 
 import os
 
-from omikomorebi import server
-
-PROFILE = ["quickshell", "-n", "-p", "/usr/share/omarchy/shell"]
+from omikomorebi import server, session
 
 
 class _Conn:
@@ -28,48 +25,51 @@ def test_the_kernel_credentials_name_the_pid(monkeypatch):
     assert server._peer_pid(_Conn(os.getpid(), os.getuid() + 1)) == 0
 
 
-def test_only_one_candidate_in_the_session_is_the_overlay(monkeypatch):
+def _world(monkeypatch, record, starts, shell=True, candidates=None):
+    monkeypatch.setattr(server, "LAUNCH_WAIT", 0.0)
+    monkeypatch.setattr(session, "read_launch", lambda: record)
+    monkeypatch.setattr(session, "start_time", lambda pid: starts.get(pid, 0))
+    monkeypatch.setattr(session, "is_shell", lambda pid: shell)
+    monkeypatch.setattr(
+        session, "candidates",
+        lambda: frozenset(candidates if candidates is not None else [42]),
+    )
     monkeypatch.setattr(server, "_peer_pid", lambda conn: 42)
-    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42}))
-    monkeypatch.setattr(server, "_anchor_owner", lambda: 42)
+
+
+def test_the_launch_record_names_the_overlay(monkeypatch):
+    _world(monkeypatch, {"pid": 42, "started": 5}, {42: 5})
     assert server._peer_is_overlay(object()) is True
-    # The compositor names another pid as the anchor's owner: not the shell.
-    monkeypatch.setattr(server, "_anchor_owner", lambda: 7)
+
+
+def test_a_stale_record_is_refused(monkeypatch):
+    # The shell restarted and the load has not written the new record yet.
+    _world(monkeypatch, {"pid": 7, "started": 3}, {42: 5})
     assert server._peer_is_overlay(object()) is False
-    # A second shell-like process in the session makes it ambiguous: refuse,
-    # never guess which one is the shell.
-    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42, 7}))
+
+
+def test_another_live_shell_holds_the_launch(monkeypatch):
+    _world(monkeypatch, {"pid": 7, "started": 3}, {7: 3, 42: 5})
     assert server._peer_is_overlay(object()) is False
-    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({7}))
+
+
+def test_a_reused_pid_is_not_the_shell(monkeypatch):
+    _world(monkeypatch, {"pid": 42, "started": 3}, {42: 5})
     assert server._peer_is_overlay(object()) is False
-    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset())
+
+
+def test_a_record_that_names_a_non_shell_is_refused(monkeypatch):
+    _world(monkeypatch, {"pid": 42, "started": 5}, {42: 5}, shell=False)
+    assert server._peer_is_overlay(object()) is False
+
+
+def test_two_shells_are_ambiguous(monkeypatch):
+    _world(monkeypatch, {"pid": 42, "started": 5}, {42: 5}, candidates=[42, 7])
+    assert server._peer_is_overlay(object()) is False
+
+
+def test_no_record_means_no_overlay(monkeypatch):
+    _world(monkeypatch, {}, {42: 5})
     assert server._peer_is_overlay(object()) is False
     monkeypatch.setattr(server, "_peer_pid", lambda conn: 0)
     assert server._peer_is_overlay(object()) is False
-
-
-def test_no_anchor_means_no_overlay(monkeypatch):
-    # The compositor has not mapped the anchor yet (startup, restart): fail
-    # closed instead of trusting the process that claims to be the shell.
-    monkeypatch.setattr(server, "_peer_pid", lambda conn: 42)
-    monkeypatch.setattr(server, "_overlay_candidates", lambda: frozenset({42}))
-    monkeypatch.setattr(server, "_anchor_owner", lambda: 0)
-    monkeypatch.setattr(server, "ANCHOR_WAIT", 0.0)
-    assert server._peer_is_overlay(object()) is False
-
-
-def test_a_candidate_is_a_session_shell_and_not_another_quickshell(monkeypatch):
-    table = {
-        10: ("quickshell", PROFILE, True),
-        11: ("quickshell", ["qs", "-p", "/usr/share/voxtype/quickshell"], True),
-        12: ("python3", ["python3"], True),
-        13: ("quickshell", PROFILE, False),
-        14: ("omarchy-shell", ["/usr/bin/omarchy-shell"], True),
-    }
-    monkeypatch.setattr(server, "_proc_entries", lambda: [str(pid) for pid in table] + ["self", "sys"])
-    monkeypatch.setattr(server, "_peer_exe", lambda pid: table[pid][0])
-    monkeypatch.setattr(server, "_peer_args", lambda pid: table[pid][1])
-    monkeypatch.setattr(server, "_in_session", lambda pid: table[pid][2])
-    # The Omarchy-profile Quickshell and the older omarchy-shell, in the
-    # session; not voxtype's Quickshell, not another program, not app.slice.
-    assert server._overlay_candidates() == frozenset({10, 14})

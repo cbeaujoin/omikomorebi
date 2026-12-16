@@ -43,7 +43,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .. import config
+from .. import config, session
 from ..agent import skills
 
 # daemon/omikomorebi/setup/wire.py -> the plugin folder.
