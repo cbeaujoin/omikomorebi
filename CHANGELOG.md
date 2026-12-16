@@ -3,48 +3,13 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## 1.1.3 — 2026-12-16
-
-The *bound channel* release: the second marketplace finding, on 1.1.2.
-
-- **The overlay role belongs to one shell instance.** Recognising the shell by
-  its binary and its arguments was not enough: any process of the user can
-  start `quickshell -n -p /usr/share/omarchy/shell`. The daemon now binds the
-  role to the first verified shell, by pid and start time, and refuses a
-  different instance while that one is alive; the role moves only when the
-  process is gone (a shell restart), and a reused pid does not inherit it.
-- **A decision names a request the daemon issued.** `chat permission` refuses
-  an id it never issued, instead of treating any `omi…` id as an answer. A
-  click that lands after its request timed out or was settled still resolves
-  quietly, because the daemon remembers what it issued for ten minutes.
-
-## 1.1.2 — 2026-12-16
-
-The *trusted channel* release: a marketplace review found that the daemon
-believed whatever connected and said `hello`.
-
-- **Only the shell is the overlay.** `hello` was the only proof a client needed
-  to be the overlay, and the card's own actions follow from that role: any
-  process of the user — including an agent that can run the ctl CLI — could
-  answer its own pending permission request, turn *ask before acting* off
-  through the card's ctl dialect, or pick an agent that cannot ask. The daemon
-  now reads the kernel's peer credentials and grants the overlay role only to
-  the Omarchy shell process (a `quickshell` running Omarchy's shell profile, or
-  an older `omarchy-shell`); anything else gets an error instead of the state
-  replay.
-- **A permission answer is the card's.** `chat permission` is refused without
-  the overlay connection, so the answer is the click and not a ctl line. A
-  headless agent's own prompt stays bound to the per-run token its MCP server
-  is started with, and README and `docs/security.md` describe the socket the
-  way it now behaves.
-
 ## 1.1.1 — 2026-12-16
 
 The *approval* release: what testing 1.1.0's Claude card found on a real
-desktop, and the first finding of the marketplace security review — the answer
-takes effect at the click, the wait for it no longer counts against the run,
-only the turn that asked can be answered, and the card shows what it
-authorizes.
+desktop, and the marketplace security review's findings on the approval
+channel — the answer takes effect at the click, the wait for it no longer
+counts against the run, only the turn that asked can be answered, the card
+shows what it authorizes, and the overlay is the session's own shell.
 
 - **An answered request leaves the list at once.** `reply_permission()`
   answered the request and then listed the pending ones, but the waiting
@@ -60,11 +25,20 @@ authorizes.
   minute of work. The run now records how long each card held it, and its
   deadline is pushed back by that much.
 
-- **Only the turn that asked is answered.** `approve_mcp.py` was addressed by
-  the socket path alone, so another process of the same user that found it (a
-  second `claude -p` with the same MCP config) had its request parked on Omi's
-  turn and denied when that turn ended. Each run now hands its own MCP server
-  a token, and the request must carry it.
+- **Only the turn that asked can answer, and the overlay is the session's
+  shell.** `hello` was the only proof a client needed to be the overlay, and
+  the card's own actions follow from that role: any process of the user —
+  including an agent that can run the ctl CLI — could answer its own pending
+  permission request, turn *ask before acting* off through the card's ctl
+  dialect, or pick an agent that cannot ask. The role is now granted only to
+  the pid the kernel's peer credentials name, and only while the process table
+  says that pid is the one shell in the session: a Quickshell running Omarchy's
+  shell profile inside the compositor's service cgroup, not a process an agent
+  or a terminal starts (those land in `app.slice`). Two candidates, or none,
+  are refused rather than guessed. A decision must also name a request the
+  daemon issued — a made-up id is refused, while a click that lands after a
+  timeout still resolves quietly. `approve_mcp.py` stays bound to the per-run
+  token its MCP server is started with.
 
 - **The card shows what it authorizes, and "always" pins one target.** A
   marketplace review found the card showed a single field: a Write card showed
@@ -79,11 +53,12 @@ authorizes.
 
 - **The Omarchy register.** `docs/compatibility.md` lists every Omarchy and
   Hyprland surface the plugin reads or calls — the plugin API, the shell's
-  `qs.*` QML, the agent registry, the native skills, the installers and
-  notification helper, Hyprland's geometry — with what each release changed
-  under us, the support window (the current release and the two before it,
-  detected by feature rather than version), and the runbook for adopting the
-  next Omarchy. The 4.5 → 4.6 migration is written down as the worked example.
+  `qs.*` QML and process identity, the agent registry, the native skills, the
+  installers and notification helper, Hyprland's geometry — with what each
+  release changed under us, the support window (the current release and the two
+  before it, detected by feature rather than version), and the runbook for
+  adopting the next Omarchy. The 4.5 → 4.6 migration is written down as the
+  worked example.
 
 - **The About card and the agent know the desktop.** About prints the installed
   Omarchy release (`omarchy version`, replayed by the daemon) beside the plugin
