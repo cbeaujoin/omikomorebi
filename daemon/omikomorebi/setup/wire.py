@@ -1125,6 +1125,9 @@ def _installed_unit() -> bool:
 
 def auto() -> int:
     """Make the plugin whole, unless the user asked the service to stay off."""
+    # The overlay runs this on every shell load and names its own pid: record
+    # the launch before the daemon starts or a reconnect asks for the role.
+    session.record_launch()
     problems = ensure_bin_links()
     # Workers first: a restart below then spawns the new ones.
     refresh_workers()
@@ -1156,6 +1159,8 @@ def start() -> int:
     """
     if off_marker().exists():
         return 0
+    # A summon runs this from the overlay too, naming the shell.
+    session.record_launch()
     started = _systemctl("start", SERVICE)
     if started.returncode != 0:
         print(f"omikomorebi-wire: cannot start the service: {_first_line(started)}",
