@@ -14,11 +14,15 @@ find them here instead.
 
 ## What "supported" means
 
-- **Feature detection, never a version check.** `omarchy --version` does not
-  exist, and a version string would also lie after a partial upgrade. Every
-  surface below is probed: the menu's agent rows when they are there, the
-  `omarchy-default-agent` catalogue when they are not, the installed skills
-  tree when it exists, a curated roster when it does not.
+- **Feature detection, never a version gate.** `omarchy version` does print the
+  installed release (`4.6.0-1` — note the subcommand, not a `--version` flag),
+  but the plugin does not branch on it: a partial upgrade can leave a 4.6 shell
+  beside a 4.5 helper, and the differences that bite us are features (a menu
+  section, a script, a skill id), not numbers. Every surface below is probed:
+  the menu's agent rows when they are there, the `omarchy-default-agent`
+  catalogue when they are not, the installed skills tree when it exists, a
+  curated roster when it does not. The version is recorded in each history
+  section, so a report can be placed.
 - **The current Omarchy and the two before it.** Today that is 4.6 and 4.5
   (4.4 predates the plugin). When 4.7 is adopted, 4.5 keeps its detection path
   for one more release and 4.4 is not a target; when 4.8 is adopted, 4.5 goes
@@ -32,10 +36,10 @@ find them here instead.
   warning is a regression, and a baseline regenerated on an older tree is not
   comparable.
 
-| Built against | Shell tree / QML | Hyprland | Notes |
-| --- | --- | --- | --- |
-| **Omarchy 4.6** (current) | `qs.Commons`, `qs.Ui` and Quickshell as shipped in 4.6 | 0.57, Lua config | the gate and the baseline are measured here |
-| Omarchy 4.5 | same namespaces | pre-Lua config | supported by detection; not a gate target |
+| Built against | `omarchy version` | Shell tree / QML | Hyprland | Notes |
+| --- | --- | --- | --- | --- |
+| **Omarchy 4.6** (current) | `4.6.0-1` | `qs.Commons`, `qs.Ui` and Quickshell as shipped in 4.6 | 0.57, Lua config | the gate and the baseline are measured here |
+| Omarchy 4.5 | `4.5.x` (untested here) | same namespaces | pre-Lua config | supported by detection; not a gate target |
 
 ## The register
 
@@ -136,6 +140,8 @@ changes` is what the code does today, which is the contract a bump has to keep.
 
 ### Omarchy 4.6 — adopted with 1.1.0
 
+**Version.** `omarchy version` → `4.6.0-1`.
+
 **Changed upstream.** The menu lost `setup.default.agent.*`;
 `omarchy-default-agent` became the only place pairing an agent id with the label
 Omarchy shows; `commandcode` and `kiro-cli` were retired; the native skills went
@@ -155,6 +161,9 @@ the menu.
 
 ### Omarchy 4.5 — the release 1.0.x shipped against
 
+**Version.** `4.5.x` (reconstructed from the 4.5-era code paths below; not
+available to test on this machine).
+
 **What it looked like.** The agent roster came from the menu's
 `setup.default.agent.*` rows; the native skills were the trio `omarchy`,
 `diagnose-crash`, `omarchy-app`.
@@ -166,7 +175,8 @@ rows are still read first when they exist, the curated skills fallback covers a
 
 ### Adopting the next Omarchy
 
-1. Read the release notes and list what touched the surfaces above.
+1. Record `omarchy version` (and the Hyprland version) for the new release,
+   and read its notes for what touched the surfaces above.
 2. Run `mise run check` on the new shell tree. Regenerate
    `tools/qml/qmllint-baseline.json` **on that tree** if the known warnings
    moved, and treat a new warning as a regression, not a baseline entry.
@@ -182,11 +192,14 @@ rows are still read first when they exist, the curated skills fallback covers a
    notifications, the terminal launcher, and the permission card.
 7. Note it in `CHANGELOG.md` under the release that carries the bump.
 
-## Why not a version check
+## Why not a version gate
 
-`omarchy --version` answers "Unknown Omarchy command". The plugin could read a
-file or a package version, but it would still have to probe for the parts it
-actually needs — a menu section, a script, a skill, a helper — because those
-move between releases that keep the same version number. Probing is what lets
-4.5 and 4.6 run the same code, and it is what makes the fallbacks in the
-register honest.
+`omarchy version` does report the installed release (`4.6.0-1` on this machine),
+so the plugin could read it. It still would not answer the question: the
+differences that break us move between releases that keep the same version
+number, a partial upgrade can pair a 4.6 shell with a 4.5 helper, and a bumped
+patch release says nothing about whether a menu section, a script or a skill id
+is still there. Probing is what lets 4.5 and 4.6 run the same code, and it is
+what makes the fallbacks in the register honest. The version is print-only:
+the history section of each release records it, so a report can be placed on the
+right machine.
