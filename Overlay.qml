@@ -1143,6 +1143,26 @@ Item {
     }
   }
 
+  // The daemon's identity anchor: a one-pixel, transparent, always-mapped
+  // layer surface. The compositor reports which pid owns it, and the daemon
+  // accepts the overlay role only from that pid — the launch identity, since
+  // only the shell running this plugin paints it. It must exist while Omi is
+  // hidden too, so it is always visible; the empty mask keeps every click and
+  // the keyboard away from it.
+  PanelWindow {
+    id: anchor
+    visible: true
+    color: "transparent"
+    WlrLayershell.namespace: "omikomorebi-anchor"
+    WlrLayershell.layer: WlrLayer.Background
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    anchors { top: true; left: true }
+    width: 1
+    height: 1
+    mask: Region {}
+  }
+
   // ---------------------------------------------------------------- settings
 
   // Opening a panel (settings, chat) never wakes a sleeping Omi: the panels

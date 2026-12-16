@@ -27,7 +27,7 @@
     "file": "Overlay.qml",
     "id": "uncreatable-type",
     "message": "Type PanelWindow is not creatable.",
-    "count": 1
+    "count": 2
   },
   {
     "file": "Overlay.qml",
