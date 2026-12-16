@@ -77,3 +77,25 @@ def test_the_status_names_what_is_missing(monkeypatch, tmp_path):
     assert info["installed"] is False
     assert info["gdbus"] == ""
     assert info["policy"].endswith(polkit.POLICY)
+
+
+def test_the_shipped_action_asks_every_time():
+    # A `_keep` action caches the answer, so a later allow would not be a fresh
+    # consent: the reviewer's point.
+    text = polkit.SOURCE.read_text()
+    assert "<allow_active>auth_self</allow_active>" in text
+    assert "_keep" not in text
+
+
+def test_a_stale_install_is_not_current(monkeypatch, tmp_path):
+    source = tmp_path / "src" / polkit.POLICY
+    source.parent.mkdir(parents=True)
+    source.write_text("<policyconfig/>")
+    monkeypatch.setattr(polkit, "SOURCE", source)
+    monkeypatch.setattr(polkit, "POLICY_DIR", tmp_path / "actions")
+    assert polkit.current() is False
+    (tmp_path / "actions").mkdir()
+    (tmp_path / "actions" / polkit.POLICY).write_text("<policyconfig>\n")
+    assert polkit.current() is False
+    (tmp_path / "actions" / polkit.POLICY).write_text("<policyconfig/>")
+    assert polkit.current() is True

@@ -30,7 +30,8 @@ shown to be replaceable by another same-user process. So the socket is not the
 boundary. The **privileged actions** — allowing or always-allowing a card,
 turning *ask before acting* off, picking an agent with no approval step — are
 answered by **polkit**: the daemon asks the system's authority, the session's
-authentication agent prompts *you*, and only `true` from polkit is accepted
+authentication agent prompts *you* on **every allow** (the action is
+`auth_self`, with no cached consent), and only `true` from polkit is accepted
 (`daemon/omikomorebi/polkit.py`). Denying needs no prompt. An agent cannot
 answer a polkit prompt for you, which is the property the socket could never
 have.

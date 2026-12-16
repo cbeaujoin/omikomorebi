@@ -30,8 +30,8 @@ shows what it authorizes, and the overlay is the session's own shell.
   launch record written by the shell) were each shown to be replaceable by
   another process of the same user, so none of them is the boundary. Allow and
   *always* now go through **polkit**: the session's authentication agent
-  prompts the user, and only polkit's `true` is accepted. Denying needs no
-  prompt. The same confirmation guards turning *ask before acting* off and
+  prompts the user on every allow (`auth_self`, no cached consent), and only
+  polkit's `true` is accepted. Denying needs no prompt. The same confirmation guards turning *ask before acting* off and
   picking an agent that cannot ask. That removes the whole launch-identity
   mechanism, and adds one root-installed action file
   (`omikomorebi-wire polkit install`) plus an authentication agent
