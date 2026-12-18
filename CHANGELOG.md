@@ -3,58 +3,74 @@
 All notable changes to Omikomorebi. The project follows a simple release log;
 versions are `MAJOR.MINOR.PATCH`.
 
-## 1.1.1 — 2026-12-16
+## 1.1.1 — 2026-12-18
 
-The *approval* release: what testing 1.1.0's Claude card found on a real
-desktop, and the marketplace security review's findings on the approval
-channel — the answer takes effect at the click, the wait for it no longer
-counts against the run, only the turn that asked can be answered, the card
-shows what it authorizes, and the overlay is the session's own shell.
+The *removal* release: the marketplace security review's finding on the
+approval channel was that no identity scheme behind the socket is a
+boundary, and this release answers it by removing the approval feature
+entirely — there is nothing left to authorize — and by running the agents
+unattended, the way Omarchy's own launcher runs them.
 
-- **An answered request leaves the list at once.** `reply_permission()`
-  answered the request and then listed the pending ones, but the waiting
-  thread only drops its entry afterwards: the reply still carried the row the
-  user had just answered, so the cue stayed on until the next watcher tick and
-  the panel kept an answered row clickable until its next poll. A pending
-  request is now one nobody has answered yet.
+- **The approval feature is gone.** The permission cards and every cue
+  that a request waits — the sticky "Omi needs permission" notification,
+  the bar's pulsing dot and "needs you" label, the character's warning
+  face — the *ask before acting* row in Settings and the wizard, the
+  `agent_ask` setting, the managed `opencode.json` ask rules
+  (`agent/policy.py`), `approve_mcp.py` and its per-run token, and the
+  polkit path — the action file
+  (`io.github.cbeaujoin.omikomorebi.approve.policy`) and the
+  `omikomorebi-wire polkit` verbs — are all removed. A config that still
+  carries `agent_ask` keeps the key inert: nothing reads it, and
+  `config set` refuses it as an unknown key.
 
-- **Waiting for the user is not the agent being slow.** The run's limit
-  covered the whole process, and the card's own wait ran inside it: a run
-  nobody was watching was killed with "took too long and was stopped" although
-  Claude had been sitting on the answer, and answering at 2.5 minutes left one
-  minute of work. The run now records how long each card held it, and its
-  deadline is pushed back by that much.
+- **Nothing left to authorize.** The review showed four identity schemes
+  (kernel peer credentials, argv and cgroup, a compositor surface, a
+  launch record) were each replaceable by another process of the same
+  user, so none of them was the boundary. The answer is not a better
+  guard but no guarded thing: no privileged transition exists on the
+  socket, so the socket's same-user-only word is all there is, and
+  nothing in the daemon pretends otherwise.
 
-- **Approvals are the system's, not the socket's.** Four identity schemes
-  (kernel peer credentials, argv and cgroup, a compositor surface label, a
-  launch record written by the shell) were each shown to be replaceable by
-  another process of the same user, so none of them is the boundary. Allow and
-  *always* now go through **polkit**: the session's authentication agent
-  prompts the user on every allow (`auth_self`, no cached consent), and only
-  polkit's `true` is accepted. Denying needs no prompt. The same confirmation guards turning *ask before acting* off and
-  picking an agent that cannot ask. That removes the whole launch-identity
-  mechanism, and adds one root-installed action file
-  (`omikomorebi-wire polkit install`) plus an authentication agent
-  (`hyprpolkitagent` or `polkit-gnome`; Omarchy ships none) — without them the
-  card refuses an allow and says why. `approve_mcp.py` keeps its per-run token.
+- **Agents run unattended.** Omarchy's launcher gives each agent a
+  non-interactive command — `opencode --auto`, `claude --permission-mode
+  auto`, `agy --dangerously-skip-permissions`, `grok --permission-mode
+  bypassPermissions`, `copilot --allow-all`, `crush --yolo` — and the chat
+  follows those conventions. OpenCode acts through its local service API,
+  so no arguments of ours are involved; every other agent the chat drives
+  gets its allow-all flags inserted on every turn — Claude and Grok on the
+  launcher's own flags, Copilot on `--allow-all-tools`, Cursor on
+  `--yolo --trust`, Muse on `--approval-mode never`, OMP on
+  `--auto-approve`; Pi, Codex and Crush carry no flag because `crush run`
+  never prompts and `pi -p` and `codex exec` are one-shot print modes. A
+  turn never stops on a permission prompt: an unapproved tool call is
+  allowed rather than denied, and **stop** interrupts the run.
 
-- **The card shows what it authorizes, and "always" pins one target.** A
-  marketplace review found the card showed a single field: a Write card showed
-  the path and hid the content it would write, a Task card showed the
-  description and hid the prompt, and a long command lost its tail without a
-  word. The detail now carries every argument, marks what it had to cut and
-  names the count it left out, and the card shows five lines of it. "Always"
-  also pinned every non-shell tool by name alone — one Write allowed writing
-  any file for the conversation — so it now pins the command, the file, the
-  page or the search (the exact request when a tool has no target), and the
-  card says which.
+- **The handoff goes through Omarchy's launcher.** The chat's open buttons
+  run `/usr/bin/omarchy-agent --agent <id> [--session <id>]` — the
+  launcher that owns the roster, the default agent and each agent's own
+  flags — with Omi's workspace as the working directory. A stored session
+  rides along only when it belongs to the agent being launched and that
+  agent can resume it (`agents.RESUME_SUPPORTED` mirrors the launcher's
+  labels exactly). The chat draft never enters argv: the hand-off is
+  one-way, and a draft is copied to the clipboard to paste. The chat's own
+  session window runs the same launcher inside the terminal wrapper, so
+  the TUI hosts in one window instead of nesting a second.
+
+- **The managed `opencode.json` is a tombstone.** Versions before 1.1.1
+  wrote a plugin-managed `opencode.json` with ask rules for commands,
+  edits, web access, outside folders and subagents into the agent
+  workspace. The daemon removes that file once, on start, only when its
+  bytes match the old managed document exactly (`agent/legacy.py`); it
+  never merges or rewrites it, and a config you put in the workspace
+  yourself is never touched. Without ask rules OpenCode defaults to
+  acting.
 
 - **The Omarchy register.** `docs/compatibility.md` lists every Omarchy and
   Hyprland surface the plugin reads or calls — the plugin API, the shell's
   `qs.*` QML and process identity, the agent registry, the native skills, the
   installers and notification helper, Hyprland's geometry — with what each
-  release changed under us, the support window (the current release and the two
-  before it, detected by feature rather than version), and the runbook for
+  release changed under us, the support window (the current release and the
+  two before it, detected by feature rather than version), and the runbook for
   adopting the next Omarchy. The 4.5 → 4.6 migration is written down as the
   worked example.
 
@@ -65,9 +81,10 @@ shows what it authorizes, and the overlay is the session's own shell.
   release under "The desktop", so a triage answer or a bug report names the
   machine it came from.
 
-The permission card's look and the unanswered-request timeout were not checked
-on the machine that found these (the screen locked mid-test); a desktop with
-Claude Code and *ask before acting* on is what confirms them.
+The agent inherits your own permissions and acts with them — that is the
+design, not a gap: it can read and write your files, use the shell and the
+network, and launch other agents. Omi does not decide permissions anymore;
+the socket is same-user-only, and no in-band identity was ever the boundary.
 
 ## 1.1.0 — 2026-12-10
 
