@@ -55,11 +55,13 @@ Editing the checkout does **not** change the running shell until
 - **One player.** `vendor/avatars/lib/omi.js` is the unmodified official
   reference player. Do not add a second `omi.js` under `qml/`, and do not edit
   the vendored copy.
-- **The workspace policy is plugin-owned.** `daemon/omikomorebi/agent/policy.py`
-  writes `<agent_dir>/opencode.json` whole (OpenCode V2 `permissions` rules)
-  and removes only the exact file it wrote. Never merge into a user config;
-  leave a foreign file alone. `agent_ask` is the setting, applied on startup
-  and on every config change.
+- **The legacy `opencode.json` is a frozen tombstone.** Versions before 1.1.1
+  wrote a plugin-managed `<agent_dir>/opencode.json` with all-`ask` rules
+  (`agent/policy.py`, deleted). `daemon/omikomorebi/agent/legacy.py` holds a
+  byte-exact copy of that document and `Daemon.start()` removes it once, on an
+  exact byte match only — never merge, never rewrite, leave a foreign or
+  differing file alone. It is the only code path that deletes an
+  `opencode.json`, and its bytes are pinned by `daemon/tests/test_legacy.py`.
 - **The paint mapping and the mouth table are shared.** `qml/plugins/avatar/Paint.js`
   is the only kit→pixel formula (whole-cell scale, pixel snapping, the one-pixel
   frame clamp, the `hole` knockout role); `qml/plugins/avatar/Face.js` is the only
@@ -124,11 +126,10 @@ Editing the checkout does **not** change the running shell until
   files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) are written when the agent
   folder is the default one, or when the file already carries the managed
   header; a user-chosen workspace never gains a file it did not have, and a
-  foreign file is never replaced. The headless agents get no allow-all flag
-  unless *ask before acting* is off (`agents.ALLOW_ALL`); while it is on,
-  Claude's prompts go to the chat card through `daemon/omikomorebi/agent/approve_mcp.py`
-  (`agentchat.APPROVAL_AGENTS`). The chat text reaches them on stdin or
-  through a `0600` file, never in argv.
+  foreign file is never replaced. Headless agents run unattended: the
+  allow-all flags in `agents.ALLOW_ALL` are always inserted, so every chat
+  turn acts without asking. The chat text reaches them on stdin or through a
+  `0600` file, never in argv.
 - **Mocchi is optional, and installed only from Settings.** `install_mocchi()`
   runs `omarchy plugin add …` *without* `--yes` or `--enable` (files only, no
   bar icon), then links. The chat must never install it: `instructions.md` offers
@@ -153,15 +154,14 @@ Editing the checkout does **not** change the running shell until
   `systemctl --user restart omikomorebi`; QML/manifest/data changes need a
   full shell restart (`mise run install`). `mise run rescan` only re-reads the
   plugin registry.
-- **Approvals are polkit's, never the socket's.** `commands` calls
-  `polkit.authorize()` before an allow/always, before turning `agent_ask` off,
-  and before picking an agent with no approval step; denying needs no prompt.
-  A client's identity is not a boundary (peer credentials, argv, cgroup, a
-  compositor surface and a launch record were each bypassed by a same-user
-  process), so never accept a privileged transition on the socket's word. The
-  action file lives in `polkit/` and is installed root-owned by the user
-  (`omikomorebi-wire polkit install`); without it an allow is refused with the
-  reason, and the card must say so.
+- **Agents run unattended, and that is the design.** Every headless turn gets
+  its allow-all flags (`agents.ALLOW_ALL`, always inserted) and OpenCode acts
+  by default: no approval card, no `agent_ask`, no polkit path. The chat text
+  reaches agents on stdin or a `0600` file, never in argv. If a privileged
+  transition is ever reintroduced, gate it with polkit, never with the
+  socket's word: a client's identity is not a boundary (peer credentials,
+  argv, cgroup, a compositor surface and a launch record were each bypassed
+  by a same-user process).
 - **The plugin is built against a named Omarchy, and its core surfaces are
   registered.** `docs/compatibility.md` lists every Omarchy and Hyprland
   surface the plugin reads or calls, what each release changed under us, and
@@ -477,8 +477,7 @@ Editing the checkout does **not** change the running shell until
   probe; `daemon/omikomorebi/voice/probe.py` is the tiny loader, not the feature.
 - `daemon/omikomorebi/desktop/placement/README.md` — the placement layer's map.
 - `qml/plugins/avatar/Animations.js` — the per-character state→mode map and
-  holds; `OmiAvatar.attention` overlays the kit's warning face while a
-  permission waits, so the cue is on the character too.
+  holds.
 - `qml/plugins/avatar/Paint.js` — the kit→pixel mapping the canvas and the checks
   share; `qml/plugins/avatar/Face.js` — the diamond mouth's state table;
   `qml/plugins/avatar/Gaze.js` — the pointer→gaze vector.
@@ -488,8 +487,9 @@ Editing the checkout does **not** change the running shell until
   search index and the anchor checks.
 - `tools/preview/` — the generators for the root `preview.gif` social/marketplace
   card and the `docs/assets/tour.gif` feature tour.
-- `daemon/omikomorebi/notify.py` — the one desktop notification Omi sends (a
-  pending permission), and its `Answer` action.
+- `daemon/omikomorebi/setup/wire.py` — the wiring helper; its one notification
+  is the daemon service's state change, sent through Omarchy's
+  `omarchy-notification-send`.
 - `daemon/omikomorebi/desktop/agentwin.py` — the agent window's memory: focus
   the window that is already open, or launch one and focus it once.
 - `daemon/omikomorebi/loops.py` — the gaze feed (Hyprland's global cursor at

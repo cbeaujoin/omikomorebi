@@ -54,13 +54,15 @@ The panel's header has **new** (start a fresh session; the old one stays in the
 agent's own history) and, for OpenCode, **open** — the same session in its TUI,
 started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden. **terminal** appears when the chosen agent has no
-headless mode (or its binary is missing). It opens the system default agent in
-a terminal with Omarchy's own per-agent flags, and leaves the composer's text
-on the clipboard to paste in: `omarchy agent prompt` would put the draft in a
-process argument and pre-approve it whatever ask-before-acting says, and the
-launcher reads no prompt from stdin. That is the way through for the TUI-only
-agents (Antigravity, Amp, Kimi, Ori, OpenClaw, …): the row is not a dead
-button, and the plugin never re-implements the launcher.
+headless mode (or its binary is missing). It runs Omarchy's own launcher,
+`omarchy-agent`, in a terminal started in the workspace folder: the system
+default agent's TUI with the launcher's per-agent flags. When the default agent
+can resume and the chat's stored session belongs to it, the launcher resumes
+that session; otherwise the hand-off is one-way — a fresh TUI. Either way the
+composer's text stays on the clipboard to paste in: no draft ever rides in a
+process argument, and the launcher reads no prompt from stdin. That is the way
+through for the TUI-only agents (Antigravity, Amp, Kimi, Ori, OpenClaw, …): the
+row is not a dead button, and the plugin never re-implements the launcher.
 
 Both buttons open the window once and focused: the window's Hyprland address
 is remembered, and a second click focuses the window that is already open
@@ -78,11 +80,6 @@ adopting a name that cannot run would only move the failure to the first turn.
 Settings says when the default is set but not installed, and a **follow
 Omarchy's default** button clears the pin when the machine's default changed.
 
-Approving a card (allow or always) is confirmed by the system's polkit
-authentication agent; denying it is not. Without an agent in the session the
-card says so and the request is denied. See
-[Security](../security.md#the-socket-and-what-actually-guards-an-approval).
-
 The list itself is Omarchy's: the menu's `setup.default.agent.*` rows, and on
 Omarchy 4.6 — which dropped that section — `omarchy-default-agent`'s own
 catalogue. A `~/.config/omikomorebi/agents.json` overlay can rename a row or
@@ -98,42 +95,18 @@ o.window({ title = "^Omikomorebi chat$" }, { center = true })
 o.window({ title = "^Omikomorebi chat$" }, { size = { 460, 620 } })
 ```
 
-When OpenCode asks before running a command or editing a file, the request
-appears above the transcript with **allow once**, **always** and **deny**. It
-is OpenCode's own permission request, not a re-implementation: the panel and
-the TUI can answer the same request. A request that cannot be read does not
-hide the transcript. **always** is the agent's own rule, stored in its
-workspace: it lasts for this conversation's folder, and it is not a switch on
-the setting below.
+A chat turn runs **unattended**. OpenCode acts by default, and every other
+agent gets its allow-all flags on the turn (`agents.ALLOW_ALL` is always
+inserted), so no permission prompt ever stops a run: an unapproved tool call
+is allowed rather than denied. There is no request card, no bar prompt and no
+notification — the turn simply runs, and **stop** interrupts it.
 
-A pending request is never only in the panel. Omi's bubble stays on **Can I
-run that?** until it is answered (it does not fade, and Omi does not fall
-asleep while it waits), he wears the kit's warning face instead of his idle
-one, the bar shows **needs you** with a pulsing dot, and a sticky desktop
-notification offers **Answer**, which summons the chat. The notification is
-skipped when the chat already has your attention. Answering or denying clears
-all three and restarts the sleep countdown. A request OpenCode has already
-resolved — answered in the TUI, answered twice, or expired — reads as an
-answer, not an error: the row leaves the panel at once.
-
-OpenCode's default is to act, so no requests appear until you ask for them.
-**Settings → Agent → Acting → ask before acting** writes the companion
-workspace's `opencode.json` with ask rules for commands, edits, web access,
-outside folders and subagents. Off removes exactly that file; a config you
-already have in the workspace is left untouched. The plugin owns that one
-file, not your global OpenCode configuration.
-
-The same setting decides how a **headless** agent is launched. The default
-adds no allow-all flag, so Claude, Codex, Copilot, Cursor and the rest keep
-their own approval policy and an unapproved tool call is denied rather than
-silently allowed. Claude goes one step further: its permission prompts come to
-the same Allow / Always / Deny card as OpenCode's (`--permission-prompt-tool`
-pointed at the plugin's `approve_mcp.py`); a card left unanswered for three
-minutes is a denial, and *always* lasts until **new session**. Turning
-ask-before-acting off is what adds the allow-all
-flags (`--auto-approve`, `--permission-mode auto`, `--yolo`, …). The chat
-text reaches the agent on its stdin — or through a private `0600` file for the
-one agent that cannot read a pipe — so it never shows up in `ps`.
+Versions before 1.1.1 wrote a plugin-managed `opencode.json` into the
+workspace with ask rules for commands, edits, web access, outside folders and
+subagents. It is a tombstone now: on start the daemon removes that file when
+its bytes match the old managed document exactly (`agent/legacy.py`), and
+never merges, rewrites, or touches a config you put in the workspace
+yourself.
 
 ## Skills
 

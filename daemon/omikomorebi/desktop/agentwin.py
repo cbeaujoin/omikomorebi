@@ -8,10 +8,13 @@ identifier is the window itself. A remembered address still in Hyprland's
 list is focused; anything else launches a window, waits for the new address,
 focuses it and remembers it for the next click.
 
-One memory per kind ("session" for the OpenCode TUI, "terminal" for the agent
-hand-off), stored in its own small file so the bar's state mirror stays
-untouched. Hyprland missing is not an error: the window still opens, it just
-cannot be focused or deduplicated.
+One memory per kind ("session" for the chat's session window, "terminal" for
+the fresh hand-off), stored in its own small file so the bar's state mirror
+stays untouched. The argv is built by the caller — commands.py routes both
+windows through Omarchy's `omarchy-agent` launcher — so this module only
+opens, focuses and remembers whatever it is given, starting the window in the
+caller's `cwd` when there is one. Hyprland missing is not an error: the
+window still opens, it just cannot be focused or deduplicated.
 """
 
 from __future__ import annotations
@@ -108,9 +111,10 @@ def _await_new(before: set[str], timeout: float = APPEAR_TIMEOUT) -> str:
     return ""
 
 
-def _launch(argv: list[str]) -> None:
+def _launch(argv: list[str], cwd: str | None = None) -> None:
     subprocess.Popen(
         argv,
+        cwd=cwd or None,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
@@ -120,8 +124,13 @@ def _launch(argv: list[str]) -> None:
 # ------------------------------------------------------------------ the action
 
 
-def focus_or_launch(kind: str, argv: list[str]) -> dict:
-    """Focus the window of this kind, or launch one and focus it."""
+def focus_or_launch(kind: str, argv: list[str], cwd: str | None = None) -> dict:
+    """Focus the window of this kind, or launch one and focus it.
+
+    `cwd` is the directory the launched window starts in (the handoff's
+    workspace): the argv itself carries no directory, so the window's own
+    working directory is the only honest place to pass it.
+    """
     address = remembered(kind)
     if address:
         try:
@@ -132,13 +141,13 @@ def focus_or_launch(kind: str, argv: list[str]) -> dict:
             return {"ok": True, "launched": False, "focused": _focus(address)}
     if not hyprland.available():
         # No Hyprland to diff or focus: the window still opens.
-        _launch(argv)
+        _launch(argv, cwd)
         return {"ok": True, "launched": True, "focused": False}
     try:
         before = _addresses()
     except RuntimeError:
         before = set()
-    _launch(argv)
+    _launch(argv, cwd)
     new = _await_new(before)
     if not new:
         return {"ok": True, "launched": True, "focused": False}

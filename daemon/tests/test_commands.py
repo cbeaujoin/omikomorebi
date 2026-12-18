@@ -47,12 +47,6 @@ def call(daemon, payload):
 
 
 @pytest.fixture(autouse=True)
-def authorized(monkeypatch):
-    """The system's polkit agent says yes unless a test says otherwise."""
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (True, ""))
-
-
-@pytest.fixture(autouse=True)
 def stub_agent(monkeypatch):
     """No test may reach a real agent: `ask` waits on one otherwise."""
     monkeypatch.setattr(
@@ -827,19 +821,23 @@ def test_tts_test_falls_back_from_matching_to_the_hearing_language(d, monkeypatc
 # ----------------------------------------------------------------------- chat
 
 
-def test_approve_relays_a_headless_permission_prompt(d, monkeypatch):
-    seen = []
+def test_the_approve_verb_is_gone(d, monkeypatch):
+    # The permission feature is gone: `approve` is no longer a verb, and an
+    # old card line is refused without ever waiting on a permission that no
+    # longer exists. The stub records every prompt; raising=False keeps the
+    # test honest once the function it stands in for is removed.
+    prompts = []
 
-    def request(tool, tool_input, token=""):
-        seen.append((tool, tool_input, token))
-        return {"behavior": "deny", "message": "the user denied this"}
-
-    monkeypatch.setattr(commands.agentchat, "request_permission", request)
+    monkeypatch.setattr(
+        agentchat, "request_permission",
+        lambda tool, tool_input, token="": prompts.append((tool, tool_input, token))
+        or {"behavior": "deny"},
+        raising=False,
+    )
     reply = call(d, {"cmd": "approve", "tool": "Bash", "input": {"command": "ls"},
-                        "token": "run-1"})
-    assert reply == {"ok": True, "decision": {"behavior": "deny", "message": "the user denied this"}}
-    # The run's token reaches the daemon side: the turn that asked answers.
-    assert seen == [("Bash", {"command": "ls"}, "run-1")]
+                     "token": "run-1"})
+    assert reply == {"ok": False, "error": "unknown command 'approve'"}
+    assert prompts == []
 
 
 def test_chat_cancel_asks_the_agent_to_stop(d, monkeypatch):
@@ -934,123 +932,75 @@ def test_chat_selection_without_a_selection(d, monkeypatch):
     assert reply["error"] == "nothing is selected"
 
 
-def test_chat_permission_replies(d, monkeypatch):
-    seen = []
+def test_the_chat_permission_action_is_gone(d, monkeypatch):
+    # There is no permission action any more: `chat` answers it with the
+    # history it gives unknown actions, and nothing may answer a permission.
+    # The refusal shape stays hang-safe: a real `reject` never reached polkit
+    # either, so neither state can prompt the user.
+    history_calls = []
     monkeypatch.setattr(
-        commands.agentchat,
-        "reply_permission",
-        lambda request_id, decision: seen.append((request_id, decision)) or {"ok": True},
+        agentchat, "history",
+        lambda limit, full: history_calls.append((limit, full))
+        or {"ok": True, "chat": True, "history": []},
+    )
+    answered = []
+    monkeypatch.setattr(
+        agentchat, "reply_permission",
+        lambda rid, decision: answered.append((rid, decision)) or {"ok": True},
+        raising=False,
     )
 
     reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
                      "decision": "reject"})
 
     assert reply["ok"] is True
-    assert seen == [("per_1", "reject")]
+    assert history_calls == [(30, False)]
+    assert answered == []
 
 
-def test_a_permission_answer_needs_the_system_agent(d, monkeypatch):
-    # The agent can run the ctl CLI, so the decision is not the socket's to
-    # make: polkit asks the user, and a refusal never reaches the request.
-    called = []
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
-    monkeypatch.setattr(
-        commands.agentchat, "reply_permission",
-        lambda request_id, decision: called.append(request_id) or {"ok": True},
-    )
-    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "once"})
-    assert reply["ok"] is False
-    assert "did not authorize" in reply["error"]
-    assert called == []
-
-
-def test_a_denial_needs_no_authorization(d, monkeypatch):
-    # Refusing is always safe: no prompt, and the request is answered.
-    monkeypatch.setattr(
-        commands.polkit, "authorize",
-        lambda details=None: (_ for _ in ()).throw(AssertionError("asked")),
-    )
-    seen = []
-    monkeypatch.setattr(
-        commands.agentchat, "reply_permission",
-        lambda request_id, decision: seen.append((request_id, decision)) or {"ok": True},
-    )
-    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "reject"})
-    assert reply["ok"] is True
-    assert seen == [("per_1", "reject")]
-
-
-def test_config_set_toggles_the_ask_policy(d, tmp_path):
+def test_the_ask_switch_is_no_longer_a_setting(d, tmp_path, monkeypatch):
+    # `agent_ask` left DEFAULTS, so `config set` refuses it as an unknown key
+    # for every value. The old guard that asked the system before a
+    # switch-off is gone with the key: no value may ever prompt. The stub
+    # records every authorize call; raising=False keeps the test honest once
+    # the module the guard lived in is removed.
     config.update({"agent_dir": str(tmp_path)})
+    prompts = []
 
-    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
+    class StubPolkit:
+        def authorize(self, request):
+            prompts.append(request)
+            return (True, "stub")
 
-    assert reply["config"]["agent_ask"] is True
-    target = tmp_path / "opencode.json"
-    assert target.exists()
-    assert '"action": "shell"' in target.read_text()
+    monkeypatch.setattr(commands, "polkit", StubPolkit(), raising=False)
 
-    # Turning the guard off asks the system's agent (stubbed to allow).
-    commands.handle(
-        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}})
-    )
-    assert not target.exists()
-
-
-@pytest.mark.parametrize("value", [False, 0, "false", None])
-def test_turning_the_ask_guard_off_asks_the_system(d, tmp_path, monkeypatch, value):
-    # The agent drives `omikomorebi-ctl config set`; one injected line must
-    # not be able to drop its own approvals without the user's say-so.
-    config.update({"agent_dir": str(tmp_path)})
-    call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
-
-    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": value, "size": 300}})
-
-    assert reply["ok"] is False
-    assert config.config()["agent_ask"] is True
-    assert config.config()["size"] != 300  # the whole patch is refused
-    assert (tmp_path / "opencode.json").exists()
+    for value in (True, False, 0, "false", None):
+        reply = call(d, {"cmd": "config set", "patch": {"agent_ask": value}})
+        assert reply == {"ok": False, "error": "unknown setting 'agent_ask'"}
+    assert prompts == []
+    assert not (tmp_path / "opencode.json").exists()
 
 
-def test_a_ctl_line_cannot_claim_authorization(d, monkeypatch):
-    # `_overlay` used to be the claim; it is gone, and a refusal from the
-    # system's agent is final whatever the line says about itself.
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
-    reply = call(d, {"cmd": "config set", "_overlay": True, "patch": {"agent_ask": False}})
-    assert reply["ok"] is False
-    assert config.config()["agent_ask"] is True
+def test_picking_an_agent_needs_no_confirmation(d, monkeypatch):
+    # Agents run unattended: every roster pick goes straight through, the
+    # agents that once had no approval step included. Nothing prompts — the
+    # stub records every authorize call, and there must be none.
+    prompts = []
 
+    class StubPolkit:
+        def authorize(self, request):
+            prompts.append(request)
+            return (True, "stub")
 
-def test_ctl_can_still_turn_the_guard_back_on(d):
-    commands.handle(
-        d, json.dumps({"cmd": "config set", "patch": {"agent_ask": False}})
-    )
-    reply = call(d, {"cmd": "config set", "patch": {"agent_ask": True}})
-    assert reply["ok"] is True
-    assert config.config()["agent_ask"] is True
+    monkeypatch.setattr(commands, "polkit", StubPolkit(), raising=False)
 
-
-def test_picking_an_agent_that_cannot_ask_asks_the_system(d, monkeypatch):
-    # `pi` has no approval step: picking it reaches the same end state as
-    # `agent_ask: false`, so it needs the user's confirmation.
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (False, "not authorized"))
-    reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
-    assert reply["ok"] is False
-    assert "did not authorize" in reply["error"]
-    assert config.config()["agent"] != "pi"
-
-    # Any agent that keeps its own policy is still the model's to pick.
-    assert call(d, {"cmd": "config set", "patch": {"agent": "claude"}})["ok"] is True
-    assert config.config()["agent"] == "claude"
-
-
-def test_an_authorized_pick_of_an_agent_that_cannot_ask_goes_through(d):
     reply = call(d, {"cmd": "config set", "patch": {"agent": "pi"}})
     assert reply["ok"] is True
     assert config.config()["agent"] == "pi"
+
+    assert call(d, {"cmd": "config set", "patch": {"agent": "claude"}})["ok"] is True
+    assert config.config()["agent"] == "claude"
+    assert prompts == []
 
 
 def test_skills_status_is_a_marked_reply(d):
@@ -1233,13 +1183,22 @@ def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
     d.wake.shutdown()
 
 
-def test_agent_open_builds_the_session_window(d, monkeypatch):
-    calls = []
+def _stub_handoff(monkeypatch, calls):
+    """Record `focus_or_launch(kind, argv, cwd)` instead of opening anything."""
     monkeypatch.setattr(
         commands.agentwin, "focus_or_launch",
-        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+        lambda kind, argv, cwd=None: calls.append((kind, argv, cwd)) or {"ok": True},
     )
+
+
+def test_agent_open_session_kind_goes_through_omarchy_agent(d, monkeypatch):
+    """The session window keeps its terminal wrapper, but the command is
+    Omarchy's launcher: the owning agent and its stored session, run inline
+    so the wrapper's own terminal hosts the TUI."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
     monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
     monkeypatch.setattr(
         config, "config",
         lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
@@ -1249,49 +1208,126 @@ def test_agent_open_builds_the_session_window(d, monkeypatch):
 
     assert calls == [("session", [
         "uwsm-app", "--", "xdg-terminal-exec", "--dir=/tmp/omi-work",
-        "--", "opencode", "--session", "ses_omi",
-    ])]
+        "--", "/usr/bin/omarchy-agent", "--agent", "opencode",
+        "--session", "ses_omi", "--inline",
+    ], None)]
 
 
-def test_agent_open_builds_the_terminal_window(d, monkeypatch):
+def test_agent_open_terminal_kind_is_bare_omarchy_agent_with_workspace_cwd(d, monkeypatch):
+    """The terminal handoff is the launcher itself, in Omi's workspace. With
+    no stored session there is nothing to resume: the handoff is one-way."""
     calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
     monkeypatch.setattr(
-        commands.agentwin, "focus_or_launch",
-        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
     )
 
     call(d, {"cmd": "agent open", "kind": "terminal"})
 
-    assert calls == [("terminal", ["omarchy", "agent"])]
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "opencode",
+    ], "/tmp/omi-work")]
+
+
+def test_agent_open_terminal_kind_resumes_a_matching_stored_session(d, monkeypatch):
+    """The default agent owns the stored session and can resume it: the
+    session id rides along."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "opencode", "--session", "ses_omi",
+    ], "/tmp/omi-work")]
+
+
+def test_a_stored_session_of_another_agent_is_not_resumed(d, monkeypatch):
+    """The chat switched agents: claude never takes opencode's session id."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "claude")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "claude",
+    ], "/tmp/omi-work")]
+
+
+def test_a_non_resumable_agent_never_gets_a_session(d, monkeypatch):
+    """grok has no stored session to resume: the launcher exits 2 on one."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "grok")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "grok")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "grok",
+    ], "/tmp/omi-work")]
+
+
+def test_an_empty_system_default_lets_the_launcher_pick(d, monkeypatch):
+    """No default chosen: omit --agent entirely and let the launcher fall
+    back to omarchy-default-agent itself, like bare `omarchy agent`."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", ["/usr/bin/omarchy-agent"], "/tmp/omi-work")]
+
+
+def test_chat_text_never_rides_in_the_handoff_argv(d, monkeypatch):
+    """The draft goes to the clipboard before the verb is sent; even a
+    payload that carries text must keep it out of argv."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal", "text": "delete the prod database"})
+
+    assert calls
+    for _, argv, _ in calls:
+        assert not any("delete" in part or "database" in part for part in argv)
 
 
 def test_agent_open_rejects_an_unknown_kind(d):
     reply = call(d, {"cmd": "agent open", "kind": "nonsense"})
     assert reply["ok"] is False
-
-
-def test_answering_a_permission_clears_the_cue_at_once(d, monkeypatch):
-    """The click, not the next watcher tick, ends the warning."""
-    d.permission_pending = True
-    monkeypatch.setattr(
-        agentchat, "reply_permission",
-        lambda rid, decision: {"ok": True, "chat": True},
-    )
-    reply = call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-                     "decision": "once"})
-    assert reply["ok"] is True
-    assert d.permission_pending is False
-
-
-def test_a_failed_answer_keeps_the_cue(d, monkeypatch):
-    d.permission_pending = True
-    monkeypatch.setattr(
-        agentchat, "reply_permission",
-        lambda rid, decision: {"ok": False, "chat": True, "error": "no"},
-    )
-    call(d, {"cmd": "chat", "action": "permission", "id": "per_1",
-             "decision": "once"})
-    assert d.permission_pending is True
 
 
 def test_sending_from_the_chat_is_a_thinking_turn(d, monkeypatch):

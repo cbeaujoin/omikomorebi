@@ -15,7 +15,6 @@ import subprocess
 import threading
 
 from . import config as configmod
-from . import polkit
 from .agent import agentchat, agents, contract, skills
 from .desktop import agentwin, avatars, clipboard, hyprland
 from .voice import ear, probe, providers, speak, welcome
@@ -123,19 +122,6 @@ def _config_reply(settings: dict, daemon=None) -> dict:
 # only the `setup done` verb writes.
 _READ_ONLY = ("agent_dir", "onboarded", "onboarding_version")
 
-# The settings that loosen the agent's own guard. The agent is taught to run
-# `omikomorebi-ctl config set`, and a user who allowed that once has allowed
-# it for every key: one injected `config set agent_ask false` would delete the
-# workspace's ask rules and add the allow-all flags for every later turn. So
-# switching them *off* asks the user — through polkit, which no same-user
-# process can answer for them — while switching them back on is free.
-_GUARD_OFF = ("agent_ask",)
-# Writing `agent` is taught to the model too (`instructions.md`), and most
-# choices are harmless. Picking an agent with no approval step is not: it
-# reaches the same end state as `agent_ask: false`, without touching the
-# switch. So that one value is confirmed like the switch itself.
-_GUARD_AGENTS = "agent"
-
 
 def _type_error(name: str, value, default) -> str | None:
     """Why a patched value cannot stand where `default` stands, or None.
@@ -188,17 +174,6 @@ def _config_set(daemon, message: dict) -> dict:
         error = _type_error(key, value, configmod.DEFAULTS[key])
         if error:
             return {"ok": False, "error": error}
-    loosened = sorted(key for key in _GUARD_OFF if key in patch and patch[key] is not True)
-    chosen = patch.get(_GUARD_AGENTS)
-    guarded = loosened or (isinstance(chosen, str) and chosen in agents.NO_APPROVAL)
-    if guarded:
-        key = loosened[0] if loosened else _GUARD_AGENTS
-        allowed, reason = polkit.authorize(
-            {"setting": key, "value": str(patch.get(key))[:200]}
-        )
-        if not allowed:
-            return {"ok": False,
-                    "error": f"the system did not authorize {key!r} ({reason})"}
     if "avatar" in patch and not avatars.valid(patch["avatar"]):
         return {"ok": False, "error": f"unknown avatar {patch['avatar']!r}"}
     if isinstance(patch.get("wakeword"), dict):
@@ -232,12 +207,32 @@ def _setup_done(daemon, message: dict) -> dict:
     return _config_reply(settings, daemon)
 
 
+# Omarchy's own launcher: the sanctioned way to hand off an agent's terminal.
+# `/usr/bin/omarchy-agent` owns the per-agent launch details and the resume
+# rules (`--session` is refused for any agent it does not mark resumable),
+# and falls back to the system default agent when `--agent` is absent.
+_OMARCHY_AGENT = "/usr/bin/omarchy-agent"
+
+
 def _agent_open(daemon, message: dict) -> dict:
     """Open the agent's own window, focused: once per kind.
 
-    Two windows exist: the OpenCode TUI for this session, and the terminal
-    hand-off for the headless agents. Each is remembered by its own address,
-    so a second click focuses the window instead of stacking another one.
+    Both windows run Omarchy's launcher, never a per-agent argv of ours: it
+    knows how each agent is launched and whether it can resume a session.
+
+    - `session`: the chat's own session window. The terminal wrapper stays
+      (`uwsm-app -- xdg-terminal-exec --dir=<workspace>`); the command is the
+      launcher running the session's owning agent with `--inline`, so the
+      wrapper's terminal hosts the TUI instead of nesting a second one.
+    - `terminal`: a fresh hand-off in Omi's workspace — the launcher itself
+      and nothing else, with no chat text in argv. The hand-off is one-way:
+      the window is the agent's own TUI and the chat keeps its transcript
+      here. A stored session only rides along when it belongs to the agent
+      being launched and that agent can resume it (`agents.resume_supported`
+      is the only resume decision point).
+
+    Each kind is remembered by its own address, so a second click focuses the
+    window instead of stacking another one.
     """
     kind = str(message.get("kind") or "session")
     if kind == "session":
@@ -246,12 +241,30 @@ def _agent_open(daemon, message: dict) -> dict:
         if directory:
             argv.append("--dir=" + directory)
         argv.append("--")
-        argv.append("opencode")
+        argv.append(_OMARCHY_AGENT)
+        agent_id = agentchat.session_agent()
+        if agent_id:
+            argv.extend(["--agent", agent_id])
         session = agentchat.session_id()
-        if session:
+        if session and agents.resume_supported(agent_id):
             argv.extend(["--session", session])
+        argv.append("--inline")
     elif kind == "terminal":
-        argv = ["omarchy", "agent"]
+        argv = [_OMARCHY_AGENT]
+        agent_id = agents.default_agent()
+        if agent_id:
+            argv.extend(["--agent", agent_id])
+        session = agentchat.session_id()
+        if (
+            session
+            and agent_id
+            and agentchat.session_agent() == agent_id
+            and agents.resume_supported(agent_id)
+        ):
+            argv.extend(["--session", session])
+        return agentwin.focus_or_launch(
+            kind, argv, str(configmod.config().get("agent_dir") or "") or None
+        )
     else:
         return {"ok": False, "error": "unknown window: " + kind}
     return agentwin.focus_or_launch(kind, argv)
@@ -371,45 +384,10 @@ def _chat(daemon, message: dict) -> dict:
         return _copy(str(message.get("text") or ""))
     if action == "selection":
         return _ask_selection(daemon, str(message.get("mode") or "explain"))
-    if action == "permission":
-        # An approval is the user's, not the socket's: polkit makes them say
-        # so, and an agent cannot answer its own prompt. A refusal needs no
-        # authentication — denying is always safe.
-        decision = str(message.get("decision") or "")
-        if decision in {"once", "always"}:
-            allowed, reason = polkit.authorize({
-                "request": str(message.get("id") or ""),
-                "decision": decision,
-            })
-            if not allowed:
-                return {"ok": False, "chat": True,
-                        "error": f"the system did not authorize this ({reason})"}
-        reply = agentchat.reply_permission(
-            str(message.get("id") or ""), str(message.get("decision") or "")
-        )
-        if reply.get("ok"):
-            # The click, not the next watcher tick, ends the cue: the reply
-            # carries the requests that remain, so a second ask keeps it and
-            # nothing left clears it at once.
-            daemon.set_permission_pending(bool(reply.get("permissions")))
-        return reply
     return agentchat.history(
         int(message.get("limit") or 30), bool(message.get("full"))
     )
 
-
-def _approve(daemon, message: dict) -> dict:
-    """A headless agent's permission prompt (approve_mcp.py), answered on the card.
-
-    Blocks this connection until the user answers or the wait times out; the
-    reply carries Claude's allow/deny shape under `decision`.
-    """
-    tool_input = message.get("input")
-    decision = agentchat.request_permission(
-        str(message.get("tool") or ""), tool_input if isinstance(tool_input, dict) else {},
-        token=str(message.get("token") or ""),
-    )
-    return {"ok": True, "decision": decision}
 
 
 def _copy(text: str) -> dict:
@@ -630,7 +608,6 @@ _VERBS = {
     "mute": _mute,
     "place": _place,
     "chat": _chat,
-    "approve": _approve,
     "forget": _clear,
     "tts test": _tts_test,
     "voice": _voice,
@@ -648,12 +625,7 @@ _VERBS = {
 
 
 def handle(daemon, line: str) -> dict:
-    """One ctl line in, one JSON reply out.
-
-    The socket's peer is not a permission boundary: the privileged actions
-    ask polkit for the user's own confirmation (`polkit.authorize`), so a ctl
-    line and a card click are held to the same standard.
-    """
+    """One ctl line in, one JSON reply out."""
     try:
         message = json.loads(line)
     except ValueError:

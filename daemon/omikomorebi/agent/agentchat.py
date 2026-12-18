@@ -24,10 +24,8 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -48,26 +46,6 @@ CONTEXT_TURNS = 8
 CONTEXT_CHARS = 1200
 MAX_REPLY = 12000
 MAX_MESSAGES = 80
-
-# OpenCode's permission ids are `per…`; decisions are its own three words.
-PERMISSION_ID = re.compile(r"^per[A-Za-z0-9_-]{1,128}$")
-PERMISSION_DECISIONS = {"once", "always", "reject"}
-PERMISSION_ACTIONS = {
-    "bash": "Run a command",
-    "shell": "Run a command",
-    "execute": "Run code",
-    "edit": "Edit a file",
-    "write": "Write a file",
-    "read": "Read a file",
-    "webfetch": "Open a web page",
-    "websearch": "Search the web",
-    "codesearch": "Search code online",
-    "grep": "Search the files",
-    "task": "Start another agent",
-    "subagent": "Start another agent",
-    "skill": "Use a skill",
-    "external_directory": "Work outside the workspace",
-}
 
 
 # --------------------------------------------------------------------- state
@@ -252,217 +230,6 @@ _LOCK = threading.Lock()
 _BUSY: dict[str, bool] = {}
 _PROCS: dict[str, subprocess.Popen] = {}
 _CANCEL: dict[str, threading.Event] = {}
-# Seconds each live run spent waiting for the user to answer a card: the run's
-# own limit covers work, not a screensaver nobody is sitting in front of.
-_WAITED: dict[str, float] = {}
-# The requests this daemon answered, briefly. A click that lands after its
-# request timed out (or after the run ended) still clears the row quietly; an
-# id the daemon never issued is refused, so an answer names a real request.
-_RESOLVED: dict[str, float] = {}
-RESOLVED_TTL = 600.0
-_RESOLVED_MAX = 32
-# The token a run hands its MCP server: a request is answered by the turn that
-# asked, not by another process of the same user that found the socket.
-_RUN_TOKEN: dict[str, str] = {}
-
-
-# ------------------------------------------------- headless approval (Claude)
-
-# Agents whose headless mode can hand a permission prompt to an MCP tool.
-# With "Ask before acting" on, their requests show on the same chat card as
-# OpenCode's instead of being denied outright (approve_mcp.py is the tool).
-APPROVAL_AGENTS = {"claude"}
-APPROVE_TOOL = "mcp__omikomorebi__approve"
-APPROVE_SCRIPT = Path(__file__).with_name("approve_mcp.py")
-# How long a request waits for Allow/Deny before it is denied. Below
-# RUN_TIMEOUT, so an unanswered card ends as a denial the agent can report,
-# not as a killed run.
-PERMISSION_TIMEOUT = 180.0
-LOCAL_PERMISSION_ID = re.compile(r"^omi[0-9a-f]{16}$")
-# Pending requests by id, and the "always" answers per agent for this
-# conversation (cleared by reset): the tool, plus the exact command for Bash.
-_PENDING: dict[str, dict] = {}
-_ALWAYS: dict[str, set[str]] = {}
-
-
-def _approval_flags(agent_id: str, token: str = "") -> tuple[str, ...]:
-    """The argv that routes the agent's permission prompts to Omi's card."""
-    if agent_id not in APPROVAL_AGENTS:
-        return ()
-    # Imported here: server imports this module.
-    from ..server import socket_path
-
-    args = [str(APPROVE_SCRIPT), "--socket", str(socket_path())]
-    if token:
-        args += ["--token", token]
-    server = {"type": "stdio", "command": sys.executable, "args": args}
-    return (
-        "--permission-prompt-tool", APPROVE_TOOL,
-        "--mcp-config", json.dumps({"mcpServers": {"omikomorebi": server}}),
-    )
-
-
-# The fields that say *what* a tool acts on. "Always" pins one of these, so an
-# answer about one file, command or page never widens to the whole tool.
-_ALWAYS_TARGETS = ("command", "file_path", "notebook_path", "url", "query",
-                   "pattern")
-_ALWAYS_SCOPE = {
-    "command": "this command", "file_path": "this file",
-    "notebook_path": "this notebook", "url": "this page",
-    "query": "this search", "pattern": "this pattern",
-}
-# One card's worth of request. What does not fit is named, never dropped.
-DETAIL_LIMIT = 900
-_DETAIL_ORDER = ("command", "file_path", "notebook_path", "url", "query",
-                 "pattern", "description", "prompt", "content")
-
-
-def _always_key(tool: str, tool_input: dict) -> str:
-    """What an "always" answer pins: the tool's target, or the exact request.
-
-    The tool name alone extended one answer to every later use of that tool (a
-    marketplace review called it out): "always" on a Write to one file must not
-    allow writing any file for the rest of the conversation.
-    """
-    for key in _ALWAYS_TARGETS:
-        value = tool_input.get(key)
-        if isinstance(value, str) and value.strip():
-            return f"{tool}\0{key}\0{value.strip()}"
-    return tool + "\0" + json.dumps(tool_input, sort_keys=True, ensure_ascii=False)
-
-
-def _always_scope(tool_input: dict) -> str:
-    """The words the card prints for what an "always" answer would pin."""
-    for key in _ALWAYS_TARGETS:
-        value = tool_input.get(key)
-        if isinstance(value, str) and value.strip():
-            return _ALWAYS_SCOPE[key]
-    return "this exact request"
-
-
-def _describe(tool: str, tool_input: dict) -> tuple[str, str]:
-    """A card title and detail for one Claude tool call.
-
-    Every argument is on the card: only the first field used to be, so a Write
-    card showed the path and hid the content it was about to write. The detail
-    is bounded, and what does not fit is named rather than silently dropped —
-    the card authorizes the whole request, so it has to say when it is showing
-    less than that.
-    """
-    titles = {
-        "Bash": "Run a command", "Write": "Write a file", "Edit": "Edit a file",
-        "MultiEdit": "Edit a file", "NotebookEdit": "Edit a notebook",
-        "WebFetch": "Open a web page", "WebSearch": "Search the web",
-        "Read": "Read a file", "Task": "Start another agent", "Agent": "Start another agent",
-    }
-    title = titles.get(tool, f"Use {tool}" if tool else "Continue")
-    values = [
-        (key, str(value).strip())
-        for key, value in tool_input.items()
-        if isinstance(value, str) and str(value).strip()
-    ]
-    values.sort(key=lambda item: (
-        _DETAIL_ORDER.index(item[0]) if item[0] in _DETAIL_ORDER
-        else len(_DETAIL_ORDER), item[0]
-    ))
-    lines: list[str] = []
-    used = 0
-    shown = 0
-    for key, value in values:
-        room = DETAIL_LIMIT - used
-        if room <= 32:
-            break
-        text = f"{key}: {value}"
-        if len(text) > room:
-            text = text[:room - 2].rstrip() + " …"
-        lines.append(text)
-        used += len(text) + 1
-        shown += 1
-    hidden = len(tool_input) - shown
-    if hidden > 0:
-        lines.append(f"… {hidden} more argument{'s' if hidden > 1 else ''} not shown")
-    if not lines:
-        return title[:200], json.dumps(tool_input, ensure_ascii=False)[:300]
-    return title[:200], "\n".join(lines)[:DETAIL_LIMIT]
-
-
-def request_permission(tool: str, tool_input: dict, timeout: float | None = None,
-                       token: str = "") -> dict:
-    """Show one headless permission request on the card; wait for the answer.
-
-    Returns Claude's permission-prompt shape: `{"behavior": "allow",
-    "updatedInput": …}` or `{"behavior": "deny", "message": …}`. Only a
-    running headless turn can ask, and only the turn whose token the request
-    carries: another process of the same user that found the socket gets no
-    card and no answer. A run started without a token (the in-process path, a
-    test) accepts a token-less request.
-    """
-    tool = str(tool or "")
-    tool_input = tool_input if isinstance(tool_input, dict) else {}
-    with _LOCK:
-        running = [agent_id for agent_id in _PROCS if agent_id in APPROVAL_AGENTS]
-        if token:
-            running = [agent_id for agent_id in running
-                       if _RUN_TOKEN.get(agent_id) == token]
-        else:
-            running = [agent_id for agent_id in running if not _RUN_TOKEN.get(agent_id)]
-        if not running:
-            return {"behavior": "deny", "message": "no companion turn is running"}
-        agent_id = running[0]
-        if _always_key(tool, tool_input) in _ALWAYS.get(agent_id, set()):
-            return {"behavior": "allow", "updatedInput": tool_input}
-        request_id = "omi" + os.urandom(8).hex()
-        title, detail = _describe(tool, tool_input)
-        entry = {
-            "agent": agent_id, "tool": tool, "input": tool_input,
-            "title": title, "detail": detail, "scope": _always_scope(tool_input),
-            "event": threading.Event(), "decision": "",
-        }
-        _PENDING[request_id] = entry
-    waited_from = time.monotonic()
-    try:
-        answered = entry["event"].wait(PERMISSION_TIMEOUT if timeout is None else timeout)
-    finally:
-        waited = time.monotonic() - waited_from
-        with _LOCK:
-            _PENDING.pop(request_id, None)
-            # Remember it for a click that lands late, and keep the memory
-            # bounded: the daemon runs for weeks.
-            _RESOLVED.pop(request_id, None)
-            _RESOLVED[request_id] = time.monotonic()
-            while len(_RESOLVED) > _RESOLVED_MAX:
-                _RESOLVED.pop(next(iter(_RESOLVED)))
-            # The run's deadline is pushed back by exactly this much.
-            _WAITED[agent_id] = _WAITED.get(agent_id, 0.0) + waited
-    decision = entry["decision"] if answered else ""
-    if decision in {"once", "always"}:
-        if decision == "always":
-            with _LOCK:
-                _ALWAYS.setdefault(agent_id, set()).add(_always_key(tool, tool_input))
-        return {"behavior": "allow", "updatedInput": tool_input}
-    if not answered:
-        return {"behavior": "deny", "message": "the user did not answer in time"}
-    return {"behavior": "deny", "message": "the user denied this"}
-
-
-def _local_permissions(agent_id: str) -> list[dict]:
-    with _LOCK:
-        rows = [
-            {"id": request_id, "title": entry["title"], "detail": entry["detail"],
-             "scope": entry["scope"]}
-            for request_id, entry in _PENDING.items()
-            if entry["agent"] == agent_id and not entry["event"].is_set()
-        ]
-    return rows[:4]
-
-
-def _settle_pending(agent_id: str | None = None, decision: str = "reject") -> None:
-    """Answer every open request (of one agent): a stopped run asks nothing."""
-    with _LOCK:
-        for entry in _PENDING.values():
-            if agent_id is None or entry["agent"] == agent_id:
-                entry["decision"] = decision
-                entry["event"].set()
 
 
 # ------------------------------------------------------------------ the reply
@@ -485,16 +252,12 @@ def _unsupported(agent_id: str) -> str:
     return ""
 
 
-def _shape(session: dict, busy: bool, messages: list[dict], permissions: list[dict] | None = None) -> dict:
+def _shape(session: dict, busy: bool, messages: list[dict]) -> dict:
     return {
         "ok": True,
         "chat": True,
         "session": session,
         "busy": busy,
-        # What the session is waiting on: OpenCode's own requests, or a
-        # headless agent's through its MCP approval tool (Claude). Empty for
-        # the other headless agents, which run one prompt to completion.
-        "permissions": permissions or [],
         "messages": [
             {
                 "role": m.get("role"),
@@ -667,7 +430,7 @@ def _opencode_history(limit: int, full: bool) -> dict:
         "title": str((info or {}).get("title") or character_name()),
         "agent": str((info or {}).get("agent") or ""),
     }
-    return _shape(session, busy, messages[-limit:], _permissions(session_id))
+    return _shape(session, busy, messages[-limit:])
 
 
 def session_id() -> str:
@@ -675,154 +438,34 @@ def session_id() -> str:
     return str(_load().get("session") or "")
 
 
+def session_agent() -> str:
+    """The agent the stored session belongs to, or "" when there is none.
+
+    Written with the session id on every turn, and reset with it when the
+    chosen agent changes: the two always agree, so a handoff can check that
+    the session it is about to resume belongs to the agent it launches.
+    """
+    return str(_load().get("agent") or "")
+
+
 def watch() -> dict:
-    """One cheap probe: is the session busy, and what is it waiting on?
+    """One cheap probe: is the session busy?
 
     Deliberately lighter than `history()`: no transcript is fetched, so the
     daemon can call it every couple of seconds without paying for a page of
-    messages. Only OpenCode parks on a permission request, so every other
-    agent reports off and the watcher idles.
+    messages. Headless agents run one prompt to completion, so the busy
+    slot is the run; OpenCode reports its own busy time.
     """
     agent_id = selected_agent()
     if agent_id != "opencode":
-        # Headless agents park on no permission, but they do run: the busy
-        # slot is the run. Without this the watcher never sees their turn end
-        # and their reply never reaches the bubble. Claude asks through its
-        # MCP tool (approve_mcp.py): those requests are the pending list, so
-        # the bar cue, the bubble hold and the notification fire for it too.
-        pending = _local_permissions(agent_id) if agent_id in APPROVAL_AGENTS else []
-        return {"ok": True, "busy": bool(_BUSY.get(agent_id)), "permissions": pending}
+        return {"ok": True, "busy": bool(_BUSY.get(agent_id))}
     try:
         session_id, info = _opencode_session(agent_dir())
         times = (info.get("time") if isinstance(info, dict) else {}) or {}
         busy = int(times.get("busy") or 0) > int(times.get("idle") or 0)
-        return {"ok": True, "busy": busy, "permissions": _permissions(session_id)}
+        return {"ok": True, "busy": busy}
     except Exception:  # noqa: BLE001 - the agent service is optional
         return {"ok": False}
-
-
-def _permissions(session_id: str) -> list[dict]:
-    """Pending permission requests, shaped for the panel.
-
-    A failure here is never fatal: the transcript still loads, and a request
-    that cannot be read simply does not show. The panel is one place to
-    answer; OpenCode's own TUI can answer the same request.
-    """
-    try:
-        reply = _request(f"/api/session/{session_id}/permission")
-    except RuntimeError:
-        return []
-    rows = _payload_data(reply)
-    if not isinstance(rows, list):
-        return []
-    shaped = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        request_id = str(row.get("id") or "")
-        if not PERMISSION_ID.match(request_id):
-            continue
-        action = str(row.get("action") or "")
-        title = str(row.get("message") or "").strip()
-        if not title:
-            title = PERMISSION_ACTIONS.get(action, action or "Continue")
-        resources = [
-            str(item) for item in (row.get("resources") or []) if str(item).strip()
-        ]
-        detail = "\n".join(resources[:3])
-        if len(resources) > 3:
-            detail += f"\n… and {len(resources) - 3} more"
-        if len(detail) > 600:
-            detail = detail[:600].rstrip() + " …"
-        shaped.append({
-            "id": request_id,
-            "title": title[:200],
-            "detail": detail,
-        })
-    return shaped[:4]
-
-
-def reply_permission(request_id: str, decision: str) -> dict:
-    """Answer one pending request: once, always, or reject."""
-    if LOCAL_PERMISSION_ID.match(str(request_id or "")):
-        # A headless agent's request (see request_permission).
-        if decision not in PERMISSION_DECISIONS:
-            return {"ok": False, "chat": True, "error": "unknown permission decision"}
-        with _LOCK:
-            entry = _PENDING.get(request_id)
-            if entry is not None:
-                entry["decision"] = decision
-                entry["event"].set()
-                agent_id = entry["agent"]
-        if entry is None:
-            # A decision names a request this daemon issued. One it issued and
-            # has since answered, timed out or settled still resolves quietly
-            # (that is a click landing late, not a failure); one it never
-            # issued is refused, so a made-up id cannot be answered at all.
-            with _LOCK:
-                resolved_at = _RESOLVED.get(request_id)
-            if resolved_at is None or time.monotonic() - resolved_at > RESOLVED_TTL:
-                return {"ok": False, "chat": True,
-                        "error": "unknown permission request"}
-            return {
-                "ok": True,
-                "chat": True,
-                "resolved": True,
-                "permissions": _local_permissions(selected_agent()),
-            }
-        return {
-            "ok": True,
-            "chat": True,
-            "permission": {"id": request_id, "decision": decision},
-            # The panel drops a resolved row from this list at once, instead
-            # of leaving it clickable until the next poll.
-            "permissions": _local_permissions(agent_id),
-        }
-    if selected_agent() != "opencode":
-        return {
-            "ok": False,
-            "chat": True,
-            "error": "permission requests are only available for opencode",
-        }
-    if not PERMISSION_ID.match(str(request_id or "")):
-        return {"ok": False, "chat": True, "error": "unknown permission request"}
-    if decision not in PERMISSION_DECISIONS:
-        return {"ok": False, "chat": True, "error": "unknown permission decision"}
-    session_id = ""
-    try:
-        session_id, _ = _opencode_session(agent_dir())
-        _request(
-            f"/api/session/{session_id}/permission/{request_id}/reply",
-            {"decision": decision},
-        )
-    except RuntimeError as error:
-        if "PermissionNotFound" not in str(error):
-            return {"ok": False, "chat": True, "error": str(error)}
-        # The request is gone by the time it is clicked: answered in the TUI,
-        # answered twice, or expired. That is an answer, not a failure — so
-        # report the list that remains and let the row leave the panel.
-        return {
-            "ok": True,
-            "chat": True,
-            "resolved": True,
-            "permissions": _safe_permissions(session_id),
-        }
-    return {
-        "ok": True,
-        "chat": True,
-        "permission": {"id": request_id, "decision": decision},
-        # The panel drops a resolved row from this list at once, instead of
-        # leaving it clickable until the next poll.
-        "permissions": _safe_permissions(session_id),
-    }
-
-
-def _safe_permissions(session_id: str) -> list[dict]:
-    """The pending list, or empty when the service cannot be reached."""
-    try:
-        return _permissions(session_id)
-    except RuntimeError:
-        return []
 
 
 def _opencode_send(text: str) -> dict:
@@ -886,14 +529,7 @@ def _prompt_delivery(spec, prompt):
     return argv, prompt, None
 
 
-def _waited(agent_id: str) -> float:
-    """How long this run has waited on the user, in seconds."""
-    with _LOCK:
-        return float(_WAITED.get(agent_id, 0.0))
-
-
-def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None,
-                 extra=None):
+def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None):
     """Run one headless agent command.
 
     A `subprocess.run` cannot be reached once it starts, so Stop needs the
@@ -903,12 +539,9 @@ def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None,
     so private chat text never shows in `/proc/<pid>/cmdline`. Tests replace
     this whole function.
 
-    `extra()` returns the seconds this run has spent waiting for the user to
-    answer a permission card; they are added to `timeout`, so a run that sat
-    behind a screensaver is not killed for the agent's slowness. The output is
-    read on its own thread (a child that fills the pipe must never block
-    us), and the deadline is checked here, because `communicate`'s timeout
-    cannot be extended once it starts.
+    The output is read on its own thread (a child that fills the pipe must
+    never block us), and the deadline is checked here, because `communicate`'s
+    timeout cannot be extended once it starts.
     """
     process = subprocess.Popen(
         argv,
@@ -935,8 +568,7 @@ def _run_command(argv, cwd, timeout, process_ready=None, stdin_text=None,
     threading.Thread(target=read, name="omi-chat-read", daemon=True).start()
     started = time.monotonic()
     while not done.wait(0.1):
-        granted = float(extra()) if extra is not None else 0.0
-        if time.monotonic() - started > timeout + granted:
+        if time.monotonic() - started > timeout:
             _stop_process(process, grace=0.3)
             done.wait(2.0)
             raise subprocess.TimeoutExpired(argv, timeout)
@@ -977,12 +609,6 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     plain = True
     cancel = _CANCEL.setdefault(agent_id, threading.Event())
     cancel.clear()
-    # A per-run token for the approval server, and a zeroed wait: this run's
-    # limit is its own, not the screensaver's.
-    token = os.urandom(16).hex()
-    with _LOCK:
-        _RUN_TOKEN[agent_id] = token
-        _WAITED[agent_id] = 0.0
 
     def started(process) -> None:
         _PROCS[agent_id] = process
@@ -1000,16 +626,10 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
     try:
         state = _load()
         prompt = _prompt_with_context(state, text)
-        ask = bool(config.config().get("agent_ask", True))
-        spec = agents.headless(agent_id, ask=ask) or ()
-        if ask and "{prompt}" in spec:
-            # Ask before acting: route the agent's prompts to the card.
-            at = spec.index("{prompt}")
-            spec = spec[:at] + _approval_flags(agent_id, token) + spec[at:]
+        spec = agents.headless(agent_id) or ()
         argv, stdin_text, prompt_file = _prompt_delivery(spec, prompt)
         result = _run_command(
             argv, str(directory), RUN_TIMEOUT, started, stdin_text=stdin_text,
-            extra=lambda: _waited(agent_id),
         )
         output = (result.stdout or "").strip()
         plain = not output
@@ -1027,11 +647,6 @@ def _run_headless(agent_id: str, text: str, directory: Path) -> None:
         if prompt_file is not None:
             prompt_file.unlink(missing_ok=True)
         _PROCS.pop(agent_id, None)
-        with _LOCK:
-            _RUN_TOKEN.pop(agent_id, None)
-            _WAITED.pop(agent_id, None)
-        # A card left open would outlive the run that asked.
-        _settle_pending(agent_id)
 
     if cancel.is_set() and not output.strip():
         output = "Stopped."
@@ -1067,7 +682,7 @@ def _local_history(agent_id: str, limit: int) -> dict:
             "plain": bool(message.get("plain")),
         })
     session = {"id": "omi", "title": character_name(), "agent": agents.name(agent_id)}
-    return _shape(session, busy, shaped, _local_permissions(agent_id))
+    return _shape(session, busy, shaped)
 
 
 def _local_send(agent_id: str, text: str) -> dict:
@@ -1146,7 +761,6 @@ def interrupt() -> dict:
     for running_id, process in running:
         cancel = _CANCEL.setdefault(running_id, threading.Event())
         cancel.set()
-        _settle_pending(running_id)
         _stop_process(process)
         stopped = True
 
@@ -1294,8 +908,6 @@ def reset() -> dict:
         state = _load()
         state.update({"session": "", "messages": [], "instructed": ""})
         _save(state)
-        # "Always" was an answer within this conversation.
-        _ALWAYS.clear()
         _CACHE["session"] = None
         _CACHE["messages"] = []
     return {"ok": True, "chat": True, "reset": True}

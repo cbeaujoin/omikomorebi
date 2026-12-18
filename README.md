@@ -37,11 +37,9 @@ omarchy plugin add https://github.com/cbeaujoin/omikomorebi.git --enable
 That is the whole install. Omarchy shows what the plugin is, asks you to trust the
 repository, and asks where its bar icon goes; answer there.
 
-Approvals need two more things, both explicit: an authentication agent in the
-session (`sudo pacman -S hyprpolkitagent`, then start it — Omarchy ships none)
-and the polkit action file (`omikomorebi-wire polkit install`, which asks sudo
-for `/usr/share/polkit-1/actions/`). Without them the card can still deny, and
-says why an allow is unavailable. On the first shell
+There is nothing else to install and nothing to authorize: the chat agent runs
+unattended — Omikomorebi inserts allow-all flags on every turn, so agents act
+immediately, with no approval prompts anywhere. On the first shell
 load the plugin wires itself: it
 links `omikomorebi-ctl` and `omikomorebi-wire` into `~/.local/bin`, links its systemd user unit into
 `~/.config/systemd/user/` (a symlink, not a copy, so `omarchy plugin update`
@@ -251,9 +249,8 @@ to the live pet as you pick it:
    mode, and the Omarchy installers for voxtype and piper. Kokoro, Pocket and
    the wake models keep their `omikomorebi-wire` guidance (`voice setup`,
    `voice pocket setup`) because Omarchy has no installer for them yet.
-5. **Agent** — Omarchy's default or a specific agent, the reply language,
-   ask-before-acting (on by default), and the skills, which stay off until you
-   switch them on.
+5. **Agent** — Omarchy's default or a specific agent, the reply language, and
+   the skills, which stay off until you switch them on.
 
 **Finish** opens the chat with the character's first session. **skip setup** marks the
 wizard done for this plugin version; **Esc** closes it without marking it, so
@@ -349,11 +346,11 @@ More detail: [chat and skills](docs/usage/chat.md),
 
 Omarchy shell plugins are **not sandboxed**: the QML runs inside the long-lived
 `omarchy-shell` process, and the daemon is a user service. Both run as you, with
-your files. Approvals are confirmed by **polkit** — the system's own
-authentication agent prompts you, which the agent cannot answer for you — so the
-plugin needs an authentication agent in the session and one root-installed
-action file: `omikomorebi-wire polkit install` does the install, and the action
-file itself is in the repository. It asks for nothing else, and it has no
+your files. The chat agent runs **unattended**: Omikomorebi inserts allow-all
+flags on every turn and OpenCode acts by default, so the agent can read and
+write your files, use the shell and the network, and launch other agents — no
+approval prompt stands between a request and the action. Pick an agent you
+would trust to act on its own. It asks for nothing else, and it has no
 telemetry. Text leaves the machine only in the request to the agent you
 configured, and the microphone opens only for a turn you started.
 

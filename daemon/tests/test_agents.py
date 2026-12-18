@@ -357,22 +357,20 @@ def test_catalogue_with_an_empty_setting_adopts(monkeypatch, menu):
     assert by_id["opencode"]["selected"] is True
 
 
-def test_catalogue_says_which_agents_cannot_ask(monkeypatch, menu):
+def test_catalogue_rows_have_no_asks_field(monkeypatch, menu):
+    # The approval feature is gone: no row says whether "Ask before acting"
+    # applies, because nothing asks anymore.
     monkeypatch.setattr(agents, "default_agent", lambda: "")
-    rows = {row["id"]: row for row in agents.catalogue("")}
-    assert rows["pi"]["asks"] is False
-    assert rows["claude"]["asks"] is True
-    assert rows["opencode"]["asks"] is True
-    for agent_id, row in rows.items():
-        assert row["asks"] is (agent_id not in agents.NO_APPROVAL), agent_id
+    rows = agents.catalogue("")
+    assert rows
+    for row in rows:
+        assert "asks" not in row, row["id"]
 
 
-def test_an_agent_that_cannot_ask_has_no_flags_to_withhold():
-    # NO_APPROVAL is the "nothing to remove" half of an empty ALLOW_ALL; an
-    # agent with bypass flags does have an approval step to keep.
-    for agent_id in agents.NO_APPROVAL:
-        assert agent_id in agents.CAPABILITIES, agent_id
-        assert agents.ALLOW_ALL.get(agent_id) == (), agent_id
+def test_no_approval_table_is_gone():
+    # The agents that already acted without asking were the guarded half of
+    # the old ask policy; with the policy removed the table has no meaning.
+    assert not hasattr(agents, "NO_APPROVAL")
 
 
 def test_catalogue_without_a_default_selects_nothing(monkeypatch, menu):
@@ -386,24 +384,30 @@ def test_every_headless_template_delivers_the_prompt():
         assert argv is not None and argv[-1].startswith("{prompt"), agent_id
 
 
-def test_headless_keeps_approvals_unless_the_user_opts_out(menu):
+def test_headless_runs_unattended_with_the_allow_all_flags(menu):
+    # One argument only: the unattended flags are the only behavior now.
     checked = 0
     for agent in agents.roster():
         spec = agents.CAPABILITIES.get(agent.id)
         if spec is None:
             continue
         checked += 1
-        assert agents.headless(agent.id) == spec
-        allowed = agents.headless(agent.id, ask=False)
+        argv = agents.headless(agent.id)
         flags = agents.ALLOW_ALL.get(agent.id, ())
         if not flags:
-            assert allowed == spec, agent.id
+            assert argv == spec, agent.id
             continue
         # The bypass flags land before the prompt token (and before the
         # option that owns it), never after it.
         owned = 2 if spec[-1] == "{prompt_file}" and spec[-2].startswith("-") else 1
-        assert allowed == spec[:-owned] + flags + spec[-owned:], agent.id
+        assert argv == spec[:-owned] + flags + spec[-owned:], agent.id
     assert checked > 0
+
+
+def test_headless_takes_one_argument():
+    import inspect
+
+    assert list(inspect.signature(agents.headless).parameters) == ["agent_id"]
 
 
 @pytest.mark.parametrize("agent_id", sorted(agents.CAPABILITIES))
@@ -414,7 +418,7 @@ def test_allow_all_flags_never_split_an_option_from_its_value(monkeypatch, agent
     monkeypatch.setattr(
         agents, "get", lambda wanted: agents.Agent(id=agent_id, name=agent_id, headless=spec)
     )
-    argv = agents.headless(agent_id, ask=False)
+    argv = agents.headless(agent_id)
     if "{prompt_file}" in spec:
         option = spec[spec.index("{prompt_file}") - 1]
         if option.startswith("-"):
@@ -428,7 +432,7 @@ def test_muse_keeps_prompt_file_next_to_its_path(monkeypatch):
         agents, "get",
         lambda wanted: agents.Agent(id="muse", name="Muse", headless=agents.CAPABILITIES["muse"]),
     )
-    assert agents.headless("muse", ask=False) == (
+    assert agents.headless("muse") == (
         "muse", "exec", "--approval-mode", "never", "--prompt-file", "{prompt_file}",
     )
 
@@ -458,6 +462,26 @@ def _launcher_ids() -> set[str]:
             label = label.strip().strip('"')
             if re.fullmatch(r"[a-z0-9][a-z0-9-]*", label):
                 ids.add(label)
+    return ids
+
+
+def _launcher_resume_ids() -> set[str]:
+    """The launcher's `resume_supported=true` labels, from its case block.
+
+    Passing `--session` for any agent the launcher does not mark resumable
+    makes it exit 2, so this set is the authority on resume capability.
+    """
+    text = LIVE_LAUNCHER.read_text()
+    block = text.split('case "$agent" in', 1)[1].split("esac", 1)[0]
+    ids: set[str] = set()
+    labels: set[str] = set()
+    for line in block.splitlines():
+        stripped = line.strip()
+        if stripped == "resume_supported=true":
+            ids |= labels
+            labels = set()
+        elif stripped.endswith(")") and not stripped.startswith("*"):
+            labels = {part.strip().strip('"') for part in stripped[:-1].split("|")}
     return ids
 
 
@@ -511,3 +535,21 @@ def test_the_adapter_names_match_omarchys_launcher(monkeypatch):
         "CAPABILITIES names that omarchy-agent does not launch: "
         f"{sorted((set(agents.CAPABILITIES) | agents._SERVICE) - launcher)}"
     )
+
+
+def test_resume_supported_is_the_only_decision_point():
+    """One table answers "may this agent take --session", for every id."""
+    assert agents.resume_supported("opencode") is True
+    assert agents.resume_supported("kilo") is True
+    assert agents.resume_supported("grok") is False
+    assert agents.resume_supported("not-an-agent") is False
+
+
+@pytest.mark.skipif(
+    not LIVE_LAUNCHER.exists(),
+    reason="no Omarchy install on this machine",
+)
+def test_resume_supported_matches_the_live_launcher():
+    """The resume table mirrors the launcher's own labels exactly: a name we
+    mark resumable that it rejects is an exit 2 on the user's click."""
+    assert {name for name, yes in agents.RESUME_SUPPORTED.items() if yes} == _launcher_resume_ids()

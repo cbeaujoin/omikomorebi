@@ -66,21 +66,11 @@ changes` is what the code does today, which is the contract a bump has to keep.
   `import qs.Ui`, `Quickshell`, `Quickshell.Io`, `Quickshell.Wayland` (the
   overlay is a `WlrLayershell`) and `Quickshell.Hyprland`.
 - **Where:** `Overlay.qml`, `BarWidget.qml`, `qml/plugins/`.
-- **The approval boundary:** polkit, not the socket. The plugin ships an
-  action file (`polkit/io.github.cbeaujoin.omikomorebi.approve.policy`) that the
-  user installs root-owned, and the daemon asks
-  `org.freedesktop.PolicyKit1.Authority.CheckAuthorization` through `gdbus`
-  (`gdbus` is glib2, present on Omarchy). It needs an authentication agent in
-  the session: Omarchy 4.6 ships none (`hyprpolkitagent` and `polkit-gnome` are
-  in `extra`). A release that changes the polkit D-Bus API, the action format,
-  or Omarchy's choice of agent would refuse every allow with the reason on the
-  card — a loud, safe failure, and the first thing to check on a new Omarchy.
 - **If it changes:** a namespace that no longer resolves fails the whole QML
   document at load, which the gate treats as a hard failure (it never baselines
   "Could not find property"); at runtime the overlay would not create its layer
   surface at all.
-- **Covered by:** `mise run qml:lint` against the 4.6 baseline, and
-  `tests/test_peer.py` for the process check.
+- **Covered by:** `mise run qml:lint` against the 4.6 baseline.
 
 ### The agent registry
 
@@ -100,24 +90,34 @@ changes` is what the code does today, which is the contract a bump has to keep.
 ### The native skills and the terminal helpers
 
 - **What:** `/usr/share/omarchy/default/agents/skills/*/SKILL.md`,
-  `omarchy-launch-floating-terminal-with-presentation`, `omarchy agent`.
-- **Where:** `daemon/omikomorebi/agent/skills.py`, `commands.py`.
+  `omarchy-launch-floating-terminal-with-presentation`, and the
+  `omarchy-agent` launcher (`/usr/bin/omarchy-agent`): the chat's hand-offs
+  run it directly, and its `resume_supported` labels are the authority on
+  which agents may take `--session`.
+- **Where:** `daemon/omikomorebi/agent/skills.py`, `commands.py`, and
+  `daemon/omikomorebi/agent/agents.py` (`RESUME_SUPPORTED` mirrors the
+  launcher's labels exactly).
 - **If it changes:** 4.6 took the roster from three (`omarchy`,
   `diagnose-crash`, `omarchy-app`) to seven `omarchy-*` ids. The roster is
   discovered from the tree, and a missing tree falls back to the 4.6 names, so a
   new skill shows up on its own and a plugin release is only needed for labels.
-- **Covered by:** `tests/test_skills.py` (discovery and the fallback).
+  A launcher that marks a different set of agents resumable needs the table in
+  `agents.py` updated in the same release.
+- **Covered by:** `tests/test_skills.py` (discovery and the fallback),
+  `tests/test_agents.py` (the resume table matches the live launcher's
+  `resume_supported=true` labels).
 
 ### The installers and the notification helper
 
 - **What:** `omarchy install dictation voxtype`, `omarchy install app …`,
   `omarchy-voxtype-config`, `omarchy-notification-send`, and — for the dev
   gate only — `omarchy shell --config`.
-- **Where:** `Overlay.qml` (the Settings rows), `daemon/omikomorebi/notify.py`,
-  `daemon/omikomorebi/setup/wire.py`, `mise.toml`.
+- **Where:** `Overlay.qml` (the voice Settings rows),
+  `daemon/omikomorebi/setup/wire.py` (its one notification: a wiring failure
+  shown once per login session), `mise.toml`.
 - **If it changes:** each call is guarded by `shutil.which` or a try: the row
-  says the helper is missing instead of pretending to install, and the
-  notification path falls back to the bubble. 4.6's `omarchy shell --config`
+  says the helper is missing instead of pretending to install, and a missing
+  notification helper just skips the notification. 4.6's `omarchy shell --config`
   stopped printing the tree, and the gate now derives it from the installed
   location instead.
 - **Covered by:** the gate (the shell tree), the live pass (each installer).
@@ -198,8 +198,8 @@ rows are still read first when they exist, the curated skills fallback covers a
 5. Decide the window: the new release and the two before it stay supported;
    delete the oldest detection path and say so in the section.
 6. Live pass: bar widget, overlay menu, agents (default adopted, retired agents
-   greyed, an unknown one listed), skills rows, voice installers,
-   notifications, the terminal launcher, and the permission card.
+   greyed, an unknown one listed), skills rows, voice installers, and the
+   terminal launcher.
 7. Note it in `CHANGELOG.md` under the release that carries the bump.
 
 ## Why not a version gate

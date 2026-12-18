@@ -43,7 +43,9 @@ class Hyprland:
 @pytest.fixture
 def launch(monkeypatch):
     calls = []
-    monkeypatch.setattr(agentwin, "_launch", lambda argv: calls.append(argv))
+    monkeypatch.setattr(
+        agentwin, "_launch", lambda argv, cwd=None: calls.append((argv, cwd))
+    )
     return calls
 
 
@@ -74,9 +76,19 @@ def test_a_new_window_is_launched_focused_and_remembered(monkeypatch, launch):
 
     assert reply["ok"] is True
     assert reply["launched"] is True
-    assert launch == [["true"]]
+    assert launch == [(["true"], None)]
     assert h.dispatched == ["hl.dsp.focus({window = hl.get_window('address:0xnew')})"]
     assert agentwin.remembered("session") == "0xnew"
+
+
+def test_the_launch_starts_in_the_given_workspace(monkeypatch, launch):
+    """The argv carries no directory, so the window's cwd is the only place
+    the handoff's workspace can go."""
+    monkeypatch.setattr(hyprland, "available", lambda: False)
+
+    agentwin.focus_or_launch("terminal", ["/usr/bin/omarchy-agent"], "/tmp/omi-work")
+
+    assert launch == [(["/usr/bin/omarchy-agent"], "/tmp/omi-work")]
 
 
 def test_without_hyprland_it_launches_and_remembers_nothing(monkeypatch, launch):
@@ -86,11 +98,11 @@ def test_without_hyprland_it_launches_and_remembers_nothing(monkeypatch, launch)
     monkeypatch.setattr(hyprland, "snapshot", broken)
     monkeypatch.setattr(hyprland, "available", lambda: False)
 
-    reply = agentwin.focus_or_launch("terminal", ["omarchy", "agent"])
+    reply = agentwin.focus_or_launch("terminal", ["/usr/bin/omarchy-agent"])
 
     assert reply["ok"] is True
     assert reply["launched"] is True
-    assert launch == [["omarchy", "agent"]]
+    assert launch == [(["/usr/bin/omarchy-agent"], None)]
     assert agentwin.remembered("terminal") == ""
 
 

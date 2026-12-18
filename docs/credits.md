@@ -15,15 +15,13 @@
   `omarchy-make-*` builders) the companion builds on.
 - **[Pawmpt](https://github.com/qempexe/omarchy-pawmpt)** by
   [qempexe](https://github.com/qempexe): another desktop pal for Omarchy. Its
-  feature set — chat actions and stop, approval cards, selection prompts,
-  settings search, a popout window, quiet sleep, and eyes that follow the
-  pointer — shaped this project's roadmap. No Pawmpt code is vendored here;
-  Pawmpt is MIT.
+  feature set — chat actions and stop, selection prompts, settings search, a
+  popout window, quiet sleep, and eyes that follow the pointer — shaped this
+  project's roadmap. No Pawmpt code is vendored here; Pawmpt is MIT.
 - **[agent-voice](https://github.com/duaneoca/agent-voice)** by
   [duaneoca](https://github.com/duaneoca): another Omarchy voice extension.
-  Its mic consent, per-agent permission and measured wake-word work was
-  improvement inspiration for this project's voice path. No code is vendored;
-  agent-voice is MIT.
+  Its mic consent and measured wake-word work was improvement inspiration for
+  this project's voice path. No code is vendored; agent-voice is MIT.
 - **[Mocchi](https://github.com/signaldirective/mocchi)** by
   [Signal Directive](https://github.com/signaldirective): the **optional**
   desktop triage skill this plugin can link into `~/.agents/skills`, and the

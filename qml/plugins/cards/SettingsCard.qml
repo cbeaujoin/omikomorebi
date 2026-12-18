@@ -1333,9 +1333,6 @@ Item {
           text: "The folder is where the agent works (the Omarchy agents' own tabs see it too). New session starts a fresh conversation; the old one stays in the agent's history."
         }
 
-        SectionLabel { dialect: root;  text: "Acting"; objectName: "sec-acting"; width: parent.width }
-        AgentAskPicker { dialect: root }
-
         SectionLabel { dialect: root;  text: "Skills"; objectName: "sec-skills"; width: parent.width }
         SkillsPicker { dialect: root }
       }
