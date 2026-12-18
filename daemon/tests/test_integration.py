@@ -13,7 +13,7 @@ import time
 import pytest
 
 from omikomorebi import config
-from omikomorebi.agent import agentchat
+from omikomorebi.agent import agentchat, legacy
 from omikomorebi.desktop import hyprland, media
 from omikomorebi.server import Daemon, socket_path
 
@@ -311,3 +311,43 @@ def test_the_daemon_refuses_to_start_without_a_runtime_folder(tmp_path):
     with pytest.raises(SystemExit, match="no runtime folder"):
         d.start()
     assert not (tmp_path / "missing").exists()
+
+
+# ---------------------------------------------------------- legacy cleanup
+
+
+def _start_quiet(monkeypatch) -> Daemon:
+    """A Daemon whose background loops stay silent, like the fixture above."""
+    monkeypatch.setattr(hyprland, "available", lambda: False)
+    monkeypatch.setattr(
+        media,
+        "status",
+        lambda: {"kind": "none", "fullscreen": False, "players": []},
+    )
+    d = Daemon()
+    monkeypatch.setattr(d.activity, "step", lambda *args: None)
+    d.start()
+    return d
+
+
+def test_start_removes_a_byte_exact_legacy_opencode_json(monkeypatch):
+    """The one-shot cleanup runs on start(): the frozen document is gone."""
+    target = agentchat.agent_dir() / legacy.NAME
+    target.write_bytes(legacy.managed_document().encode("utf-8"))
+    d = _start_quiet(monkeypatch)
+    try:
+        assert not target.exists()
+    finally:
+        d.stop()
+
+
+def test_start_leaves_a_foreign_opencode_json_alone(monkeypatch):
+    """start() never merges or rewrites a file it did not write."""
+    target = agentchat.agent_dir() / legacy.NAME
+    foreign = b'{"$schema": "https://opencode.ai/config.json", "custom": true}\n'
+    target.write_bytes(foreign)
+    d = _start_quiet(monkeypatch)
+    try:
+        assert target.read_bytes() == foreign
+    finally:
+        d.stop()
