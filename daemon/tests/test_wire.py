@@ -8,7 +8,6 @@ machine.
 import json
 import os
 import socket
-import subprocess
 import threading
 from pathlib import Path
 
@@ -759,37 +758,23 @@ def test_the_entry_points_use_the_system_python():
         assert script.read_text().splitlines()[0] == "#!/usr/bin/python3", script.name
 
 
+def test_auto_does_not_consult_polkit(monkeypatch, capsys):
+    """The approval feature is gone: auto() wires the plugin and nothing else.
 
-def test_auto_warns_about_a_stale_action(monkeypatch, tmp_path):
+    A sentinel stands in for the polkit module: any attribute access means
+    `auto()` still consults it, which fails the test (and never reaches the
+    live machine's policy).
+    """
     monkeypatch.setattr(wire, "ensure_bin_links", lambda: [])
     monkeypatch.setattr(wire, "refresh_workers", lambda: None)
     monkeypatch.setattr(wire, "restart_if_stale", lambda: None)
     monkeypatch.setattr(wire, "ensure_unit", lambda: None)
     monkeypatch.setattr(wire, "_report_wiring", lambda problems: 0)
-    monkeypatch.setattr(wire.polkit, "installed", lambda: True)
-    monkeypatch.setattr(wire.polkit, "current", lambda: False)
+
+    class Sentinel:
+        def __getattr__(self, name):
+            raise AssertionError(f"auto() consulted polkit.{name}")
+
+    monkeypatch.setattr(wire, "polkit", Sentinel(), raising=False)
     assert wire.main(["auto"]) == 0
-
-
-def test_polkit_status_and_verbs(monkeypatch, tmp_path, capsys):
-    actions = tmp_path / "actions"
-    source = tmp_path / "src" / wire.polkit.POLICY
-    source.parent.mkdir(parents=True)
-    source.write_text("<policyconfig/>")
-    monkeypatch.setattr(wire.polkit, "POLICY_DIR", actions)
-    monkeypatch.setattr(wire.polkit, "SOURCE", source)
-    assert wire.main(["polkit", "status"]) == 0
-    assert "not installed" in capsys.readouterr().out
-
-    run = []
-
-    def fake(argv):
-        run.append(argv)
-        actions.mkdir(parents=True, exist_ok=True)
-        (actions / wire.polkit.POLICY).write_text("<policyconfig/>")
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    monkeypatch.setattr(wire, "run", fake)
-    assert wire.main(["polkit", "install"]) == 0
-    assert run and run[0][:2] == ["sudo", "install"]
-    assert wire.polkit.installed() is True
+    assert "polkit" not in capsys.readouterr().err

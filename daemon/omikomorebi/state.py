@@ -2,10 +2,8 @@
 
 One small JSON object, written atomically, mirroring what the avatar sees:
 `{"state": "...", "bubble": "...", "avatar": "...", "ink": "...",
-"permission": <bool>, "updated": <epoch>}`. The ink rides along because the bar
-draws the same face: without it the bar keeps the theme accent after the
-setting changes. `permission` rides along for the same reason: the bar is the
-cue that survives a fullscreen window, and it only ever reads this file.
+"updated": <epoch>}`. The ink rides along because the bar draws the same face:
+without it the bar keeps the theme accent after the setting changes.
 """
 
 from __future__ import annotations
@@ -29,7 +27,6 @@ def write(
     bubble: str = "",
     avatar: str = "ghostmi",
     ink: str = "theme",
-    permission: bool = False,
 ) -> None:
     # The bubble is the agent's last reply: 0600, like the transcript.
     private.write_text(
@@ -40,7 +37,6 @@ def write(
                 "bubble": bubble,
                 "avatar": avatar,
                 "ink": ink,
-                "permission": bool(permission),
                 "updated": int(time.time()),
             }
         ),

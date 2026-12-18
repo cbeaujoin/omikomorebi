@@ -41,9 +41,10 @@ def sandbox(monkeypatch):
     from omikomorebi import omarchy
 
     monkeypatch.setattr(omarchy, "version", lambda: "4.6.0-1")
-    # The companion workspace is a real path under HOME by default. Tests that
-    # apply the permission policy must never write it; point the default at
-    # the sandbox. A test that needs a workspace sets `agent_dir` itself.
+    # The companion workspace is a real path under HOME by default, and the
+    # agent's instruction file is written into it on startup: tests must never
+    # write it, so point the default at the sandbox. A test that needs a
+    # workspace sets `agent_dir` itself.
     from omikomorebi import config
 
     monkeypatch.setitem(

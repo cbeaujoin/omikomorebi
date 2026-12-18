@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import commands, config, loops, omarchy
-from .agent import agentchat, contract, policy, skills
+from .agent import agentchat, contract, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
 from .state import write
@@ -110,12 +110,6 @@ class Daemon:
         self._tts_process: subprocess.Popen | None = None
         self.roaming = roaming.Roaming()
         self.activity = activity.Activity()
-        # OpenCode is parked on a permission request. The watcher sets it, the
-        # bubble and the bar read it, and it holds off the sleep. `permission_
-        # notified` says whether the desktop notification already fired, so a
-        # request is announced once — later, if the chat was in front.
-        self.permission_pending = False
-        self.permission_notified = False
         # The mood the client is showing, if any. The idle rotation avoids
         # repeating it; the client reverts to the state face on its own.
         self.mood = ""
@@ -167,9 +161,6 @@ class Daemon:
         self._server = server
         self._spawn(self._accept_loop, "accept")
         self.set_state("idle")
-        # A stale policy from an earlier version must not keep asking (or a
-        # freshly enabled one must be in place before the first chat turn).
-        self._apply_policy(config.config())
         self._apply_skills(config.config())
         if hyprland.available():
             self.ptt.tick(force=True)
@@ -181,7 +172,7 @@ class Daemon:
             self._spawn(lambda: loops.desktop_loop(self), "desktop")
             self._spawn(lambda: loops.ptt_loop(self), "ptt-key")
         self._spawn(lambda: loops.media_loop(self), "media")
-        self._spawn(lambda: loops.permission_loop(self), "permission")
+        self._spawn(lambda: loops.agent_loop(self), "agent")
         self._spawn(lambda: loops.always_loop(self), "always-listen")
         self._spawn(lambda: loops.wake_loop(self), "wake")
 
@@ -222,10 +213,6 @@ class Daemon:
             # the state file's bare defaults (Ghostmi in the theme accent).
             self.state = "offline"
             self.bubble = ""
-            # No daemon is left to answer it, so a pending permission goes
-            # with the state: the bar must stop pulsing for an answer that
-            # can no longer be given until the next start.
-            self.permission_pending = False
             try:
                 self._mirror()
             except OSError:
@@ -383,7 +370,6 @@ class Daemon:
         if str(settings.get("tts") or "off") != pocket.id:
             pocket.shutdown()
         self.roaming.reset_dwell()
-        self._apply_policy(settings)
         self._apply_skills(settings)
         # The bar reads the mirrored file, not the socket: write the new
         # avatar/state so its face changes with the overlay's.
@@ -399,19 +385,6 @@ class Daemon:
             return
         for problem in result.get("problems") or []:
             print(f"omikomorebi: skills not linked ({problem})", flush=True)
-
-    def _apply_policy(self, settings: dict) -> None:
-        """Keep the workspace's OpenCode permission policy in step."""
-        try:
-            result = policy.apply(agentchat.agent_dir(), bool(settings.get("agent_ask")))
-        except OSError as error:
-            print(f"omikomorebi: permission policy not applied ({error})", flush=True)
-            return
-        if not result.get("ok"):
-            print(
-                f"omikomorebi: permission policy not applied ({result.get('error')})",
-                flush=True,
-            )
 
     # ------------------------------------------------------------------- mutes
 
@@ -692,24 +665,6 @@ class Daemon:
         if self.state == "sleeping":
             self.set_state("idle")
 
-    def set_permission_pending(self, active: bool) -> None:
-        """Raise or clear the "waiting on you" cue.
-
-        A request is a reason to stay awake, and both edges restart the quiet
-        clock: the sleep countdown should start when the request is dealt
-        with, not from mid-turn. `loops.permission_notify` owns the desktop
-        notification: a request is announced once, and later than this if the
-        chat had the user's attention when it arrived.
-        """
-        active = bool(active)
-        if active == self.permission_pending:
-            return
-        self.permission_pending = active
-        self.permission_notified = False
-        self.note_turn()
-        self._mirror()
-        self.push("permission " + ("1" if active else "0"))
-
     def rest_step(self, now: float) -> None:
         """Fall asleep after the configured quiet spell.
 
@@ -720,10 +675,6 @@ class Daemon:
         if self.state != "idle" or self.panel_open or self.vanish:
             return
         if self.media != "none":
-            return
-        # A request is the opposite of quiet: the user has not dealt with the
-        # turn yet, so the character stays up to hold the bubble.
-        if self.permission_pending:
             return
         try:
             minutes = float(config.config().get("sleep_after") or 0)
@@ -785,7 +736,6 @@ class Daemon:
                 self.bubble,
                 str(settings.get("avatar") or avatars.default_id()),
                 str(settings.get("ink") or "theme"),
-                self.permission_pending,
             )
 
     # --------------------------------------------------------------------- ctl
