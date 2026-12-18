@@ -47,7 +47,6 @@ Item {
   signal resetRequested()
   signal openRequested()
   signal terminalRequested(string text)
-  signal permissionRequested(string id, string decision)
   signal popoutRequested()
   signal dockRequested()
 
@@ -68,8 +67,6 @@ Item {
   // a headless agent's transcript is ours alone, so the button stays hidden.
   readonly property bool canOpen:
     !!(chat && chat.session && /^ses_[A-Za-z0-9_-]+$/.test(String(chat.session.id)))
-  // OpenCode may be waiting for the user before it continues.
-  readonly property var permissions: chat && chat.permissions ? chat.permissions : []
 
   // Omarchy's native make-* skills, once Omarchy has linked them. The starters
   // are a read-only view of those links: no link, no offer. The text names the
@@ -277,58 +274,6 @@ Item {
     background: root.background
   }
 
-  // A small text action: copy, retry, or one of the follow-ups. `on` is the
-  // enabled state; a disabled action stays visible so the row does not jump.
-  component TinyButton: Rectangle {
-    id: button
-    property string label: ""
-    property bool on: true
-    property color ink: "#cacccc"
-    signal clicked()
-
-    width: textItem.implicitWidth + 14
-    height: 18
-    radius: 4
-    color: button.on ? Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.07)
-                     : "transparent"
-    border.width: 1
-    border.color: Qt.rgba(button.ink.r, button.ink.g, button.ink.b,
-                          button.on ? 0.22 : 0.08)
-    // A small action is a control too: Tab reaches it, Return/Enter/Space
-    // presses it, and a screen reader reads its label.
-    activeFocusOnTab: button.on
-    Keys.onReturnPressed: button.clicked()
-    Keys.onEnterPressed: button.clicked()
-    Keys.onSpacePressed: button.clicked()
-    Accessible.role: Accessible.Button
-    Accessible.name: button.label
-    Accessible.onPressAction: button.clicked()
-
-    Text {
-      id: textItem
-      anchors.centerIn: parent
-      text: button.label
-      color: button.on ? button.ink
-                       : Qt.rgba(button.ink.r, button.ink.g, button.ink.b, 0.28)
-      font.family: root.fontFamily
-      font.pixelSize: root.fontPx(9)
-    }
-    MouseArea {
-      anchors.fill: parent
-      enabled: button.on
-      cursorShape: Qt.PointingHandCursor
-      onClicked: button.clicked()
-    }
-    Rectangle {
-      anchors.fill: parent
-      radius: button.radius
-      color: "transparent"
-      border.width: 2
-      border.color: root.accent
-      visible: button.activeFocus
-    }
-  }
-
   // The expanded bubble: same rounded surface, same ink accent. It grows
   // from the bubble's spot rather than appearing as an unrelated panel.
   Rectangle {
@@ -434,115 +379,10 @@ Item {
       wrapMode: Text.WordWrap
     }
 
-    // Pending permission requests: OpenCode (or a headless Claude turn) is
-    // waiting for Allow or Deny before it can continue. They sit above the transcript, so the answer
-    // is always in reach.
-    Column {
-      id: permissionCards
-      anchors.top: status.visible ? status.bottom : chatHeader.bottom
-      anchors.topMargin: 6
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.leftMargin: 12
-      anchors.rightMargin: 12
-      spacing: 4
-      height: childrenRect.height
-
-      Repeater {
-        model: root.permissions
-        delegate: Rectangle {
-          id: permissionCard
-          required property var modelData
-
-          width: permissionCards.width
-          height: permissionColumn.implicitHeight + 12
-          radius: 6
-          color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-          border.width: 1
-          border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
-
-          Column {
-            id: permissionColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 6
-            spacing: 3
-
-            Text {
-              width: parent.width
-              text: "The agent wants to: " + String(permissionCard.modelData.title || "")
-              // The agent writes these: AutoText would fetch an <img> in a
-              // command line before the user has said allow or deny.
-              textFormat: Text.PlainText
-              color: root.accent
-              font.family: root.fontFamily
-              font.pixelSize: root.fontPx(10)
-              font.bold: true
-              wrapMode: Text.WordWrap
-            }
-            Text {
-              width: parent.width
-              visible: text !== ""
-              text: String(permissionCard.modelData.detail || "")
-              textFormat: Text.PlainText
-              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
-              // A command line stays monospace, whatever the shell font.
-              font.family: "monospace"
-              font.pixelSize: root.fontPx(9)
-              wrapMode: Text.WrapAnywhere
-              // Every argument is in the detail; the card shows as much of it
-              // as fits, and the daemon names what it had to leave out.
-              maximumLineCount: 5
-              elide: Text.ElideRight
-            }
-            Row {
-              spacing: 4
-              TinyButton {
-                label: "allow once"
-                ink: root.foreground
-                onClicked: root.permissionRequested(
-                  String(permissionCard.modelData.id), "once")
-              }
-              TinyButton {
-                label: "always"
-                ink: root.foreground
-                onClicked: root.permissionRequested(
-                  String(permissionCard.modelData.id), "always")
-              }
-              TinyButton {
-                label: "deny"
-                ink: root.foreground
-                onClicked: root.permissionRequested(
-                  String(permissionCard.modelData.id), "reject")
-              }
-            }
-
-            // "always" is not a switch on the ask-before-acting setting: the
-            // agent stores the rule in its own workspace, so it lasts for this
-            // conversation's folder and nowhere else. It pins the tool's
-            // target (a command, a file, a page), never the whole tool.
-            Text {
-              width: parent.width
-              text: permissionCard.modelData.scope
-                ? "always allows " + String(permissionCard.modelData.scope)
-                  + ", saved for this workspace"
-                : "always saves this rule for this workspace"
-              color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.4)
-              font.family: root.fontFamily
-              font.pixelSize: root.fontPx(9)
-              wrapMode: Text.WordWrap
-            }
-          }
-        }
-      }
-    }
-
     // -------------------------------------------------------------- messages
     ListView {
       id: list
-      anchors.top: permissionCards.height > 0 ? permissionCards.bottom
-                 : (status.visible ? status.bottom : chatHeader.bottom)
+      anchors.top: status.visible ? status.bottom : chatHeader.bottom
       anchors.topMargin: 6
       anchors.left: parent.left
       anchors.right: parent.right

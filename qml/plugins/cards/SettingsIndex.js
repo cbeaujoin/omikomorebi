@@ -64,8 +64,6 @@ var entries = [
     keywords: "reply language answer agent contract translation french english" },
   { section: "agent", anchor: "sec-workspace", label: "Workspace and new session",
     keywords: "workspace folder directory session new conversation reset" },
-  { section: "agent", anchor: "sec-acting", label: "Ask before acting",
-    keywords: "permission permissions approve allow deny acting shell edit ask safety" },
   { section: "agent", anchor: "sec-skills", label: "Skills (Mocchi triage)",
     keywords: "skills mocchi triage omarchy agents.md install link opencode diagnose crash" },
 

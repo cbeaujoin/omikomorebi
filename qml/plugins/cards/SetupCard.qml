@@ -655,14 +655,12 @@ Item {
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: root.fontPx(12)
-        text: "Last thing: who should I think with, which language should I answer in, and what may they do?"
+        text: "Last thing: who should I think with, and which language should I answer in?"
       }
       SectionLabel { dialect: root; text: "Chat agent"; width: parent.width }
       AgentPicker { dialect: root }
       SectionLabel { dialect: root; text: "Reply language"; width: parent.width }
       LanguagePicker { dialect: root; mode: "reply" }
-      SectionLabel { dialect: root; text: "Ask before acting"; width: parent.width }
-      AgentAskPicker { dialect: root }
       SectionLabel { dialect: root; text: "Skills"; width: parent.width }
       SkillsPicker { dialect: root }
       SectionLabel { dialect: root; text: "Ready"; width: parent.width }
