@@ -179,9 +179,6 @@ DEFAULTS = {
     "motion_on": True,  # the visual transit animation, independent of the cadence
     # Minutes of quiet before falling asleep; 0 keeps the character awake.
     "sleep_after": 0,
-    # Ask before the agent runs a command, edits, or reaches the web. Writes
-    # the companion workspace's opencode.json; off leaves OpenCode's default.
-    "agent_ask": True,
     "media": {
         "mute_voice": False,
         "mute_listen": False,

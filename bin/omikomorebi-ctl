@@ -186,8 +186,7 @@ def main(argv: list[str]) -> int:
         )
         return 0
     if cmd == "chat":
-        # What the permission notification's Answer action runs: summon Omi
-        # straight into the conversation waiting on the request.
+        # Summon Omi straight into the conversation.
         subprocess.run(
             ["omarchy-shell", "shell", "summon", PLUGIN_ID, json.dumps({"chat": True})],
             check=False,

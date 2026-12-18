@@ -65,8 +65,8 @@ class Agent:
 # The unattended argv per known agent. `{prompt}` is a standalone token that
 # agentchat replaces with stdin (or, for `{prompt_file}`, a private file):
 # the chat text never goes into the process arguments. The table carries only
-# the flags that make an agent non-interactive; approval-bypass flags live in
-# ALLOW_ALL and are used only when the user turns "Ask before acting" off.
+# the flags that make an agent non-interactive; the allow-all flags live in
+# ALLOW_ALL and are always inserted, so a chat turn runs unattended.
 # An agent absent from the table is listed but greyed out.
 CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "pi": ("pi", "-p", "{prompt}"),
@@ -83,9 +83,9 @@ CAPABILITIES: dict[str, tuple[str, ...] | None] = {
     "muse": ("muse", "exec", "--prompt-file", "{prompt_file}"),
 }
 
-# The unattended flags that let an agent act without asking. They are opt-in
-# (`agent_ask` off): by default a headless run keeps the agent's own approval
-# policy, so an unapproved tool call is denied rather than silently allowed.
+# The unattended flags that let an agent act without asking. `headless()`
+# inserts them into every run, so a chat turn never stops on a permission
+# prompt: an unapproved tool call is allowed rather than denied.
 ALLOW_ALL: dict[str, tuple[str, ...]] = {
     "pi": (),
     "omp": ("--auto-approve",),
@@ -99,14 +99,6 @@ ALLOW_ALL: dict[str, tuple[str, ...]] = {
 }
 # Driven through the local service API instead of an argv (see agentchat).
 _SERVICE = {"opencode"}
-
-# The drivable agents that have no approval step to keep: an empty ALLOW_ALL
-# can mean "nothing to remove" (pi) as well as "already safe by default"
-# (codex exec's read-only sandbox). These act without asking whatever
-# "Ask before acting" says, so Settings must not present them as guarded.
-NO_APPROVAL: dict[str, str] = {
-    "pi": "no permission prompts; approval gates exist only as pi extensions",
-}
 
 # The menu agents with no unattended one-shot mode this daemon can drive.
 # They are listed (and greyed) in Settings, and the chat's terminal button
@@ -349,19 +341,16 @@ def name(agent_id: str) -> str:
     return agent.name if agent else str(agent_id or "")
 
 
-def headless(agent_id: str, ask: bool = True) -> tuple[str, ...] | None:
-    """The unattended argv, with approval bypass only when the user opted out.
+def headless(agent_id: str) -> tuple[str, ...] | None:
+    """The unattended argv, with the allow-all flags always inserted.
 
-    `ask` mirrors the workspace's "Ask before acting" setting. Left on (the
-    default), a headless run keeps the agent's own permission policy; turned
-    off, the agent's allow-all flags are inserted before the prompt token.
+    The agent's allow-all flags go before the prompt token (and before the
+    option that owns it), so a chat turn never stops on a permission prompt.
     """
     agent = get(agent_id)
     if not agent or not agent.headless:
         return None
     spec = agent.headless
-    if ask:
-        return spec
     flags = ALLOW_ALL.get(agent.id, ())
     if not flags:
         return spec
@@ -476,9 +465,8 @@ def catalogue(configured: str = "") -> list[dict]:
 
     `default` is the system default (what `omarchy-default-agent` prints —
     a display chip: Omi adopted it on first resolve and owns the choice
-    since), `selected` is what Omi is set to use, `drivable` says
-    whether a headless daemon can reach it at all, and `asks` whether
-    "Ask before acting" means anything for it (see `NO_APPROVAL`).
+    since), `selected` is what Omi is set to use, and `drivable` says
+    whether a headless daemon can reach it at all.
     """
     system_default = default_agent()
     resolved = resolve(configured)
@@ -490,8 +478,6 @@ def catalogue(configured: str = "") -> list[dict]:
                 "name": agent.name,
                 "installed": _installed(agent),
                 "drivable": agent.drivable,
-                # False when "Ask before acting" cannot hold for this agent.
-                "asks": agent.id not in NO_APPROVAL,
                 "default": agent.id == system_default,
                 "selected": agent.id == resolved,
             }

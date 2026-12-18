@@ -17,7 +17,6 @@ import pytest
 
 from omikomorebi import config
 from omikomorebi.agent import agentchat, agents
-from omikomorebi.server import socket_path as server_socket_path
 
 
 @pytest.fixture(autouse=True)
@@ -286,179 +285,26 @@ def test_the_prompt_reaches_an_agent_that_only_takes_a_file(workspace, menu, mon
     history = agentchat.history(30, True)
     assert history["messages"][-1]["text"] == "hi muse"
     assert seen["argv"][:2] == ["muse", "exec"]
-    assert seen["argv"][2] == "--prompt-file"
+    # Unattended from day one: muse's allow-all flag is always inserted,
+    # before --prompt-file so it cannot swallow the file path as its value.
+    assert seen["argv"][2:4] == ["--approval-mode", "never"]
+    assert seen["argv"][4] == "--prompt-file"
     assert seen["stdin"] is None
     assert seen["text"].endswith("say ok")
     assert seen["mode"] == "600"
     assert not Path(seen["argv"][-1]).exists()  # the private file is cleaned up
 
 
-def test_bypass_flags_need_an_explicit_opt_out(workspace, menu, monkeypatch):
+def test_headless_agents_run_unattended_with_the_allow_all_flags(
+    workspace, menu, monkeypatch
+):
+    # The approval feature is gone: no agent parks on a permission card,
+    # so every headless run carries its allow-all flags from day one.
     config.update({"agent": "claude"})
-    seen = _capture_headless(monkeypatch)
-    # Ask before acting: no bypass flag, and the prompts go to Omi's card.
-    assert seen[:3] == ["claude", "-p", "--no-session-persistence"]
-    assert seen[seen.index("--permission-prompt-tool") + 1] == agentchat.APPROVE_TOOL
-    assert "--permission-mode" not in seen
-
-    config.update({"agent_ask": False})
     assert _capture_headless(monkeypatch) == [
         "claude", "-p", "--no-session-persistence", "--permission-mode", "auto"
     ]
-
-
-def test_claude_gets_omis_approval_tool_only_while_asking(workspace, menu, monkeypatch):
-    config.update({"agent": "claude"})
-    argv = _capture_headless(monkeypatch)
-    servers = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
-    server = servers["omikomorebi"]
-    assert server["args"][0] == str(agentchat.APPROVE_SCRIPT)
-    assert Path(server["args"][0]).is_file()
-    assert server["args"][1:3] == ["--socket", str(server_socket_path())]
-    # A token per run: a request from another process of the same user
-    # cannot attach itself to Omi's turn.
-    assert server["args"][3] == "--token"
-    assert len(server["args"][4]) == 32
-
-    config.update({"agent_ask": False})
-    assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
-
-
-def test_other_headless_agents_get_no_approval_tool(workspace, menu, monkeypatch):
-    config.update({"agent": "codex"})
-    assert "--permission-prompt-tool" not in _capture_headless(monkeypatch)
-
-
-def _hold_a_claude_run(monkeypatch):
-    """A fake running claude turn: request_permission needs one to ask."""
-    monkeypatch.setitem(agentchat._PROCS, "claude", object())
-    config.update({"agent": "claude"})
-
-
-def _ask_in_background(tool, tool_input, **kwargs):
-    out = []
-    thread = threading.Thread(
-        target=lambda: out.append(agentchat.request_permission(tool, tool_input, **kwargs))
-    )
-    thread.start()
-    deadline = time.time() + 2
-    while not agentchat._PENDING and time.time() < deadline and thread.is_alive():
-        time.sleep(0.01)
-    return thread, out
-
-
-def test_a_claude_request_shows_on_the_card_and_once_allows_it(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    thread, out = _ask_in_background("Bash", {"command": "touch hello.txt"})
-
-    rows = agentchat.history(30, True)["permissions"]
-    assert [(row["title"], row["detail"]) for row in rows] == [
-        ("Run a command", "command: touch hello.txt")
-    ]
-
-    reply = agentchat.reply_permission(rows[0]["id"], "once")
-    thread.join(2)
-    assert reply["ok"] is True
-    # The answered row leaves the reply's own list, not only the next poll's.
-    assert reply["permissions"] == []
-    assert out == [{"behavior": "allow", "updatedInput": {"command": "touch hello.txt"}}]
-    assert agentchat.history(30, True)["permissions"] == []
-
-
-def test_reject_and_silence_deny(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    thread, out = _ask_in_background("Write", {"file_path": "/tmp/x", "content": "y"})
-    request_id = agentchat.history(30, True)["permissions"][0]["id"]
-    agentchat.reply_permission(request_id, "reject")
-    thread.join(2)
-    assert out[0]["behavior"] == "deny"
-
-    assert agentchat.request_permission("Write", {"file_path": "/tmp/x"}, timeout=0.05) == {
-        "behavior": "deny", "message": "the user did not answer in time",
-    }
-
-
-def test_always_allows_the_same_command_again_until_reset(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    thread, _ = _ask_in_background("Bash", {"command": "ls"})
-    agentchat.reply_permission(agentchat.history(30, True)["permissions"][0]["id"], "always")
-    thread.join(2)
-
-    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=0.05)["behavior"] == "allow"
-    # Another command is another question.
-    assert agentchat.request_permission("Bash", {"command": "rm -rf x"}, timeout=0.05)["behavior"] == "deny"
-
-    agentchat.reset()
-    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=0.05)["behavior"] == "deny"
-
-
-def test_no_run_means_no_card(workspace, menu):
-    config.update({"agent": "claude"})
-    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=5)["behavior"] == "deny"
-    assert agentchat._PENDING == {}
-
-
-def test_stopping_the_run_denies_its_open_request(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    monkeypatch.setattr(agentchat, "_stop_process", lambda process, grace=0.3: None)
-    thread, out = _ask_in_background("Bash", {"command": "sleep 100"})
-    agentchat.interrupt()
-    thread.join(2)
-    assert out[0]["behavior"] == "deny"
-
-
-def test_the_watcher_sees_a_claude_request(workspace, menu, monkeypatch):
-    # The bar cue, the bubble hold and the notification read this probe:
-    # a Claude request must be in it, not only OpenCode's.
-    _hold_a_claude_run(monkeypatch)
-    thread, _ = _ask_in_background("Bash", {"command": "ls"})
-    info = agentchat.watch()
-    assert info["ok"] is True
-    assert [row["title"] for row in info["permissions"]] == ["Run a command"]
-    agentchat.reply_permission(info["permissions"][0]["id"], "once")
-    thread.join(2)
-    assert agentchat.watch()["permissions"] == []
-
-
-def test_a_second_answer_to_a_real_request_resolves_quietly(workspace, menu, monkeypatch):
-    # Timed out or settled, the request is answered; a click that lands after
-    # is still a click, not a failure.
-    _hold_a_claude_run(monkeypatch)
-    thread, _ = _ask_in_background("Bash", {"command": "ls"})
-    request_id = agentchat.history(30, True)["permissions"][0]["id"]
-    agentchat.reply_permission(request_id, "once")
-    thread.join(2)
-    reply = agentchat.reply_permission(request_id, "once")
-    assert reply["ok"] is True and reply["resolved"] is True
-    assert reply["permissions"] == []
-
-
-def test_an_id_the_daemon_never_issued_is_refused(workspace, menu):
-    # A decision names a request the daemon issued; a made-up id is not a
-    # stale click, and must not count as an answer.
-    reply = agentchat.reply_permission("omi" + "0" * 16, "once")
-    assert reply["ok"] is False
-    assert "unknown permission request" in reply["error"]
-
-
-def test_an_answered_request_is_not_listed_as_pending(workspace, menu):
-    # The waiting thread drops the entry in its `finally`, which can run after
-    # reply_permission has already built its answer: an entry whose event is
-    # set is answered, and an answered request is not pending.
-    config.update({"agent": "claude"})
-    request_id = "omi" + "0" * 16
-    entry = {"agent": "claude", "tool": "Write", "input": {},
-             "title": "Write a file", "detail": "/tmp/x",
-             "event": threading.Event(), "decision": "once"}
-    entry["event"].set()
-    with agentchat._LOCK:
-        agentchat._PENDING[request_id] = entry
-    try:
-        assert agentchat._local_permissions("claude") == []
-        assert agentchat.history(30, True)["permissions"] == []
-    finally:
-        with agentchat._LOCK:
-            agentchat._PENDING.pop(request_id, None)
+    assert "agent_ask" not in config.config()
 
 
 def _slow_child(seconds: float) -> list[str]:
@@ -466,87 +312,9 @@ def _slow_child(seconds: float) -> list[str]:
             f"import time; time.sleep({seconds}); print('done')"]
 
 
-def test_a_wait_for_the_user_extends_the_run(workspace):
-    # The limit covers the agent's work, not the time the user takes to
-    # answer a permission card: granted seconds push the deadline back.
-    result = agentchat._run_command(_slow_child(0.4), ".", 0.2, extra=lambda: 0.6)
-    assert "done" in result.stdout
-
-
 def test_a_run_without_an_answer_is_stopped_at_the_limit(workspace):
     with pytest.raises(subprocess.TimeoutExpired):
         agentchat._run_command(_slow_child(30), ".", 0.2)
-
-
-def test_the_answer_wait_is_recorded_for_its_run(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    thread, _ = _ask_in_background("Write", {"file_path": "/tmp/x"})
-    request_id = agentchat.history(30, True)["permissions"][0]["id"]
-    time.sleep(0.05)
-    agentchat.reply_permission(request_id, "once")
-    thread.join(2)
-    assert agentchat._WAITED.get("claude", 0.0) >= 0.05
-
-
-def test_a_request_must_carry_its_runs_token(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    monkeypatch.setitem(agentchat._RUN_TOKEN, "claude", "run-token")
-    # Another process of the same user has no token: no card, and a denial.
-    assert agentchat.request_permission("Bash", {"command": "ls"}, timeout=2) == {
-        "behavior": "deny", "message": "no companion turn is running",
-    }
-
-    thread, out = _ask_in_background("Bash", {"command": "ls"}, token="run-token")
-    rows = agentchat.history(30, True)["permissions"]
-    assert [row["detail"] for row in rows] == ["command: ls"]
-    agentchat.reply_permission(rows[0]["id"], "once")
-    thread.join(2)
-    assert out[0]["behavior"] == "allow"
-
-
-def test_the_card_shows_every_argument_and_names_what_it_hides():
-    # A marketplace review called this out: the card showed one field, so a
-    # Write showed the path and hid the content it would write.
-    title, detail = agentchat._describe(
-        "Write", {"file_path": "/tmp/x", "content": "hello", "timeout": 1000}
-    )
-    assert title == "Write a file"
-    assert "file_path: /tmp/x" in detail.splitlines()
-    assert "content: hello" in detail.splitlines()
-    assert detail.splitlines()[-1] == "… 1 more argument not shown"
-
-
-def test_a_long_argument_is_cut_with_a_marker():
-    _, detail = agentchat._describe("Bash", {"command": "echo " + "x" * 2000})
-    assert detail.startswith("command: echo ")
-    assert detail.endswith(" …")
-    assert len(detail) <= agentchat.DETAIL_LIMIT
-
-
-def test_always_pins_the_tools_target_not_the_whole_tool():
-    one = agentchat._always_key("Write", {"file_path": "/a", "content": "one"})
-    two = agentchat._always_key("Write", {"file_path": "/b", "content": "one"})
-    same_file = agentchat._always_key("Write", {"file_path": "/a", "content": "two"})
-    assert one != two
-    assert one == same_file
-    assert agentchat._always_key("Bash", {"command": "ls"}) != agentchat._always_key(
-        "Bash", {"command": "rm x"}
-    )
-
-
-def test_always_without_a_target_pins_the_exact_request():
-    one = agentchat._always_key("Task", {"prompt": "do a"})
-    assert one != agentchat._always_key("Task", {"prompt": "do b"})
-    assert one == agentchat._always_key("Task", {"prompt": "do a"})
-
-
-def test_the_card_names_what_always_pins(workspace, menu, monkeypatch):
-    _hold_a_claude_run(monkeypatch)
-    thread, _ = _ask_in_background("Write", {"file_path": "/tmp/x", "content": "y"})
-    rows = agentchat.history(30, True)["permissions"]
-    assert rows[0]["scope"] == "this file"
-    agentchat.reply_permission(rows[0]["id"], "once")
-    thread.join(2)
 
 
 def _capture_headless(monkeypatch):
@@ -930,87 +698,6 @@ def test_interrupt_stops_a_run_left_over_from_another_agent(workspace, monkeypat
     assert agentchat._CANCEL["pi"].is_set()
 
 
-# ------------------------------------------------------------------ permissions
-
-
-def _with_permissions(client, requests):
-    def request(path, payload=None):
-        if path.endswith("/permission") and payload is None:
-            client.calls.append((path, payload))
-            return {"data": requests}
-        return client(path, payload)
-
-    return request
-
-
-def test_history_shapes_pending_permission_requests(workspace, monkeypatch):
-    client = FakeOpencode()
-    monkeypatch.setattr(
-        agentchat,
-        "_request",
-        _with_permissions(client, [{
-            "id": "per_1",
-            "sessionID": "ses_omi",
-            "action": "bash",
-            "resources": ["git status", "ls"],
-            "message": "Run git status?",
-        }]),
-    )
-
-    reply = agentchat.history(30, False)
-
-    assert reply["permissions"] == [{
-        "id": "per_1",
-        "title": "Run git status?",
-        "detail": "git status\nls",
-    }]
-
-
-def test_history_without_permissions_is_empty(workspace, monkeypatch):
-    client = FakeOpencode()
-    monkeypatch.setattr(agentchat, "_request", client)
-
-    assert agentchat.history(30, False)["permissions"] == []
-
-
-def test_permission_reply_posts_the_decision(workspace, monkeypatch):
-    client = FakeOpencode()
-    calls = []
-
-    def request(path, payload=None):
-        calls.append((path, payload))
-        if "/permission/" in path:
-            return None
-        return client(path, payload)
-
-    monkeypatch.setattr(agentchat, "_request", request)
-
-    reply = agentchat.reply_permission("per_1", "once")
-
-    assert reply["ok"] is True
-    assert (
-        "/api/session/ses_omi/permission/per_1/reply",
-        {"decision": "once"},
-    ) in calls
-
-
-def test_permission_reply_rejects_bad_input(workspace, monkeypatch):
-    client = FakeOpencode()
-    monkeypatch.setattr(agentchat, "_request", client)
-
-    assert agentchat.reply_permission("nope", "once")["ok"] is False
-    assert agentchat.reply_permission("per_1", "maybe")["ok"] is False
-
-
-def test_permissions_are_opencode_only(workspace):
-    config.update({"agent": "pi"})
-
-    reply = agentchat.reply_permission("per_1", "once")
-
-    assert reply["ok"] is False
-    assert "opencode" in reply["error"]
-
-
 def test_the_reply_language_is_part_of_the_contract():
     config.update({"language": "Français"})
     text = agentchat.instructions()
@@ -1063,24 +750,21 @@ def test_a_language_change_reinstructs_the_session(monkeypatch, workspace):
     assert "Always answer in Français" in fake.prompts[2]
 
 
-# ------------------------------------------------------------- the permission watch
+# ------------------------------------------------------------- the busy watch
 
 
-def test_watch_reports_busy_and_pending(monkeypatch, workspace):
+def test_watch_reports_busy(monkeypatch, workspace):
     monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
     monkeypatch.setattr(
         agentchat,
         "_opencode_session",
         lambda directory: ("ses_omi", {"time": {"busy": 5, "idle": 1}}),
     )
-    pending = [{"id": "per_1", "title": "run ls", "detail": "bash ls"}]
-    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: pending)
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [], raising=False)
 
     info = agentchat.watch()
 
-    assert info["ok"] is True
-    assert info["busy"] is True
-    assert info["permissions"] == pending
+    assert info == {"ok": True, "busy": True}
 
 
 def test_watch_reports_a_quiet_session(monkeypatch, workspace):
@@ -1090,17 +774,17 @@ def test_watch_reports_a_quiet_session(monkeypatch, workspace):
         "_opencode_session",
         lambda directory: ("ses_omi", {"time": {"busy": 1, "idle": 9}}),
     )
-    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [], raising=False)
 
     info = agentchat.watch()
 
-    assert info == {"ok": True, "busy": False, "permissions": []}
+    assert info == {"ok": True, "busy": False}
 
 
 def test_watch_reports_a_quiet_headless_agent(monkeypatch):
     """Another agent is not refused: it is quiet, and quiet is a state."""
     monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
-    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
+    assert agentchat.watch() == {"ok": True, "busy": False}
 
 
 def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
@@ -1114,61 +798,13 @@ def test_watch_swallows_an_unreachable_service(monkeypatch, workspace):
 
 
 def test_watch_needs_no_arming(monkeypatch):
-    """The watcher probes unconditionally: a request between polls is still seen."""
+    """The watcher probes unconditionally: a busy turn between polls is still seen."""
     monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
     monkeypatch.setattr(
         agentchat, "_opencode_session", lambda directory: ("ses_omi", {"time": {}})
     )
-    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [])
-    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
-
-
-def test_a_resolved_request_is_not_an_error(monkeypatch, workspace):
-    """Clicking a request OpenCode already resolved must not read as a failure.
-
-    The id is gone by the time it is clicked — answered in the TUI, expired,
-    or answered twice — and a 404 for it is the *answer*, not an error.
-    """
-    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
-    monkeypatch.setattr(
-        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
-    )
-
-    def client(path, payload=None):
-        if path.endswith("/reply"):
-            raise RuntimeError(
-                'opencode API 404: {"_tag":"PermissionNotFoundError",'
-                '"requestID":"per_gone","message":"not found"}'
-            )
-        return {"data": []}
-
-    monkeypatch.setattr(agentchat, "_request", client)
-
-    reply = agentchat.reply_permission("per_gone", "once")
-
-    assert reply["ok"] is True
-    assert reply["resolved"] is True
-    assert reply["permissions"] == []
-
-
-def test_a_reply_carries_the_requests_that_remain(monkeypatch, workspace):
-    """The panel must drop a resolved row at once, not on the next poll."""
-    monkeypatch.setattr(agentchat, "selected_agent", lambda: "opencode")
-    monkeypatch.setattr(
-        agentchat, "_opencode_session", lambda directory: ("ses_omi", {})
-    )
-
-    def client(path, payload=None):
-        if path.endswith("/reply"):
-            return {"data": {}}
-        return {"data": [{"id": "per_other", "action": "shell", "resources": ["ls"]}]}
-
-    monkeypatch.setattr(agentchat, "_request", client)
-
-    reply = agentchat.reply_permission("per_x", "once")
-
-    assert reply["ok"] is True
-    assert [row["id"] for row in reply["permissions"]] == ["per_other"]
+    monkeypatch.setattr(agentchat, "_permissions", lambda session_id: [], raising=False)
+    assert agentchat.watch() == {"ok": True, "busy": False}
 
 
 def test_watch_reports_a_headless_run(monkeypatch):
@@ -1176,7 +812,7 @@ def test_watch_reports_a_headless_run(monkeypatch):
     monkeypatch.setattr(agentchat, "selected_agent", lambda: "claude")
     agentchat._BUSY["claude"] = True
     try:
-        assert agentchat.watch() == {"ok": True, "busy": True, "permissions": []}
+        assert agentchat.watch() == {"ok": True, "busy": True}
     finally:
         agentchat._BUSY["claude"] = False
-    assert agentchat.watch() == {"ok": True, "busy": False, "permissions": []}
+    assert agentchat.watch() == {"ok": True, "busy": False}

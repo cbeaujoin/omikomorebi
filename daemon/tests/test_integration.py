@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from omikomorebi import commands, config
+from omikomorebi import config
 from omikomorebi.agent import agentchat
 from omikomorebi.desktop import hyprland, media
 from omikomorebi.server import Daemon, socket_path
@@ -203,32 +203,6 @@ def test_panel_verb_pauses_and_resumes_the_daemon(daemon):
 
 
 # ------------------------------------------------------------------------ ctl
-
-
-def test_turning_ask_before_acting_off_asks_the_system(daemon, monkeypatch):
-    # No connection is a boundary: without the system agent's authorization
-    # the guard stays on, whatever socket the line came from.
-    monkeypatch.setattr(commands.polkit, "authorize",
-                        lambda details=None: (False, "not authorized"))
-    conn = connect()
-    stream = conn.makefile("r")
-    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
-    reply = json.loads(stream.readline())
-    assert reply["ok"] is False
-    assert config.config()["agent_ask"] is True
-    conn.close()
-
-    # With it, the patch goes through.
-    monkeypatch.setattr(commands.polkit, "authorize", lambda details=None: (True, ""))
-    conn = connect()
-    stream = conn.makefile("r")
-    conn.sendall(b'{"cmd": "config set", "patch": {"agent_ask": false}}\n')
-    line = stream.readline().strip()
-    while not line.startswith("{"):  # the config pushes come first
-        line = stream.readline().strip()
-    assert json.loads(line)["ok"] is True
-    assert config.config()["agent_ask"] is False
-    conn.close()
 
 
 def test_ctl_ping_roundtrip(daemon):
