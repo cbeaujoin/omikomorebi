@@ -100,13 +100,22 @@ changes` is what the code does today, which is the contract a bump has to keep.
 ### The native skills and the terminal helpers
 
 - **What:** `/usr/share/omarchy/default/agents/skills/*/SKILL.md`,
-  `omarchy-launch-floating-terminal-with-presentation`, `omarchy agent`.
-- **Where:** `daemon/omikomorebi/agent/skills.py`, `commands.py`.
+  `omarchy-launch-floating-terminal-with-presentation`, and the
+  `omarchy-agent` launcher (`/usr/bin/omarchy-agent`): the chat's hand-offs
+  run it directly, and its `resume_supported` labels are the authority on
+  which agents may take `--session`.
+- **Where:** `daemon/omikomorebi/agent/skills.py`, `commands.py`, and
+  `daemon/omikomorebi/agent/agents.py` (`RESUME_SUPPORTED` mirrors the
+  launcher's labels exactly).
 - **If it changes:** 4.6 took the roster from three (`omarchy`,
   `diagnose-crash`, `omarchy-app`) to seven `omarchy-*` ids. The roster is
   discovered from the tree, and a missing tree falls back to the 4.6 names, so a
   new skill shows up on its own and a plugin release is only needed for labels.
-- **Covered by:** `tests/test_skills.py` (discovery and the fallback).
+  A launcher that marks a different set of agents resumable needs the table in
+  `agents.py` updated in the same release.
+- **Covered by:** `tests/test_skills.py` (discovery and the fallback),
+  `tests/test_agents.py` (the resume table matches the live launcher's
+  `resume_supported=true` labels).
 
 ### The installers and the notification helper
 

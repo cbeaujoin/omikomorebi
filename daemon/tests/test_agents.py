@@ -465,6 +465,26 @@ def _launcher_ids() -> set[str]:
     return ids
 
 
+def _launcher_resume_ids() -> set[str]:
+    """The launcher's `resume_supported=true` labels, from its case block.
+
+    Passing `--session` for any agent the launcher does not mark resumable
+    makes it exit 2, so this set is the authority on resume capability.
+    """
+    text = LIVE_LAUNCHER.read_text()
+    block = text.split('case "$agent" in', 1)[1].split("esac", 1)[0]
+    ids: set[str] = set()
+    labels: set[str] = set()
+    for line in block.splitlines():
+        stripped = line.strip()
+        if stripped == "resume_supported=true":
+            ids |= labels
+            labels = set()
+        elif stripped.endswith(")") and not stripped.startswith("*"):
+            labels = {part.strip().strip('"') for part in stripped[:-1].split("|")}
+    return ids
+
+
 @pytest.mark.skipif(not LIVE_MENU.exists(), reason="no Omarchy install on this machine")
 def test_every_menu_agent_is_drivable_or_reasoned(monkeypatch):
     """A new Omarchy agent must not silently become a grey button.
@@ -515,3 +535,21 @@ def test_the_adapter_names_match_omarchys_launcher(monkeypatch):
         "CAPABILITIES names that omarchy-agent does not launch: "
         f"{sorted((set(agents.CAPABILITIES) | agents._SERVICE) - launcher)}"
     )
+
+
+def test_resume_supported_is_the_only_decision_point():
+    """One table answers "may this agent take --session", for every id."""
+    assert agents.resume_supported("opencode") is True
+    assert agents.resume_supported("kilo") is True
+    assert agents.resume_supported("grok") is False
+    assert agents.resume_supported("not-an-agent") is False
+
+
+@pytest.mark.skipif(
+    not LIVE_LAUNCHER.exists(),
+    reason="no Omarchy install on this machine",
+)
+def test_resume_supported_matches_the_live_launcher():
+    """The resume table mirrors the launcher's own labels exactly: a name we
+    mark resumable that it rejects is an exit 2 on the user's click."""
+    assert {name for name, yes in agents.RESUME_SUPPORTED.items() if yes} == _launcher_resume_ids()

@@ -54,13 +54,15 @@ The panel's header has **new** (start a fresh session; the old one stays in the
 agent's own history) and, for OpenCode, **open** — the same session in its TUI,
 started in the workspace folder. A headless agent has no session to reopen, so
 that button stays hidden. **terminal** appears when the chosen agent has no
-headless mode (or its binary is missing). It opens the system default agent in
-a terminal with Omarchy's own per-agent flags, and leaves the composer's text
-on the clipboard to paste in: `omarchy agent prompt` would put the draft in a
-process argument and pre-approve it whatever ask-before-acting says, and the
-launcher reads no prompt from stdin. That is the way through for the TUI-only
-agents (Antigravity, Amp, Kimi, Ori, OpenClaw, …): the row is not a dead
-button, and the plugin never re-implements the launcher.
+headless mode (or its binary is missing). It runs Omarchy's own launcher,
+`omarchy-agent`, in a terminal started in the workspace folder: the system
+default agent's TUI with the launcher's per-agent flags. When the default agent
+can resume and the chat's stored session belongs to it, the launcher resumes
+that session; otherwise the hand-off is one-way — a fresh TUI. Either way the
+composer's text stays on the clipboard to paste in: no draft ever rides in a
+process argument, and the launcher reads no prompt from stdin. That is the way
+through for the TUI-only agents (Antigravity, Amp, Kimi, Ori, OpenClaw, …): the
+row is not a dead button, and the plugin never re-implements the launcher.
 
 Both buttons open the window once and focused: the window's Hyprland address
 is remembered, and a second click focuses the window that is already open

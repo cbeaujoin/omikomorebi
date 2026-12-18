@@ -1183,13 +1183,22 @@ def test_a_wakeword_patch_reports_the_armed_state(d, sandbox, monkeypatch):
     d.wake.shutdown()
 
 
-def test_agent_open_builds_the_session_window(d, monkeypatch):
-    calls = []
+def _stub_handoff(monkeypatch, calls):
+    """Record `focus_or_launch(kind, argv, cwd)` instead of opening anything."""
     monkeypatch.setattr(
         commands.agentwin, "focus_or_launch",
-        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+        lambda kind, argv, cwd=None: calls.append((kind, argv, cwd)) or {"ok": True},
     )
+
+
+def test_agent_open_session_kind_goes_through_omarchy_agent(d, monkeypatch):
+    """The session window keeps its terminal wrapper, but the command is
+    Omarchy's launcher: the owning agent and its stored session, run inline
+    so the wrapper's own terminal hosts the TUI."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
     monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
     monkeypatch.setattr(
         config, "config",
         lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
@@ -1199,20 +1208,121 @@ def test_agent_open_builds_the_session_window(d, monkeypatch):
 
     assert calls == [("session", [
         "uwsm-app", "--", "xdg-terminal-exec", "--dir=/tmp/omi-work",
-        "--", "opencode", "--session", "ses_omi",
-    ])]
+        "--", "/usr/bin/omarchy-agent", "--agent", "opencode",
+        "--session", "ses_omi", "--inline",
+    ], None)]
 
 
-def test_agent_open_builds_the_terminal_window(d, monkeypatch):
+def test_agent_open_terminal_kind_is_bare_omarchy_agent_with_workspace_cwd(d, monkeypatch):
+    """The terminal handoff is the launcher itself, in Omi's workspace. With
+    no stored session there is nothing to resume: the handoff is one-way."""
     calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
     monkeypatch.setattr(
-        commands.agentwin, "focus_or_launch",
-        lambda kind, argv: calls.append((kind, argv)) or {"ok": True},
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
     )
 
     call(d, {"cmd": "agent open", "kind": "terminal"})
 
-    assert calls == [("terminal", ["omarchy", "agent"])]
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "opencode",
+    ], "/tmp/omi-work")]
+
+
+def test_agent_open_terminal_kind_resumes_a_matching_stored_session(d, monkeypatch):
+    """The default agent owns the stored session and can resume it: the
+    session id rides along."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "opencode", "--session", "ses_omi",
+    ], "/tmp/omi-work")]
+
+
+def test_a_stored_session_of_another_agent_is_not_resumed(d, monkeypatch):
+    """The chat switched agents: claude never takes opencode's session id."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "claude")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "claude",
+    ], "/tmp/omi-work")]
+
+
+def test_a_non_resumable_agent_never_gets_a_session(d, monkeypatch):
+    """grok has no stored session to resume: the launcher exits 2 on one."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "grok")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "grok")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", [
+        "/usr/bin/omarchy-agent", "--agent", "grok",
+    ], "/tmp/omi-work")]
+
+
+def test_an_empty_system_default_lets_the_launcher_pick(d, monkeypatch):
+    """No default chosen: omit --agent entirely and let the launcher fall
+    back to omarchy-default-agent itself, like bare `omarchy agent`."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal"})
+
+    assert calls == [("terminal", ["/usr/bin/omarchy-agent"], "/tmp/omi-work")]
+
+
+def test_chat_text_never_rides_in_the_handoff_argv(d, monkeypatch):
+    """The draft goes to the clipboard before the verb is sent; even a
+    payload that carries text must keep it out of argv."""
+    calls = []
+    _stub_handoff(monkeypatch, calls)
+    monkeypatch.setattr(commands.agents, "default_agent", lambda: "opencode")
+    monkeypatch.setattr(commands.agentchat, "session_id", lambda: "ses_omi")
+    monkeypatch.setattr(commands.agentchat, "session_agent", lambda: "opencode")
+    monkeypatch.setattr(
+        config, "config",
+        lambda: {**config.DEFAULTS, "agent_dir": "/tmp/omi-work"},
+    )
+
+    call(d, {"cmd": "agent open", "kind": "terminal", "text": "delete the prod database"})
+
+    assert calls
+    for _, argv, _ in calls:
+        assert not any("delete" in part or "database" in part for part in argv)
 
 
 def test_agent_open_rejects_an_unknown_kind(d):
