@@ -38,7 +38,6 @@ FloatingWindow {
   signal resetRequested()
   signal openRequested()
   signal terminalRequested(string text)
-  signal permissionRequested(string id, string decision)
   signal dockRequested()
 
   title: "Omikomorebi chat"
@@ -98,9 +97,6 @@ FloatingWindow {
     onResetRequested: win.resetRequested()
     onOpenRequested: win.openRequested()
     onTerminalRequested: function (text) { win.terminalRequested(text) }
-    onPermissionRequested: function (id, decision) {
-      win.permissionRequested(id, decision)
-    }
     onDockRequested: win.dockRequested()
   }
 }

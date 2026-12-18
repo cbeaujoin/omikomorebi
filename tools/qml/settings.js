@@ -201,7 +201,6 @@ function checkSettings(fail) {
     ["opencode", "sec-chat-agent"],
     ["reply language", "sec-reply-language"],
     ["agent reply language", "sec-reply-language"],
-    ["ask acting", "sec-acting"],
     ["new session", "sec-workspace"],
     ["colour", "sec-ink"],
     ["systemd", "sec-service"],

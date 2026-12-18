@@ -29,8 +29,6 @@ BarWidget {
     || (Quickshell.env("HOME") + "/.local/state")) + "/omikomorebi/state.json"
 
   property string omiState: "offline"
-  // OpenCode is waiting for an answer: the label says so and a dot pulses.
-  property bool permissionPending: false
   property string avatar: "ghostmi"
   // The character's ink, mirrored with the state: the bar draws the same face,
   // so a custom ink has to reach it too (the theme accent was hard-coded here).
@@ -59,8 +57,7 @@ BarWidget {
 
   // The tooltip target must expose `tooltipHovered` for the bar's hover test.
   readonly property bool tooltipHovered: mouse.containsMouse
-  readonly property string label: root.permissionPending
-    ? "needs you" : root.omiState
+  readonly property string label: root.omiState
 
   implicitWidth: root.stacked ? barSize
     : Math.max(barSize, contents.implicitWidth + 12)
@@ -96,28 +93,6 @@ BarWidget {
     }
   }
 
-  // The quiet cue: a dot that never settles, so a glance is enough. It is
-  // drawn over the face's corner, which stays the same size either way.
-  Rectangle {
-    id: dot
-    visible: root.permissionPending
-    width: 6
-    height: 6
-    radius: 3
-    color: root.badge
-    anchors.right: parent.right
-    anchors.top: parent.top
-    anchors.rightMargin: 3
-    anchors.topMargin: 3
-
-    SequentialAnimation on opacity {
-      running: dot.visible
-      loops: Animation.Infinite
-      NumberAnimation { to: 0.35; duration: 600; easing.type: Easing.InOutQuad }
-      NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
-    }
-  }
-
   MouseArea {
     id: mouse
     anchors.fill: parent
@@ -136,7 +111,7 @@ BarWidget {
       }
     }
     onEntered: if (root.bar) root.bar.showTooltip(root, root.characterName + " — "
-      + root.omiState + (root.permissionPending ? "\nwaiting for permission" : ""))
+      + root.omiState)
     onExited: if (root.bar) root.bar.hideTooltip(root)
   }
 
@@ -146,8 +121,6 @@ BarWidget {
       if (parsed.state) root.omiState = String(parsed.state)
       if (parsed.avatar) root.avatar = String(parsed.avatar)
       if (parsed.ink) root.ink = String(parsed.ink)
-      // A state file written before this key existed reads as "no request".
-      root.permissionPending = parsed.permission === true
     } catch (e) {
       // the file is being replaced atomically: read again on the next change
     }
