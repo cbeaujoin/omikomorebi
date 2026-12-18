@@ -44,7 +44,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │   └── omikomorebi/                # the package
 │       ├── server.py               # socket, clients, hello replay, lifecycle, ask/listen
 │       ├── commands.py             # the ctl verb table (one handle())
-│       ├── loops.py                # the clocks: activity / gaze / desktop / always-listen / ptt / wake / media / permission
+│       ├── loops.py                # the clocks: activity / gaze / desktop / always-listen / ptt / wake / media / agent
 │       ├── config.py               # ~/.config/omikomorebi/config.json, the source of truth
 │       ├── state.py                # state.json the bar reads when the socket is down
 │       ├── setup/                  # first-load wiring behind omikomorebi-wire
@@ -53,6 +53,7 @@ omikomorebi/                        # the plugin root Omarchy loads
 │       │   ├── agents.py           # Omarchy's agent catalogue + headless argv
 │       │   ├── brain.py            # resolves the LLM endpoint; asks for strict JSON
 │       │   ├── agentchat.py        # the character's own session / headless transcript
+│       │   ├── legacy.py           # the frozen legacy opencode.json, removed once on exact bytes
 │       │   ├── contract.py         # the model→Omi gate (normalize, states, moods)
 │       │   ├── skills.py           # ~/.agents/skills links: ours, Omarchy's, Mocchi's
 │       │   └── instructions.md     # the agent contract: envelope, no questions, voice, FAQ

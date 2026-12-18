@@ -65,13 +65,13 @@ dedicated session in the workspace; other agents answer headlessly there.
 Voice, dictation and the composer all write into that session. **new session**
 starts a fresh one and clears the voice turns with it.
 
-- **Ask before acting** (Settings → Agent) writes the workspace's
-  `opencode.json` with ask rules for shell, edits, web access, outside folders
-  and subagents. Off leaves your own OpenCode permissions alone.
-- Headless adapters keep each agent's own approval policy: its unattended
-  (allow-all) flags are passed only when **Ask before acting** is off. The
-  panel's **terminal** button opens an empty interactive session of the chosen
-  agent and leaves the draft on the clipboard.
+- A turn runs **unattended**: OpenCode acts by default and every other agent
+  gets its allow-all flags on the turn, so nothing stops on a permission
+  prompt. The panel's **terminal** button opens an interactive session of the
+  chosen agent and leaves the draft on the clipboard.
+- Versions before 1.1.1 wrote a plugin-managed `opencode.json` into the
+  workspace with ask rules. It is a tombstone now: the daemon removes it on
+  start only on an exact byte match, and never touches a config you own.
 - When Omarchy has a default agent and this plugin has no choice yet, it adopts
   the default once — only if that agent is installed. **follow Omarchy's
   default** clears the pin.

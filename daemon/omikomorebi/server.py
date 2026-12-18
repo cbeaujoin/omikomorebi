@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import commands, config, loops, omarchy
-from .agent import agentchat, contract, skills
+from .agent import agentchat, contract, legacy, skills
 from .agent.brain import Brain
 from .desktop import activity, avatars, hyprland, placement, roaming
 from .state import write
@@ -145,6 +145,14 @@ class Daemon:
         if not config.config_path().exists():
             config.update({"onboarded": False})
         self.stats.configure(config.config())  # the tool's gate, not a setting
+        # One-shot legacy cleanup: pre-1.1.1 daemons wrote a managed
+        # opencode.json (all-`ask` rules) into the agent workspace. Without
+        # ask rules OpenCode acts by default, so the file is stale — remove
+        # it only on an exact byte match, never merge or rewrite.
+        try:
+            legacy.remove_if_managed(agentchat.agent_dir() / legacy.NAME)
+        except OSError:
+            pass
         if not self.socket_path.parent.is_dir():
             raise SystemExit(
                 f"omikomorebi: no runtime folder at {self.socket_path.parent}; "

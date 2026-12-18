@@ -66,9 +66,9 @@ nothing from a conversation.
 
 [Pawmpt](https://github.com/qempexe/omarchy-pawmpt) by qempexe (MIT) is another
 desktop companion for Omarchy. Its feature set informed this project's roadmap
-— chat actions and stop, approval cards, settings search, the popout window,
-quiet sleep, eyes that follow the pointer. No Pawmpt code, asset or data is
-vendored or copied here.
+— chat actions and stop, settings search, the popout window, quiet sleep,
+eyes that follow the pointer. No Pawmpt code, asset or data is vendored or
+copied here.
 
 ## The voice stack
 
@@ -112,9 +112,9 @@ wake engine's built-in models are checked the same way.
   downloads the pinned files into the user's own data directory.
 - **[agent-voice](https://github.com/duaneoca/agent-voice)** by duaneoca
   (MIT) — **inspiration, no code**. Its careful handling of mic consent,
-  per-agent permissions, measured wake-word thresholds and the split between
-  a shell widget and a separately installed voice engine informed this
-  project's voice work. Nothing from it is vendored or copied here.
+  measured wake-word thresholds and the split between a shell widget and a
+  separately installed voice engine informed this project's voice work.
+  Nothing from it is vendored or copied here.
 - **espeak-ng** (GPL-3.0) — reached through `espeakng-loader` inside the
   Kokoro worker process, the same way piper is invoked as a program.
 - **openWakeWord** (Apache-2.0) — the wake-word engine, its bundled
