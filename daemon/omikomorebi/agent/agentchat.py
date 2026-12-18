@@ -438,6 +438,16 @@ def session_id() -> str:
     return str(_load().get("session") or "")
 
 
+def session_agent() -> str:
+    """The agent the stored session belongs to, or "" when there is none.
+
+    Written with the session id on every turn, and reset with it when the
+    chosen agent changes: the two always agree, so a handoff can check that
+    the session it is about to resume belongs to the agent it launches.
+    """
+    return str(_load().get("agent") or "")
+
+
 def watch() -> dict:
     """One cheap probe: is the session busy?
 

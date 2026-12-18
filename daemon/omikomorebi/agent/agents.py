@@ -100,6 +100,26 @@ ALLOW_ALL: dict[str, tuple[str, ...]] = {
 # Driven through the local service API instead of an argv (see agentchat).
 _SERVICE = {"opencode"}
 
+# The agents whose TUI can resume a stored session. `omarchy-agent` accepts
+# `--session`/`--continue` only for these and exits 2 for anything else, so
+# this mirrors its `resume_supported=true` labels exactly (pinned against the
+# live launcher in test_agents). An agent absent here is not resumable:
+# `resume_supported()` is the only resume decision point, and a handoff never
+# passes `--session` for a False.
+RESUME_SUPPORTED: dict[str, bool] = {
+    "opencode": True,
+    "agy": True,
+    "claude": True,
+    "codex": True,
+    "pi": True,
+    "kilo": True,
+}
+
+
+def resume_supported(agent_id: str) -> bool:
+    """May this agent take `--session`? The only resume decision point."""
+    return bool(RESUME_SUPPORTED.get(agent_id))
+
 # The menu agents with no unattended one-shot mode this daemon can drive.
 # They are listed (and greyed) in Settings, and the chat's terminal button
 # reaches them through Omarchy's launcher. The reason is for the next

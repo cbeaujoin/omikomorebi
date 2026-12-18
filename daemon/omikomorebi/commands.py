@@ -207,12 +207,32 @@ def _setup_done(daemon, message: dict) -> dict:
     return _config_reply(settings, daemon)
 
 
+# Omarchy's own launcher: the sanctioned way to hand off an agent's terminal.
+# `/usr/bin/omarchy-agent` owns the per-agent launch details and the resume
+# rules (`--session` is refused for any agent it does not mark resumable),
+# and falls back to the system default agent when `--agent` is absent.
+_OMARCHY_AGENT = "/usr/bin/omarchy-agent"
+
+
 def _agent_open(daemon, message: dict) -> dict:
     """Open the agent's own window, focused: once per kind.
 
-    Two windows exist: the OpenCode TUI for this session, and the terminal
-    hand-off for the headless agents. Each is remembered by its own address,
-    so a second click focuses the window instead of stacking another one.
+    Both windows run Omarchy's launcher, never a per-agent argv of ours: it
+    knows how each agent is launched and whether it can resume a session.
+
+    - `session`: the chat's own session window. The terminal wrapper stays
+      (`uwsm-app -- xdg-terminal-exec --dir=<workspace>`); the command is the
+      launcher running the session's owning agent with `--inline`, so the
+      wrapper's terminal hosts the TUI instead of nesting a second one.
+    - `terminal`: a fresh hand-off in Omi's workspace — the launcher itself
+      and nothing else, with no chat text in argv. The hand-off is one-way:
+      the window is the agent's own TUI and the chat keeps its transcript
+      here. A stored session only rides along when it belongs to the agent
+      being launched and that agent can resume it (`agents.resume_supported`
+      is the only resume decision point).
+
+    Each kind is remembered by its own address, so a second click focuses the
+    window instead of stacking another one.
     """
     kind = str(message.get("kind") or "session")
     if kind == "session":
@@ -221,12 +241,30 @@ def _agent_open(daemon, message: dict) -> dict:
         if directory:
             argv.append("--dir=" + directory)
         argv.append("--")
-        argv.append("opencode")
+        argv.append(_OMARCHY_AGENT)
+        agent_id = agentchat.session_agent()
+        if agent_id:
+            argv.extend(["--agent", agent_id])
         session = agentchat.session_id()
-        if session:
+        if session and agents.resume_supported(agent_id):
             argv.extend(["--session", session])
+        argv.append("--inline")
     elif kind == "terminal":
-        argv = ["omarchy", "agent"]
+        argv = [_OMARCHY_AGENT]
+        agent_id = agents.default_agent()
+        if agent_id:
+            argv.extend(["--agent", agent_id])
+        session = agentchat.session_id()
+        if (
+            session
+            and agent_id
+            and agentchat.session_agent() == agent_id
+            and agents.resume_supported(agent_id)
+        ):
+            argv.extend(["--session", session])
+        return agentwin.focus_or_launch(
+            kind, argv, str(configmod.config().get("agent_dir") or "") or None
+        )
     else:
         return {"ok": False, "error": "unknown window: " + kind}
     return agentwin.focus_or_launch(kind, argv)

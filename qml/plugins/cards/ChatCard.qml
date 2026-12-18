@@ -337,11 +337,12 @@ Item {
           onClicked: root.openRequested()
         }
         Action {
-          // Only when the panel cannot drive the chosen agent. Omarchy's
-          // launcher takes no prompt on stdin and pre-approves whatever it is
-          // given, so the draft goes to the clipboard (the daemon writes it
-          // through stdin) and the session opens empty for the user to paste
-          // it into. The hint says so before the clipboard changes.
+          // Only when the panel cannot drive the chosen agent. The hand-off
+          // is one-way: Omarchy's launcher opens the agent's own TUI in a
+          // terminal and reads no prompt from stdin, so the draft goes to the
+          // clipboard (the daemon writes it through stdin) for the user to
+          // paste in. Nothing flows back into the chat. The hint says so
+          // before the clipboard changes.
           glyph: "terminal"
           hint: String(input.text || "").trim() === ""
             ? "Open a terminal"
