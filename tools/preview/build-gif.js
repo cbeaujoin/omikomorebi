@@ -37,7 +37,7 @@ const EDGE = "#2b3040";
 const TEXT = "#e6edf3";
 const MUTED = "#9aa4b8";
 const SIZE = 300;
-const FPS = 11;
+const FPS = 7;
 // The bubbles stay at their old y; the avatars sit 30 px higher so the visual
 // gap under a bubble (including its tail) is about half what it was.
 const BASELINE = 490;
